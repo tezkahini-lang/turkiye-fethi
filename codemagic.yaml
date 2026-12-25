@@ -67,10 +67,27 @@ workflows:
             sed -i '' 's/customModule="Capacitor"/customModule="App"/g' "$STORYBOARD"
           fi
 
-          # Register Swift files, entitlements, version, build, and frameworks in Xcode project
+          # Inspect project structure before modifying pbxproj
+          ls -la ios/App
+          PBX="ios/App/App.xcodeproj/project.pbxproj"
+          OBJ_VER=$(grep -m1 "objectVersion = " "$PBX" | sed 's/[^0-9]//g' || echo "0")
+          echo "pbxproj objectVersion=$OBJ_VER"
+          HAS_SYNC=$(grep -c "PBXFileSystemSynchronizedRootGroup" "$PBX" || true)
+          echo "PBXFileSystemSynchronizedRootGroup count=$HAS_SYNC"
+
+          # Only add Swift files via xcodeproj gem when NOT using Xcode synchronized root groups (prevents pbxproj corruption!)
           ruby - <<'RUBY'
           require 'xcodeproj'
           proj_path = 'ios/App/App.xcodeproj'
+          pbx_text = File.read("#{proj_path}/project.pbxproj")
+          obj_ver = pbx_text[/objectVersion\s*=\s*(\d+)/, 1].to_i
+          has_sync = pbx_text.include?('PBXFileSystemSynchronizedRootGroup')
+
+          if obj_ver >= 77 || has_sync
+            puts "Skipping xcodeproj gem save (modern Xcode project objectVersion=#{obj_ver}, sync=#{has_sync}); build settings will be passed via xcodebuild xcargs."
+            exit 0
+          end
+
           project = Xcodeproj::Project.open(proj_path)
           target = project.targets.find { |t| t.name == 'App' }
           group = project.main_group.find_subpath('App', true)
@@ -85,7 +102,6 @@ workflows:
             group.new_file('App.entitlements')
           end
 
-          # Link AuthenticationServices & StoreKit system frameworks
           %w[AuthenticationServices.framework StoreKit.framework Security.framework].each do |fw|
             unless target.frameworks_build_phase.files.any? { |bf| bf.display_name == fw }
               ref = project.frameworks_group.new_file("System/Library/Frameworks/#{fw}")
@@ -103,7 +119,18 @@ workflows:
             config.build_settings['TARGETED_DEVICE_FAMILY'] = '1,2'
           end
           project.save
+          puts "Successfully updated #{proj_path}"
           RUBY
+
+          # Resolve CocoaPods or Swift Package Manager dependencies cleanly
+          if [ -f "ios/App/Podfile" ]; then
+            echo "Running pod install..."
+            (cd ios/App && pod install)
+          fi
+
+          # Always show exact xcodebuild status before signing/building so any failure is 100% transparent
+          echo "=== XCODE PROJECT CHECK ==="
+          xcodebuild -project ios/App/App.xcodeproj -list || true
 
       - name: Patch Info.plist (encryption, landscape, display name, ATT)
         script: |
@@ -134,16 +161,22 @@ workflows:
       - name: Build signed IPA for App Store Connect
         script: |
           set -euo pipefail
+          XCARGS="MARKETING_VERSION=${MARKETING_VERSION} CURRENT_PROJECT_VERSION=${BUILD_NUMBER} PRODUCT_BUNDLE_IDENTIFIER=tr.fetih.akin CODE_SIGN_ENTITLEMENTS=App/App.entitlements IPHONEOS_DEPLOYMENT_TARGET=15.0 TARGETED_DEVICE_FAMILY=1,2"
           if [ -d "ios/App/App.xcworkspace" ]; then
             echo "Building with workspace: ios/App/App.xcworkspace"
             xcode-project build-ipa \
               --workspace "ios/App/App.xcworkspace" \
-              --scheme "App"
+              --scheme "App" \
+              --no-show-build-settings \
+              --archive-xcargs "$XCARGS"
           else
             echo "Building with SPM project: ios/App/App.xcodeproj"
+            xcodebuild -project "ios/App/App.xcodeproj" -scheme "App" -resolvePackageDependencies || true
             xcode-project build-ipa \
               --project "ios/App/App.xcodeproj" \
-              --scheme "App"
+              --scheme "App" \
+              --no-show-build-settings \
+              --archive-xcargs "$XCARGS"
           fi
 
     artifacts:
