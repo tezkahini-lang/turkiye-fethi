@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.INTERNET"/>
+ <application android:name=".AkinApplication" android:hardwareAccelerated="true" android:resizeableActivity="true" android:networkSecurityConfig="${networkPolicy}" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="Türkiye Fethi • Akın" android:usesCleartextTraffic="false" android:allowBackup="false">
+  <meta-data android:name="com.google.android.gms.games.APP_ID" android:value="@string/game_services_project_id"/>
+  <meta-data android:name="com.google.android.gms.games.SUPPRESS_GAME_PROFILE_CREATION" android:value="true"/>
+  <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${adApp}"/>
+  <activity android:name="tr.fetih.akin.Realm" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"/>
+  <activity android:name=".Home" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density" android:launchMode="singleTop">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+  <receiver android:name=".Reminder" android:exported="false"/>
+ </application>
+</manifest>

@@ -1,0 +1,39 @@
+plugins { id 'com.android.application' version '9.0.1' }
+def origin=providers.gradleProperty('GAME_ORIGIN').getOrElse('http://10.0.2.2:8019')
+def appId=providers.gradleProperty('ADMOB_APP_ID').getOrElse('')
+def unit=providers.gradleProperty('ADMOB_UNIT_ID').getOrElse('')
+if(!(origin==~'https://[A-Za-z0-9.-]+(:[0-9]+)?|http://10[.]0[.]2[.]2:8019'))throw new GradleException('Oyun adresini kontrol et.')
+android {
+ namespace 'tr.fetih.game'
+ compileSdk 36
+ defaultConfig {
+  applicationId 'tr.fetih.game'
+  minSdk 24
+  targetSdk 36
+  versionCode 18
+  versionName '0.18'
+  buildConfigField 'String','ORIGIN','"'+origin+'"'
+ }
+ buildFeatures {buildConfig true}
+ buildTypes {
+  debug {
+   applicationIdSuffix '.debug'
+   manifestPlaceholders=[adApp:'ca-app-pub-3940256099942544~3347511713']
+   buildConfigField 'String','UNIT','"ca-app-pub-3940256099942544/5224354917"'
+  }
+  release {
+   manifestPlaceholders=[adApp:appId]
+   buildConfigField 'String','UNIT','"'+unit+'"'
+  }
+ }
+}
+tasks.register('verifyProduction'){
+ doLast{
+  if(!origin.startsWith('https://')||!(appId==~'ca-app-pub-[0-9]{16}~[0-9]{10}')||!(unit==~'ca-app-pub-[0-9]{16}/[0-9]{10}')||appId.contains('3940256099942544')||unit.contains('3940256099942544'))throw new GradleException('Canlı HTTPS adresi ve AdMob kimlikleri gerekli.')
+ }
+}
+tasks.configureEach { if(name=='preReleaseBuild')dependsOn 'verifyProduction' }
+dependencies {
+ implementation 'com.google.android.gms:play-services-ads:25.6.0'
+ implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+}

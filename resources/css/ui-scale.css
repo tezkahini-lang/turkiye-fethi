@@ -1,0 +1,69 @@
+/* Universal Screen-Proportional Design Tokens & Cross-Platform Safe-Area Lock */
+:root {
+  --ui-scale: 1;
+  --vw: 100vw;
+  --vh: 100vh;
+
+  /* Native Android WindowInsets (injected by Home.java) merged with iOS/Web env() */
+  --safe-top: 0px;
+  --safe-right: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+
+  --inset-top: max(var(--safe-top), env(safe-area-inset-top, 0px));
+  --inset-right: max(var(--safe-right), env(safe-area-inset-right, 0px));
+  --inset-bottom: max(var(--safe-bottom), env(safe-area-inset-bottom, 0px));
+  --inset-left: max(var(--safe-left), env(safe-area-inset-left, 0px));
+
+  /* Fixed Game Font Families (immune to device system font scaling) */
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+
+  /* Linear Screen-Driven Typography Scale */
+  --fs-2xs: calc(9.5px * var(--ui-scale));
+  --fs-xs: calc(11px * var(--ui-scale));
+  --fs-sm: calc(12px * var(--ui-scale));
+  --fs-md: calc(13.5px * var(--ui-scale));
+  --fs-lg: calc(16px * var(--ui-scale));
+  --fs-xl: calc(21px * var(--ui-scale));
+  --fs-hero: calc(29px * var(--ui-scale));
+
+  /* Linear Screen-Driven Button & Layout Spacing Scale */
+  --btn-h-sm: calc(28px * var(--ui-scale));
+  --btn-h-md: calc(35px * var(--ui-scale));
+  --btn-h-lg: calc(43px * var(--ui-scale));
+  --btn-px: calc(11px * var(--ui-scale));
+  --btn-py: calc(7px * var(--ui-scale));
+  --btn-r: calc(10px * var(--ui-scale));
+  --dock-w: calc(82px * var(--ui-scale));
+  --gap-xs: calc(4px * var(--ui-scale));
+  --gap-sm: calc(6px * var(--ui-scale));
+  --gap-md: calc(9px * var(--ui-scale));
+}
+
+html,
+body {
+  -webkit-text-size-adjust: 100% !important;
+  text-size-adjust: 100% !important;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: 1.3;
+  font-synthesis: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-ui);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):hover {
+    filter: brightness(1.08);
+  }
+}

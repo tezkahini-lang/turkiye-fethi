@@ -1,0 +1,74 @@
+plugins { id 'com.android.application' }
+def releaseFile=rootProject.file('../release.json')
+def releaseMeta=releaseFile.exists()?new groovy.json.JsonSlurper().parse(releaseFile):[versionCode:54,versionName:'0.48']
+def releaseCode=(releaseMeta.versionCode as Integer)
+def releaseName=(releaseMeta.versionName as String)
+if(releaseCode<=0||!releaseName)throw new GradleException('release.json icinde gecerli versionCode ve versionName gerekli')
+def signingPass=rootProject.file('../.local/akin-key.txt')
+def origin=providers.gradleProperty('GAME_ORIGIN').getOrElse('https://192.168.1.103:8443')
+def lan=origin=='https://192.168.1.103:8443'
+def pubId=providers.gradleProperty('ADMOB_PUBLISHER_ID').getOrElse('pub-3109313840306338')
+def customerId=providers.gradleProperty('ADMOB_CUSTOMER_ID').getOrElse('2968685061')
+def appId=providers.gradleProperty('ADMOB_APP_ID').getOrElse('')
+def adUnit=providers.gradleProperty('ADMOB_UNIT_ID').getOrElse('')
+def live=appId || adUnit
+def useLan=lan && !live
+if(!(origin==~'https://[A-Za-z0-9.-]+(:[0-9]+)?'))throw new GradleException('HTTPS gerekli')
+if(live&&(!(appId==~'ca-app-pub-[0-9]{16}~[0-9]{10}')||!(adUnit==~'ca-app-pub-[0-9]{16}/[0-9]{10}')||appId.contains('3940256099942544')||appId.split('~')[0]!=adUnit.split('/')[0]||(pubId&&appId.split('~')[0]!='ca-app-'+pubId)))throw new GradleException('Yayinci kimligi ('+pubId+') ile eslesen gecerli AdMob App ID ve Rewarded Unit ID gerekli')
+android {
+ buildFeatures { buildConfig true }
+ sourceSets.main.java.srcDir('../src/main/java')
+ if(useLan)sourceSets.main.res.srcDir('../../.local/lan/res')
+ namespace 'tr.fetih.akin'
+ compileSdk 36
+ defaultConfig {
+  applicationId 'tr.fetih.akin'
+  minSdk 24
+  targetSdk 36
+  versionCode releaseCode
+  versionName releaseName
+  manifestPlaceholders=[adApp:live?appId:'ca-app-pub-3940256099942544~3347511713',networkPolicy:useLan?'@xml/lanpolicy':'@xml/network_security_config']
+  buildConfigField 'String','ORIGIN','"'+origin+'"'
+  buildConfigField 'boolean','TEST_ADS',live?'false':'true'
+  buildConfigField 'String','PUBLISHER_ID','"'+pubId+'"'
+  buildConfigField 'String','CUSTOMER_ID','"'+customerId+'"'
+  buildConfigField 'String','UNIT','"'+(live?adUnit:'ca-app-pub-3940256099942544/5224354917')+'"'
+ }
+ signingConfigs {
+  mobile {
+   enableV1Signing true
+   enableV2Signing true
+   enableV3Signing true
+   if(signingPass.exists()){
+    storeFile rootProject.file('../.local/akin.p12')
+    storePassword signingPass.text.trim()
+    keyAlias 'akin'
+    keyPassword signingPass.text.trim()
+   }
+  }
+ }
+ buildTypes {
+  release {
+   signingConfig signingConfigs.mobile
+   minifyEnabled true
+   shrinkResources false
+   proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+   ndk { debugSymbolLevel 'SYMBOL_TABLE' }
+  }
+ }
+ androidResources {
+  noCompress += 'mp4'
+ }
+ sourceSets { main.assets.srcDirs = ['build/game'] }
+}
+dependencies {
+ implementation 'com.google.android.gms:play-services-games-v2:22.1.0'
+ implementation 'com.google.android.gms:play-services-ads:25.6.0'
+ implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+ implementation 'com.android.billingclient:billing:8.0.0'
+ implementation 'androidx.webkit:webkit:1.12.1' }
+tasks.register('bundleGame',Exec){
+ workingDir rootProject.file('..')
+ commandLine 'node','node_modules/vite/bin/vite.js','build','--config','vite.phone.ts'
+}
+tasks.named('preBuild').configure { dependsOn 'bundleGame' }

@@ -1,0 +1,119 @@
+import Foundation
+import StoreKit
+import WebKit
+
+/// Native StoreKit 2 bridge for the 4 non-consumable App Store In-App Purchases.
+final class StoreKit2Bridge: NSObject, WKScriptMessageHandler {
+    static let productIds: Set<String> = [
+        "tf_no_ads",
+        "tf_instant_attack",
+        "tf_instant_train",
+        "tf_second_army"
+    ]
+
+    private weak var webView: WKWebView?
+    private var updatesTask: Task<Void, Never>?
+
+    init(webView: WKWebView) {
+        self.webView = webView
+        super.init()
+        updatesTask = listenForTransactions()
+        Task { await refreshEntitlements(silent: true) }
+    }
+
+    deinit {
+        updatesTask?.cancel()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let action = body["action"] as? String else { return }
+        switch action {
+        case "buy":
+            if let sku = body["sku"] as? String, StoreKit2Bridge.productIds.contains(sku) {
+                Task { await purchase(sku: sku) }
+            }
+        case "restore":
+            Task { await restore() }
+        default:
+            break
+        }
+    }
+
+    private func listenForTransactions() -> Task<Void, Never> {
+        Task.detached { [weak self] in
+            for await result in Transaction.updates {
+                if case .verified(let transaction) = result {
+                    await transaction.finish()
+                    if StoreKit2Bridge.productIds.contains(transaction.productID) {
+                        self?.emit(["sku": transaction.productID])
+                    }
+                }
+            }
+        }
+    }
+
+    private func purchase(sku: String) async {
+        do {
+            let products = try await Product.products(for: [sku])
+            guard let product = products.first else {
+                emit(["message": "Ürün App Store'da henüz hazır değil: \(sku)"])
+                return
+            }
+            let result = try await product.purchase()
+            switch result {
+            case .success(let verification):
+                if case .verified(let transaction) = verification {
+                    await transaction.finish()
+                    emit(["sku": transaction.productID, "message": "Satın alma tamamlandı!"])
+                } else {
+                    emit(["message": "Satın alma doğrulanamadı."])
+                }
+            case .userCancelled:
+                emit(["message": "Satın alma iptal edildi."])
+            case .pending:
+                emit(["message": "Ödeme onayı bekleniyor."])
+            @unknown default:
+                break
+            }
+        } catch {
+            emit(["message": "App Store bağlantısı kurulamadı."])
+        }
+    }
+
+    private func restore() async {
+        do {
+            try await AppStore.sync()
+            await refreshEntitlements(silent: false)
+        } catch {
+            emit(["message": "Satın alımlar geri yüklenemedi."])
+        }
+    }
+
+    private func refreshEntitlements(silent: Bool) async {
+        var owned: [String] = []
+        for await result in Transaction.currentEntitlements {
+            if case .verified(let transaction) = result,
+               StoreKit2Bridge.productIds.contains(transaction.productID),
+               transaction.revocationDate == nil {
+                owned.append(transaction.productID)
+            }
+        }
+        if !owned.isEmpty {
+            emit(["skus": owned, "message": silent ? "" : "Satın alımlar geri yüklendi."])
+        } else if !silent {
+            emit(["message": "Geri yüklenecek satın alma bulunamadı."])
+        }
+    }
+
+    private func emit(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(
+                "window.dispatchEvent(new CustomEvent('akin-purchase',{detail:\(json)}))",
+                completionHandler: nil
+            )
+        }
+    }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Turkiye Fethi",
+  "version": "0.87.0",
+  "identifier": "tr.fetih.akin",
+  "build": {
+    "beforeBuildCommand": "npm run build:app",
+    "frontendDist": "../dist-app"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Türkiye Fethi",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 960,
+        "minHeight": 540,
+        "resizable": true,
+        "fullscreen": false,
+        "backgroundColor": "#071a21"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "category": "Game"
+  }
+}

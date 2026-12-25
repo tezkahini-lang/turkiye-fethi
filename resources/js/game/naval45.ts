@@ -1,0 +1,212 @@
+import {ships46} from './ports46'
+import {L} from './i18n'
+
+export interface FleetShip {
+  id: number
+  kind: number
+  hp: number
+  maxHp: number
+}
+
+export type Sea45 = {
+  style46?: number
+  round: number
+  player: number[]
+  enemy: number[]
+  playerMax: number
+  enemyMax: number
+  status: 'active' | 'won' | 'lost'
+  next: number
+  order: number
+  intent: number
+  log: string[]
+  losses?: number
+  sunkCount?: number
+  settled?: boolean
+}
+
+export function shipMaxHpFor(kind: number, navyLevel = 0): number {
+  const spec = ships46[kind] || ships46[0]
+  return Math.round((100 + Math.max(0, navyLevel) * 18) * spec.hp)
+}
+
+export function ensureFleet(s: any): FleetShip[] {
+  if (!Array.isArray(s.fleet70)) {
+    const count = Math.max(0, Number(s.navy45) + 1)
+    const kind = Number(s.ship46) || 0
+    const maxHp = shipMaxHpFor(kind, Number(s.navy45) || 0)
+    const pct = Math.max(0, Math.min(100, Number(s.hull45 ?? 100)))
+    const hasAnyPort = Object.values(s.ports46 || {}).some((p: any) => (p?.level || 0) >= 1)
+    s.fleet70 = hasAnyPort && pct > 0
+      ? Array.from({ length: Math.max(1, count) }, (_, idx) => ({
+          id: idx + 1,
+          kind,
+          hp: Math.max(1, Math.round((maxHp * pct) / 100)),
+          maxHp,
+        }))
+      : []
+  }
+  return s.fleet70 as FleetShip[]
+}
+
+export interface FleetStatus {
+  ships: FleetShip[]
+  count: number
+  maxSlots: number
+  damagedCount: number
+  missingHp: number
+  totalMaxHp: number
+  hullPct: number
+  isDamaged: boolean
+  isEmpty: boolean
+  ready: boolean
+  repairCost: [number, number, number, number]
+  buildCost: [number, number, number, number]
+}
+
+export function fleetStatus(s: any, maxPortLevel: number): FleetStatus {
+  const ships = ensureFleet(s)
+  const maxSlots = maxPortLevel <= 0 ? 0 : Math.min(6, 1 + maxPortLevel + Math.min(2, Number(s.navy45) || 0))
+  let hpSum = 0
+  let maxSum = 0
+  let damagedCount = 0
+  for (const sh of ships) {
+    hpSum += Math.max(0, sh.hp)
+    maxSum += Math.max(1, sh.maxHp)
+    if (sh.hp < sh.maxHp) damagedCount++
+  }
+  const missingHp = Math.max(0, maxSum - hpSum)
+  const hullPct = ships.length ? Math.round((hpSum / Math.max(1, maxSum)) * 100) : 0
+  const dmgRatio = maxSum > 0 ? missingHp / maxSum : 0
+  const repairCost: [number, number, number, number] = missingHp > 0
+    ? [
+        Math.max(25, Math.round(90 * dmgRatio * Math.max(1, ships.length * 0.5))),
+        Math.max(10, Math.round(35 * dmgRatio * Math.max(1, ships.length * 0.5))),
+        Math.max(35, Math.round(130 * dmgRatio * Math.max(1, ships.length * 0.5))),
+        Math.max(15, Math.round(55 * dmgRatio * Math.max(1, ships.length * 0.5))),
+      ]
+    : [0, 0, 0, 0]
+  const curKind = Number(s.ship46) || 0
+  const mult = [1, 1.45, 1.85][curKind] || 1
+  const buildCost: [number, number, number, number] = [
+    Math.round(95 * mult),
+    Math.round(40 * mult),
+    Math.round(140 * mult),
+    Math.round(65 * mult),
+  ]
+  const isEmpty = ships.length === 0
+  const isDamaged = damagedCount > 0 || hullPct < 100
+  return {
+    ships,
+    count: ships.length,
+    maxSlots,
+    damagedCount,
+    missingHp,
+    totalMaxHp: maxSum,
+    hullPct,
+    isDamaged,
+    isEmpty,
+    ready: !isEmpty && !isDamaged && maxPortLevel >= 1,
+    repairCost,
+    buildCost,
+  }
+}
+
+export function seaStart45(level: number, keep: number, condition: number, style46 = 0, fleet?: FleetShip[]): Sea45 {
+  const playerMax = shipMaxHpFor(style46, level)
+  const enemyMax = 88 + Math.min(85, keep)
+  const playerArr = fleet && fleet.length
+    ? fleet.map((sh) => Math.max(1, sh.hp))
+    : Array.from({ length: Math.max(1, level + 1) }, () => Math.max(1, Math.round((playerMax * condition) / 100)))
+  return {
+    style46,
+    round: 0,
+    player: playerArr,
+    enemy: Array.from({ length: Math.min(5, 2 + Math.floor(keep / 22)) }, () => enemyMax),
+    playerMax: fleet && fleet.length ? fleet[0].maxHp : playerMax,
+    enemyMax,
+    status: 'active',
+    next: Date.now() + 12000,
+    order: 0,
+    intent: 0,
+    log: [L('Düşman savaş filosu deniz hattımızı kesti!', 'An enemy war fleet intercepted our sea route!')],
+  }
+}
+
+export function seaRound45(b: Sea45, order: number) {
+  if (b.status !== 'active' || ![0, 1, 2].includes(order)) return
+  b.round++
+  b.order = order
+  const advantage = (order - b.intent + 3) % 3
+  const factor = advantage === 1 ? 1.24 : advantage === 2 ? 0.86 : 1
+  let dealt = 0
+  let taken = 0
+  for (let i = 0; i < b.player.length; i++) {
+    if (b.player[i] <= 0) continue
+    const target = b.enemy.findIndex((x) => x > 0)
+    if (target < 0) break
+    const ship = b.style46 === undefined ? null : ships46[b.style46]
+    const hit = Math.round((ship?.damage[order] || 1) * (27 + b.player.length * 3 + ((b.round * 7 + i * 11) % 9)) * [1.22, 0.82, 1.08][order] * factor)
+    const actual = Math.min(hit, b.enemy[target])
+    b.enemy[target] -= actual
+    dealt += actual
+  }
+  for (let i = 0; i < b.enemy.length; i++) {
+    if (b.enemy[i] <= 0) continue
+    const target = b.player.findIndex((x) => x > 0)
+    if (target < 0) break
+    const hit = Math.round((b.style46 === 1 ? 0.88 : 1) * (20 + b.enemy.length * 3.5 + ((b.round * 5 + i * 7) % 8)) * (order === 1 ? 0.56 : order === 0 ? 1.15 : 1) * (b.intent === 2 ? 1.15 : 1))
+    const actual = Math.min(hit, b.player[target])
+    b.player[target] -= actual
+    taken += actual
+  }
+  const sunkNow = b.player.filter((hp) => hp <= 0).length
+  b.sunkCount = sunkNow
+  b.log.unshift(
+    L(
+      ['Gülle salvosu', 'Koruma düzeni', 'Borda manevrası'][order] +
+        ' · ' +
+        dealt +
+        ' hasar · ' +
+        taken +
+        ' alınan hasar' +
+        (sunkNow ? ' · ' + sunkNow + ' gemimiz battı!' : ''),
+      ['Cannon Salvo', 'Defensive Formation', 'Broadside Maneuver'][order] +
+        ' · ' +
+        dealt +
+        ' dmg · ' +
+        taken +
+        ' taken' +
+        (sunkNow ? ' · ' + sunkNow + ' ships sunk!' : '')
+    )
+  )
+  b.log = b.log.slice(0, 3)
+  if (!b.enemy.some((x) => x > 0)) b.status = 'won'
+  else if (!b.player.some((x) => x > 0) || b.round >= 6) b.status = 'lost'
+  b.intent = b.round % 3
+  b.next = Date.now() + 12000
+}
+
+export function applySeaOutcomeToFleet(s: any, b: Sea45): { sunk: number; remaining: number; hullPct: number } {
+  const fleet = ensureFleet(s)
+  let sunk = 0
+  const survivors: FleetShip[] = []
+  for (let i = 0; i < fleet.length; i++) {
+    const newHp = Math.max(0, Math.round(b.player[i] ?? fleet[i].hp))
+    if (newHp <= 0) {
+      sunk++
+    } else {
+      survivors.push({ ...fleet[i], hp: Math.min(fleet[i].maxHp, newHp) })
+    }
+  }
+  s.fleet70 = survivors
+  const pct = survivors.length
+    ? Math.round((survivors.reduce((a, sh) => a + sh.hp, 0) / Math.max(1, survivors.reduce((a, sh) => a + sh.maxHp, 0))) * 100)
+    : 0
+  s.hull45 = pct
+  return { sunk, remaining: survivors.length, hullPct: pct }
+}
+
+export function hull45(b: Sea45) {
+  return Math.max(0, Math.min(100, Math.round((100 * b.player.reduce((a, v) => a + v, 0)) / Math.max(1, b.player.length * b.playerMax))))
+}

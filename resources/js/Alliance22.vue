@@ -1,0 +1,597 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import {
+  Shield, Castle, Users, MessageCircle, Coins, Gift, Package, Flag, Crown,
+  KeyRound, UserRound, RefreshCw, Share2, X, Swords, HeartHandshake, LogOut,
+  Eye, EyeOff, Hammer, Copy, CheckCircle2, Search, Sparkles
+} from 'lucide-vue-next'
+import { cloud, share, secret, enter, logout, action, resolveSave, sync } from './game/cloud22'
+import { playSfx } from './game/fx'
+import { ARMY_ROSTER } from './game/roster26'
+import { L, lang, translateText } from './game/i18n'
+import Stronghold from './Stronghold.vue'
+import Siege22 from './Siege22.vue'
+import PlayGamesAccount from './PlayGamesAccount.vue'
+
+const props = defineProps<{ s: any; now: number; limits?: number[] }>()
+const emit = defineEmits<{ close: [] }>()
+
+const d = ref<any>(null)
+const active = ref<'hall' | 'war' | 'profile'>(
+  cloud.conflict ? 'profile' : 'hall'
+)
+const busy = ref(false)
+const feedback = ref('')
+const name = ref((props.s?.hanlik || '').replace(/\s+(Hanlığı|Khanate)$/i, '').trim())
+const recovery = ref('')
+const teamName = ref('')
+const teamSearch = ref('')
+const invite = ref(cloud.invite)
+const msg = ref('')
+const show = ref(false)
+const signing = ref(false)
+const selected = ref('')
+const troop = ref(0)
+const offset = ref(0)
+const current = ref(Date.now())
+
+const g = computed<any>(() => d.value?.g)
+const leader = computed(() => g.value?.leader === cloud.uid)
+const partner = computed(() => g.value?.people.find((p: any) => p.uid === selected.value))
+const clock = computed(() => current.value + offset.value)
+
+const filteredTeams = computed(() => {
+  const list: any[] = d.value?.teams || []
+  const q = teamSearch.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter((t) => String(t.name || '').toLowerCase().includes(q) || String(t.id || '').toLowerCase().includes(q))
+})
+
+// Crystal-clear 3-tab Alliance Center ALWAYS visible so players understand the whole multiplayer system immediately!
+const tabs = computed(() => [
+  {
+    id: 'hall' as const,
+    title: g.value ? L('İttifakım & Sohbet', 'My Alliance & Chat') : L('İttifak Kur / Katıl', 'Create / Join Alliance'),
+    icon: Castle,
+  },
+  {
+    id: 'war' as const,
+    title: L('Ortak Savaş & Yardım', 'Co-op Siege & Aid'),
+    icon: Swords,
+  },
+  {
+    id: 'profile' as const,
+    title: L('Bulut Kayıt & Hesap', 'Cloud Save & Account'),
+    icon: KeyRound,
+  },
+])
+
+const kinds = computed(() => ARMY_ROSTER.map((u) => translateText(u.shortName)))
+
+function remaining(time: number) {
+  const n = Math.max(0, Math.ceil((time - clock.value) / 1000))
+  return Math.floor(n / 60) + '∶' + String(n % 60).padStart(2, '0')
+}
+
+let refreshTimer = 0
+let clockTimer = 0
+let flashTimer = 0
+let activeFetch = false
+let seq = 0
+
+function flash(v: string) {
+  feedback.value = translateText(v)
+  clearTimeout(flashTimer)
+  flashTimer = window.setTimeout(() => { feedback.value = '' }, 4500)
+}
+
+async function view() {
+  if (!cloud.user) return
+  const id = ++seq
+  activeFetch = true
+  try {
+    const next = await action('view', { ranks: false })
+    if (id !== seq) return
+    d.value = next
+    offset.value = next.now - Date.now()
+  } catch (e) {
+    flash((e as Error).message)
+  } finally {
+    if (seq === id) activeFetch = false
+  }
+}
+
+async function task(cb: () => any) {
+  if (busy.value) return
+  busy.value = true
+  seq++
+  activeFetch = false
+  try {
+    await cb()
+  } catch (e) {
+    flash((e as Error).message)
+  } finally {
+    busy.value = false
+  }
+}
+
+function openTab(id: 'hall' | 'war' | 'profile') {
+  if (busy.value) return
+  active.value = id
+  playSfx('select')
+  if (cloud.user && id !== 'profile') view()
+  nextTick(() => document.getElementById('guild22')?.scrollTo(0, 0))
+}
+
+function act(op: string, x: any = {}) {
+  return task(async () => {
+    const goods = op === 'receive' && g.value?.parcels.some((t: any) => t.id === x.id && t.kind === 'supplies') ? [20, 30, 25, 15] : null
+    if (goods && props.limits && goods.some((n, i) => n > 0 && props.s.bag[i] + n > props.limits![i])) {
+      return flash(L('Malzemeyi teslim almak için önce depoda yer aç.', 'Free up storage space before claiming supplies.'))
+    }
+    const reply = await action(op, x, props.s)
+    if (op === 'chat') msg.value = ''
+    if (['create', 'join', 'leave'].includes(op)) {
+      active.value = 'hall'
+      invite.value = ''
+      cloud.invite = ''
+    }
+    if (op === 'strike') playSfx('salvo')
+    else if (op === 'gift') flash(L('Müttefik desteği yola çıktı!', 'Reinforcements dispatched to your ally!'))
+    else if (op === 'donate') {
+      playSfx('build')
+      flash(L('İttifak hisarına bağış yapıldı!', 'Donated to the Alliance Fortress!'))
+    } else if (['receive', 'siegePrize'].includes(op)) {
+      playSfx('chest')
+      flash(L('Ödül hazinene eklendi!', 'Reward added to your treasury!'))
+    } else {
+      playSfx('select')
+    }
+    if (reply) await view()
+  })
+}
+
+function connect() {
+  return task(async () => {
+    await enter(name.value.trim(), signing.value ? recovery.value.trim() : '', props.s)
+    active.value = 'hall'
+    await view()
+  })
+}
+
+function sendLink(team = '') {
+  task(async () => {
+    const result = await share(team)
+    if (result) flash(result)
+  })
+}
+
+async function copyAllianceCode(code: string) {
+  try {
+    await navigator.clipboard.writeText(code)
+    playSfx('click')
+    flash(L(`İttifak davet kodu kopyalandı: ${code}`, `Alliance invite code copied: ${code}`))
+  } catch {
+    flash(L(`Davet kodu: ${code}`, `Invite code: ${code}`))
+  }
+}
+
+async function copyKey() {
+  try {
+    const native = (window as any).Akin
+    if (native?.copyKey) native.copyKey(secret())
+    else await navigator.clipboard.writeText(secret())
+    flash(L('Yedek giriş kodun kopyalandı. Güvenli bir yerde sakla.', 'Recovery code copied. Keep it somewhere safe.'))
+  } catch {
+    flash(L('Koda basılı tutup kopyala.', 'Press and hold the code to copy it.'))
+  }
+}
+
+function fmtClock(ms: number) {
+  try {
+    return new Date(ms).toLocaleTimeString(lang.value === 'en' ? 'en-US' : 'tr-TR', { hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return ''
+  }
+}
+
+function close() {
+  if (!busy.value) emit('close')
+}
+
+onMounted(() => {
+  show.value = !!sessionStorage.getItem('new22')
+  sessionStorage.removeItem('new22')
+  if (cloud.user) view()
+  clockTimer = window.setInterval(() => {
+    if (!document.hidden) current.value = Date.now()
+  }, 500)
+  refreshTimer = window.setInterval(() => {
+    if (!cloud.user || document.hidden || busy.value || activeFetch || active.value === 'profile') return
+    view()
+  }, 9000)
+})
+
+onUnmounted(() => {
+  seq++
+  clearInterval(clockTimer)
+  clearInterval(refreshTimer)
+  clearTimeout(flashTimer)
+})
+</script>
+
+<template>
+<div class="overlay22" @click.self="close">
+<article role="dialog" :aria-label="L('İttifak Merkezi', 'Alliance Center')" class="palace22">
+  <div class="cap">
+    <div>
+      <small>
+        {{ L('ÇOK OYUNCULU İTTİFAK MERKEZİ', 'MULTIPLAYER ALLIANCE CENTER') }} ·
+        <span :class="{ online: !!cloud.user }">{{ cloud.user ? '● ' + cloud.user : L('Çevrimdışı Misafir', 'Offline Guest') }}</span>
+      </small>
+      <h2>{{ g?.name || L('İttifak Merkezi', 'Alliance Center') }}</h2>
+    </div>
+    <button v-if="cloud.user" @click="view" :disabled="busy" :aria-label="L('Yenile', 'Refresh')"><RefreshCw :size="16"/></button>
+    <button @click="close" :aria-label="L('Kapat', 'Close')" :disabled="busy"><X :size="18"/></button>
+  </div>
+
+  <!-- ALWAYS-VISIBLE 3 CLEAR TABS SO PLAYERS IMMEDIATELY SEE ALL ALLIANCE FEATURES -->
+  <div class="choices">
+    <button v-for="t in tabs" :key="t.id" :class="{ sel: active === t.id }" @click="openTab(t.id)">
+      <component :is="t.icon" :size="16"/> {{ t.title }}
+    </button>
+  </div>
+
+  <div id="guild22" class="content">
+    <div class="error22" v-if="feedback" role="status">{{ feedback }}</div>
+
+    <!-- ============================================================ -->
+    <!-- TAB 1: CREATE / JOIN ALLIANCE (OR MY ALLIANCE & LIVE CHAT)    -->
+    <!-- ============================================================ -->
+    <template v-if="active === 'hall'">
+      <!-- CASE A: NOT CONNECTED TO ONLINE SERVER YET -> CRYSTAL CLEAR EXPLANATION + 1-STEP JOIN -->
+      <template v-if="!cloud.user">
+        <div class="howto-strip">
+          <div class="ht-step">
+            <b>1</b>
+            <div>
+              <strong>{{ L('Ücretsiz Profil Aç', 'Create Free Profile') }}</strong>
+              <small>{{ L('Aşağıdan komutan adını gir; kaydın buluta yedeklenir ve çevrimiçi ittifaklar açılır.', 'Enter a commander name below to back up your save and unlock online alliances.') }}</small>
+            </div>
+          </div>
+          <div class="ht-step">
+            <b>2</b>
+            <div>
+              <strong>{{ L('İttifak Kur veya Katıl', 'Create or Join Alliance') }}</strong>
+              <small>{{ L('Kendi birliğini kurup 8 haneli Davet Kodu al ya da diğer oyuncuların açık ittifaklarına katıl.', 'Found your own guild with a shareable Invite Code, or join any open player alliance.') }}</small>
+            </div>
+          </div>
+          <div class="ht-step">
+            <b>3</b>
+            <div>
+              <strong>{{ L('Birlikte Savaş & Yardımlaş', 'Fight & Aid Together') }}</strong>
+              <small>{{ L('Canlı sohbet et, müttefiklerine asker/malzeme gönder, haftalık Kızılhisar’ı fethedip 5 sandık kazan!', 'Chat live, send troops & supplies to allies, and raid weekly Kızılhisar together for 5 chests!') }}</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <!-- Left: 1-Click Activation Form -->
+          <div class="box">
+            <h3><UserRound :size="16"/> {{ L('1. Adım: Online İttifak Profilini Aç', 'Step 1: Activate Online Profile') }}</h3>
+            <div class="duo">
+              <button type="button" :class="{ sel: !signing }" @click="signing = false"><Crown :size="14"/> {{ L('Yeni Profil Aç', 'New Profile') }}</button>
+              <button type="button" :class="{ sel: signing }" @click="signing = true"><KeyRound :size="14"/> {{ L('Eski Kodla Gir', 'Use Recovery Code') }}</button>
+            </div>
+            <form @submit.prevent="connect" class="conn-form">
+              <label v-if="signing">
+                {{ L('48 Haneli Yedek Giriş Kodun', 'Your 48-Character Recovery Code') }}
+                <input v-model="recovery" type="password" required autocomplete="off" maxlength="60" :placeholder="L('Önceki cihazdaki kodunu yapıştır', 'Paste code from previous device')">
+              </label>
+              <label v-else>
+                {{ L('Diğer Oyuncuların Göreceği Komutan Adın', 'Commander Name Visible to Other Players') }}
+                <input v-model="name" minlength="3" maxlength="24" required :placeholder="L('Örn. Alparslan', 'e.g. Alparslan')">
+              </label>
+              <p class="muted-p">
+                {{ signing
+                  ? L('Eski cihazındaki bulut yedeğini ve ittifak üyeliğini bu cihaza aktarır.', 'Transfers your saved progress and alliance membership from another device.')
+                  : L('Şifre veya e-posta gerekmez. Bağlanır bağlanmaz “İttifak Kur” ve “Açık Oyuncu İttifakları” ekranı açılır.', 'No password or email needed. Immediately unlocks Create Alliance & the live Open Alliances list.')
+                }}
+              </p>
+              <button class="gold wide" :disabled="busy">
+                <Sparkles :size="15"/> {{ signing ? L('Kayıtlı Profilime Gir', 'Restore My Profile') : L('Bağlan ve İttifakları Aç', 'Connect & Open Alliances') }}
+              </button>
+            </form>
+          </div>
+
+          <!-- Right: Preview of Multiplayer Alliance Capabilities -->
+          <div class="box preview-box">
+            <h3><Users :size="16"/> {{ L('İttifak Kurunca Neler Yapabilirsin?', 'What You Can Do in an Alliance') }}</h3>
+            <div class="feat-list">
+              <div class="feat-item">
+                <Flag :size="16"/>
+                <div>
+                  <b>{{ L('Kendi İttifakını Kur (30 Oyuncu)', 'Create Your Own Alliance (Up to 30 Players)') }}</b>
+                  <small>{{ L('İstediğin adla birlik kur, sana özel Davet Kodunu arkadaşlarına gönder.', 'Pick any alliance name and share your unique Invite Code with friends.') }}</small>
+                </div>
+              </div>
+              <div class="feat-item">
+                <Search :size="16"/>
+                <div>
+                  <b>{{ L('Açık Oyuncu İttifaklarına Katıl', 'Browse & Join Open Player Alliances') }}</b>
+                  <small>{{ L('Diğer oyuncuların kurduğu birlikleri gör, tek tıkla katıl veya arkadaş kodu gir.', 'Browse active alliances created by real players and join in one tap.') }}</small>
+                </div>
+              </div>
+              <div class="feat-item">
+                <HeartHandshake :size="16"/>
+                <div>
+                  <b>{{ L('Asker, Malzeme & Savunma Kalkanı', 'Send Troops, Supplies & Defense Shields') }}</b>
+                  <small>{{ L('Baskın altındaki müttefikine koruma gönder, erzak ve birlik paylaş.', 'Protect allies under raid and send supplies or soldiers to teammates.') }}</small>
+                </div>
+              </div>
+              <div class="feat-item">
+                <Swords :size="16"/>
+                <div>
+                  <b>{{ L('Haftalık Ortak Kuşatma: Kızılhisar', 'Weekly Co-op Boss Siege: Kızılhisar') }}</b>
+                  <small>{{ L('En az 2 müttefik birlikte Kızılhisar’ı yıkınca katılan herkes 5 Sandık kazanır!', 'Team up with 2+ allies to breach Kızılhisar and win 5 War Chests each!') }}</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- CASE B: CONNECTED, LOADING ALLIANCE DIRECTORY -->
+      <template v-else-if="!d">
+        <div class="box center-box">
+          <p>{{ L('Çevrimiçi ittifak listesi sunucudan alınıyor…', 'Fetching live alliances from server…') }}</p>
+          <button class="gold" :disabled="busy" @click="view"><RefreshCw :size="15"/> {{ L('İttifakları Yükle', 'Load Alliances') }}</button>
+        </div>
+      </template>
+
+      <!-- CASE C: CONNECTED & NOT IN AN ALLIANCE -> CREATE OR JOIN REAL PLAYER ALLIANCES -->
+      <template v-else-if="!g">
+        <div class="ready-banner">
+          <CheckCircle2 :size="16"/>
+          <span>{{ L(`Profilin hazır (${cloud.user})! Şimdi soldan kendi ittifakını kurabilir veya sağdan başka oyuncuların ittifakına katılabilirsin.`, `Profile ready (${cloud.user})! Create your own alliance on the left, or join an existing player alliance on the right.`) }}</span>
+        </div>
+        <div class="two-col">
+          <!-- Create New Alliance -->
+          <div class="box">
+            <h3><Flag :size="16"/> {{ L('Yeni İttifak Kur', 'Create New Alliance') }}</h3>
+            <p class="muted-p">{{ L('Kendi ittifakının lideri ol. Kurduktan sonra arkadaşlarının katılması için 8 haneli Davet Kodu otomatik oluşur.', 'Become the leader of your own guild. An 8-character Invite Code is generated automatically for your friends.') }}</p>
+            <input v-model="teamName" :placeholder="L('İttifak adı (en az 3 harf)', 'Alliance name (min 3 letters)')" maxlength="24">
+            <button class="gold wide" :disabled="busy || teamName.trim().length < 3" @click="act('create', { name: teamName.trim() })">
+              <Castle :size="15"/> {{ L('İttifakı Kur ve Lider Ol', 'Create Alliance & Lead') }}
+            </button>
+          </div>
+
+          <!-- Join via Code OR Live Player Alliance Directory -->
+          <div class="box">
+            <h3><Users :size="16"/> {{ L('Başka Oyuncuların İttifakına Katıl', 'Join a Player Alliance') }}</h3>
+            <small>{{ L('Arkadaşından aldığın Davet Kodunu gir:', 'Enter an Invite Code from a friend:') }}</small>
+            <div class="pair">
+              <input v-model.trim="invite" maxlength="10" :placeholder="L('Davet kodu (8 hane)', 'Invite code (8 chars)')">
+              <button class="mint" :disabled="busy || invite.length < 6" @click="act('join', { team: invite.toLowerCase() })">{{ L('Katıl', 'Join') }}</button>
+            </div>
+            <div class="dir-head">
+              <small>{{ L(`Açık Oyuncu İttifakları (${filteredTeams.length})`, `Open Player Alliances (${filteredTeams.length})`) }}</small>
+              <input v-if="(d.teams || []).length > 3" v-model="teamSearch" class="mini-search" :placeholder="L('Ara…', 'Search…')">
+            </div>
+            <div class="team-list">
+              <div v-for="t in filteredTeams" :key="t.id" class="member">
+                <Shield :size="16"/>
+                <div>
+                  <b>{{ t.name }}</b>
+                  <small>{{ t.count }}/30 {{ L('üye', 'members') }} · {{ L('Hisar Sv.', 'Fortress Lv.') }}{{ t.hall }}</small>
+                </div>
+                <button class="gold" :disabled="busy || t.count >= 30" @click="act('join', { team: t.id })">{{ t.count >= 30 ? L('Dolu', 'Full') : L('Katıl', 'Join') }}</button>
+              </div>
+              <p v-if="!filteredTeams.length" class="muted-p">
+                {{ L('Henüz açık ittifak yok — soldan ilk ittifakı sen kur ve arkadaşlarını davet et!', 'No open alliances found yet — create the first one on the left and invite your friends!') }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- CASE D: IN AN ALLIANCE -> FULL ALLIANCE HALL + INVITE CODE + MEMBERS + LIVE CHAT -->
+      <template v-else>
+        <div class="hall-split">
+          <div class="box">
+            <div class="hall-top">
+              <svg viewBox="-212 -336 424 380"><Stronghold :health="1" :left="true" :right="true" :level="g.hall * 4"/></svg>
+              <div>
+                <small>{{ L('İTTİFAK HİSARI · SV.', 'ALLIANCE FORTRESS · LV.') }}{{ g.hall }}/5</small>
+                <h3>{{ g.name }}</h3>
+                <p>{{ g.people.length }}/30 {{ L('üye', 'members') }} · {{ L('Davet Kodu:', 'Invite Code:') }} <code class="inline-code">{{ g.id }}</code></p>
+                <div class="duo">
+                  <button class="mint" @click="copyAllianceCode(g.id)"><Copy :size="13"/> {{ L('Kodu Kopyala', 'Copy Code') }}</button>
+                  <button class="gold" @click="sendLink(g.id)"><Share2 :size="13"/> {{ L('Arkadaş Davet Et', 'Share Invite') }}</button>
+                </div>
+              </div>
+            </div>
+            <div v-if="g.hall < 5" class="donate-row">
+              <button :disabled="busy || g.fund >= 12" @click="act('donate')"><Coins :size="14"/> {{ L('Hisara Bağışla', 'Donate') }} ({{ g.fund }}/{{ g.hall * 3 }})</button>
+              <button v-if="leader" class="gold" :disabled="busy || g.fund < g.hall * 3" @click="act('raise')"><Hammer :size="14"/> {{ L('Hisarı Yükselt', 'Upgrade Fortress') }}</button>
+            </div>
+            <div class="members-compact">
+              <div class="member" v-for="m in g.people" :key="m.uid">
+                <component :is="m.uid === g.leader ? Crown : UserRound" :size="15"/>
+                <div>
+                  <b>{{ m.name }} <small v-if="m.uid === g.leader" class="role-chip">{{ L('Lider', 'Leader') }}</small></b>
+                  <small>{{ m.given }} {{ L('bağış', 'donations') }}{{ m.call > clock ? ' · ' + L('Yardım istedi!', 'Needs aid!') : '' }}</small>
+                </div>
+                <button v-if="m.uid !== cloud.uid" @click="selected = m.uid; openTab('war')" :title="L('Destek Gönder', 'Send Support')"><Gift :size="15"/></button>
+              </div>
+            </div>
+            <details>
+              <summary>{{ L('İttifak ayarları', 'Alliance settings') }}</summary>
+              <button class="wide" @click="act('leave')">{{ L('İttifaktan Ayrıl', 'Leave Alliance') }}</button>
+            </details>
+          </div>
+
+          <!-- LIVE ALLIANCE CHAT -->
+          <div class="box chat-box">
+            <h3><MessageCircle :size="16"/> {{ L('İttifak Sohbeti', 'Alliance Chat') }}</h3>
+            <form @submit.prevent="act('chat', { text: msg.trim() })" class="pair">
+              <input v-model="msg" maxlength="200" :placeholder="L('İttifak arkadaşlarına yaz…', 'Message your alliance mates…')">
+              <button :disabled="busy || !msg.trim()" class="gold">{{ L('Gönder', 'Send') }}</button>
+            </form>
+            <div class="chat-feed">
+              <div class="feed" v-for="(f, i) in g.feed" :key="i" :class="{ event: !f.chat }">
+                <small>{{ f.chat ? f.by : L('İttifak Divanı', 'Alliance Hall') }} · {{ fmtClock(f.at) }}</small>
+                {{ f.chat ? f.text : translateText(f.text) }}
+              </div>
+              <p v-if="!(g.feed || []).length" class="muted-p">{{ L('Henüz mesaj yok — ilk selamı sen ver!', 'No messages yet — say hello to your allies!') }}</p>
+            </div>
+          </div>
+        </div>
+      </template>
+    </template>
+
+    <!-- ============================================================ -->
+    <!-- TAB 2: WEEKLY CO-OP SIEGE (KIZILHİSAR) & ALLY REINFORCEMENTS  -->
+    <!-- ============================================================ -->
+    <template v-else-if="active === 'war'">
+      <div v-if="!cloud.user || !g" class="box center-box">
+        <h3><Swords :size="18"/> {{ L('Ortak Savaş & Müttefik Yardımı', 'Co-op Siege & Ally Support') }}</h3>
+        <p>
+          {{ !cloud.user
+            ? L('Bu bölümde ittifak arkadaşlarınla haftalık Kızılhisar kalesine ortak saldırı düzenleyip 5 Sandık kazanabilir, birbirinize asker ve savunma kalkanı gönderebilirsiniz. Önce 1. sekmeden profilini aç.', 'Team up with alliance members to raid the weekly Kızılhisar fortress for 5 Chests and send troops or shields to allies. Activate your profile in Tab 1 first.')
+            : L('Ortak Kızılhisar kuşatmasına katılmak ve müttefiklere asker/malzeme göndermek için önce 1. sekmeden bir İttifak kur veya mevcut bir ittifaka katıl.', 'Create an alliance or join an existing one in Tab 1 to unlock the weekly Kızılhisar co-op raid and ally aid.')
+          }}
+        </p>
+        <button class="gold" @click="openTab('hall')"><Castle :size="15"/> {{ L('1. Sekmeye Git (İttifak Kur / Katıl)', 'Go to Tab 1 (Create / Join)') }}</button>
+      </div>
+      <template v-else>
+        <Siege22 :d="d" :now="clock" :busy="busy" @act="act"/>
+        <div class="box">
+          <h3><HeartHandshake :size="16"/> {{ L('Müttefik Desteği & Takviye', 'Ally Support & Reinforcements') }}</h3>
+          <button class="wide mint" :disabled="busy" @click="act('call')"><Shield :size="15"/> {{ L('Müttefiklerden Savunma Desteği İste', 'Request Defense Shield from Allies') }}</button>
+          <p v-if="s.allyShield > now">{{ L('Müttefik koruma birliği aktif', 'Allied guard unit active') }} · {{ remaining(s.allyShield) }}</p>
+          <div v-for="t in g.parcels" :key="t.id" class="member">
+            <Package :size="16"/>
+            <div>
+              {{ t.by === cloud.uid ? L('Giden Destek', 'Outgoing Aid') : t.from }}
+              <small>{{ t.kind === 'guard' ? L('Savunma Takviyesi', 'Defense Guard') : t.kind === 'soldier' ? kinds[t.unit] : L('Malzeme Paketi', 'Supply Crate') }} · {{ remaining(t.at) }}</small>
+            </div>
+            <button v-if="t.to === cloud.uid" class="gold" :disabled="busy || t.at > clock" @click="act('receive', { id: t.id })">{{ L('Teslim Al', 'Claim') }}</button>
+          </div>
+          <div v-for="m in g.people.filter((t: any) => t.uid !== cloud.uid)" :key="m.uid" class="member">
+            <Users :size="15"/>
+            <div>
+              <b>{{ m.name }}</b>
+              <small>{{ m.call > clock ? L('Acil yardım bekliyor!', 'Needs urgent aid!') : L('İttifak Üyesi', 'Alliance Member') }}</small>
+            </div>
+            <button :class="{ sel: selected === m.uid }" @click="selected = m.uid">{{ L('Seç', 'Select') }}</button>
+          </div>
+          <template v-if="partner">
+            <div class="duo">
+              <button v-if="partner.call > clock" class="gold" @click="act('gift', { kind: 'guard', to: selected })"><Shield :size="14"/> {{ L('Koruma Gönder', 'Send Guard') }}</button>
+              <button @click="act('gift', { kind: 'supplies', to: selected })"><Package :size="14"/> {{ L('Malzeme Gönder', 'Send Supplies') }}</button>
+            </div>
+            <div class="duo">
+              <button v-for="(k, i) in kinds.slice(0, 4)" :key="i" :class="{ sel: i === troop }" @click="troop = i">{{ k }} × {{ s.troops[i] }}</button>
+            </div>
+            <button class="wide mint" :disabled="busy || !s.troops[troop] || !!s.war" @click="act('gift', { kind: 'soldier', to: selected, unit: troop })">
+              <Swords :size="14"/> {{ L('Destek Askeri Gönder', 'Send Reinforcing Troops') }}
+            </button>
+          </template>
+        </div>
+      </template>
+    </template>
+
+    <!-- ============================================================ -->
+    <!-- TAB 3: CLOUD BACKUP, PLAY GAMES / APPLE & RECOVERY CODE      -->
+    <!-- ============================================================ -->
+    <template v-else>
+      <PlayGamesAccount :state="s"/>
+      <template v-if="!cloud.user">
+        <div class="box">
+          <h3><KeyRound :size="16"/> {{ L('Bulut Kayıt & Cihaz Aktarımı', 'Cloud Save & Device Transfer') }}</h3>
+          <p class="muted-p">{{ L('Oyunu internetsiz de oynayabilirsin; kaydın telefonunda otomatik saklanır. Bulut hesabı açarsan hem ilerlemen sunucuda yedeklenir hem de diğer oyuncularla ittifak kurabilirsin.', 'You can play fully offline with automatic local saves. Opening a free cloud profile backs up your progress online and unlocks multiplayer alliances.') }}</p>
+          <button class="gold wide" @click="openTab('hall')"><UserRound :size="15"/> {{ L('Profil Aç / Eski Kodla Giriş Yap', 'Open Profile / Restore with Code') }}</button>
+        </div>
+      </template>
+      <template v-else>
+        <div class="box">
+          <h3><CheckCircle2 :size="16"/> {{ cloud.user }} · {{ s.owned.length }} {{ L('kale', 'castles') }}</h3>
+          <p>{{ translateText(cloud.message) || L('Bulut kaydı bağlı · İlerlemen güvende', 'Cloud save connected · Your progress is safe') }}</p>
+          <template v-if="cloud.conflict">
+            <p>{{ L('Bu cihaz ve bulut sunucusunda iki farklı kayıt var. Hangisi kalsın?', 'There are two different saves on this device and the cloud. Which one should be kept?') }}</p>
+            <div class="duo">
+              <button @click="task(() => resolveSave(false))">{{ L('Buluttaki Kayıt', 'Keep Cloud Save') }}</button>
+              <button @click="task(() => resolveSave(true))">{{ L('Bu Cihazdaki', 'Keep This Device') }}</button>
+            </div>
+          </template>
+          <button v-else class="mint wide" @click="task(sync)" :disabled="busy || cloud.busy"><RefreshCw :size="15"/> {{ L('İlerlemeyi Şimdi Buluta Yedekle', 'Back Up Progress to Cloud Now') }}</button>
+          <button class="wide" @click="show = !show"><component :is="show ? EyeOff : Eye" :size="15"/> {{ show ? L('Yedek Giriş Kodunu Gizle', 'Hide Recovery Code') : L('Yedek Giriş Kodunu Göster', 'Show Recovery Code') }}</button>
+          <aside v-if="show">
+            <strong>{{ L('Yeni telefona geçerken hesabını aktarmak için bu kodu sakla:', 'Save this code to transfer your progress to a new device:') }}</strong>
+            <code>{{ secret() }}</code>
+            <button class="wide" @click="copyKey"><KeyRound :size="15"/> {{ L('Yedek Kodunu Kopyala', 'Copy Recovery Code') }}</button>
+          </aside>
+          <details>
+            <summary>{{ L('Oturumu Kapat', 'Sign Out') }}</summary>
+            <button @click="task(logout)"><LogOut :size="15"/> {{ L('Bulut Hesabından Çık', 'Sign Out of Cloud Account') }}</button>
+          </details>
+        </div>
+      </template>
+    </template>
+  </div>
+</article>
+</div>
+</template>
+
+<style scoped>
+.overlay22{position:fixed;inset:0;z-index:90;background:#020b16de;display:grid;place-items:center;padding:8px;overscroll-behavior:none;color:#fcf1cd;box-sizing:border-box}
+.palace22{display:flex;flex-direction:column;height:calc(var(--vh,100vh) - var(--inset-top) - var(--inset-bottom) - 16px);max-height:620px;width:min(calc(860px * var(--ui-scale)),calc(100vw - var(--inset-left) - var(--inset-right) - 16px));overflow:hidden;border-radius:calc(16px * var(--ui-scale));background:radial-gradient(ellipse at 0 2%,#29535a,transparent 51%),linear-gradient(#112936,#081724);border:1px solid #bd9860;box-shadow:0 8px 28px #000c;font:var(--fs-sm)/1.35 var(--font-ui)}
+.palace22 *{box-sizing:border-box;min-width:0}
+.content{overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0;padding:10px 12px 16px;text-align:left}
+.cap,.choices,.pair,.member,.donate-row,h3,.palace22 button{display:flex;align-items:center;gap:7px}
+.cap{padding:9px 12px 7px}.cap>div,.member>div,.pair>input{flex:1}
+.cap small .online{color:#7ff7cc;font-weight:800}
+.palace22 h2,.palace22 h3{font-family:var(--font-display);margin:0;color:#ffe5ac;line-height:1.15}
+.palace22 h2{font-size:18px}.palace22 h3{margin:0 0 6px;font-size:14.5px}
+.palace22 p{font-size:12px;color:#d1e3e4;margin:5px 0;line-height:1.4}
+.muted-p{color:#b9d6d4 !important;font-size:11.5px !important}
+.palace22 small{display:block;color:#9ec8ca;font-size:11px}
+.palace22 button{margin:0;border-radius:10px;font:700 12px/1.15 var(--font-ui);min-height:34px;justify-content:center;cursor:pointer;padding:6px 10px;color:#eaf7ed;background:linear-gradient(#285365,#153347);border:1px solid #3b6875}
+.palace22 button:disabled{opacity:.52}
+.palace22 button.gold,.palace22 button.sel{background:linear-gradient(#ffe2a0,#d6994b);border-color:#ffecb4;color:#321f0e}
+.palace22 button.mint{background:linear-gradient(#258273,#14564f);border-color:#72b596;color:#ecffe1}
+.choices{background:#0513229e;padding:6px 10px;gap:6px;flex-shrink:0;border-block:1px solid #ac905555}
+.choices button{flex:1}
+.palace22 button.wide{width:100%;margin:6px 0}
+.duo,.two-col,.hall-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.howto-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:8px}
+.ht-step{display:flex;align-items:flex-start;gap:7px;padding:7px 9px;border-radius:11px;background:rgba(20,68,74,.45);border:1px solid rgba(114,226,192,.35)}
+.ht-step b{width:22px;height:22px;border-radius:999px;flex-shrink:0;display:grid;place-items:center;background:linear-gradient(135deg,#ffe294,#d69236);color:#261404;font-size:12px}
+.ht-step strong{display:block;font-size:12px;color:#ffe6a4;margin-bottom:2px}
+.ht-step small{font-size:10.5px;color:#cde4e0;line-height:1.3}
+.ready-banner{display:flex;align-items:center;gap:7px;padding:7px 10px;margin-bottom:8px;border-radius:10px;background:rgba(28,108,88,.34);border:1px solid #6ef0c4;color:#dffff4;font-size:12px;font-weight:600}
+.conn-form{display:grid;gap:6px;margin-top:6px}
+.feat-list{display:grid;gap:7px;margin-top:4px}
+.feat-item{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:9px;background:rgba(6,22,30,.55);border:1px solid rgba(132,188,192,.24)}
+.feat-item svg{color:#ffd87c;flex-shrink:0;margin-top:2px}
+.feat-item b{display:block;font-size:12px;color:#ffebc0}
+.feat-item small{font-size:10.5px;color:#b8d7d5;line-height:1.3}
+.dir-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.mini-search{width:130px !important;padding:4px 8px !important;font-size:12px !important}
+.inline-code{display:inline !important;padding:1px 6px !important;margin:0 !important;border-radius:6px;font-size:12px;font-weight:800;letter-spacing:.6px}
+.role-chip{display:inline !important;padding:1px 5px;border-radius:999px;background:rgba(255,214,112,.2);color:#ffe296 !important;font-size:9.5px !important}
+.center-box{text-align:center;display:grid;justify-items:center;gap:8px;padding:18px 14px !important}
+.palace22 label{display:block;color:#e1c282;font-weight:700;font-size:11.5px}
+.palace22 input{width:100%;font-size:13.5px;border-radius:9px;background:#061826;color:#fcf7e5;padding:8px 10px;border:1px solid #486475;user-select:text;-webkit-user-select:text}
+.palace22 label input{margin-top:4px}
+.member,.feed,.box,.palace22 aside,details{background:linear-gradient(112deg,#173b47df,#102936);border-radius:12px;border:1px solid #375661;margin:5px 0;padding:9px}
+.hall-top{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:center}
+.hall-top svg{width:100%;max-height:86px}
+.team-list,.members-compact,.chat-feed{max-height:165px;overflow-y:auto;margin-top:6px}
+.chat-box{display:flex;flex-direction:column}
+.feed{font-size:12px;padding:7px 9px}.feed.event{background:#14212d;color:#d9bb89}
+.palace22 code{display:block;background:#061622;color:#ffda8e;margin:6px auto;padding:8px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.error22{position:sticky;top:0;z-index:4;color:white;padding:8px 10px;border-radius:9px;background:#783c2e;margin-bottom:6px;font-size:12px;font-weight:700}
+@media(max-width:640px){.howto-strip,.two-col,.hall-split{grid-template-columns:1fr}}
+</style>
