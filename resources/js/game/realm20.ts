@@ -49,7 +49,8 @@ export const factions=[
  {name:'Mor Hilal',color:'#d29aff',base:41},
  {name:'Kehribar',color:'#ffb934',base:6},
 ]
-export type Raid={bot:number,id:number,end:number,strength:number,sourceName?:string}
+export const RAID_JOIN_WINDOW_MS=5*60*1000
+export type Raid={bot:number,id:number,end:number,strength:number,sourceName?:string,startedAt?:number}
 export type Realm={lands:number[][],next:number,turn:number,attackAt:number,raid:Raid|null,log:string[],botIdleCapScore?:number,lastActiveAt?:number}
 export type PlayerActivity={active:boolean,playerScore:number,lastActiveAt:number}
 export function nextHourMark(ms:number){
@@ -166,13 +167,17 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
  if(turns)r.next=now+180000
 
  // Top-of-the-hour raid system (every hour at :00):
+ // Player has exactly 5 minutes from the scheduled :00 attack time to join manually.
+ // If the player opens the game after those 5 minutes have elapsed, Offline.vue auto-resolves
+ // the raid immediately according to actual castle defenses and stationed garrison strength.
  // Priority 1: Bot Beylik bordering or within 220 km of any player castle.
  // Priority 2: Game-driven local frontier raiders ("Sınır Akıncıları") from an adjacent unconquered district when no bot is nearby yet!
  if(!r.raid&&now>=r.attackAt){
+  const scheduledAt=r.attackAt
   // Always align next raid check strictly to the next top-of-the-hour mark (:00)
   r.attackAt=nextHourMark(now)
   if(!owned.length||owned.length>=all.length)return
-  const slot=Math.floor(now/3600000)
+  const slot=Math.floor(scheduledAt/3600000)
 
   const closeTargets:{bot:number,targetId:number,landCount:number,hasIst:boolean}[]=[]
   for(let bot=0;bot<r.lands.length;bot++){
@@ -205,7 +210,8 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
    r.raid={
     bot:chosen.bot,
     id:chosen.targetId,
-    end:now+180000,
+    startedAt:scheduledAt,
+    end:scheduledAt+RAID_JOIN_WINDOW_MS,
     strength:Math.max(5,Math.min(145,6+Math.floor(level*1.45)+Math.min(level,Math.floor(chosen.landCount/18))+Number(chosen.hasIst)*3))
    }
    eventLog(r,factions[chosen.bot].name+' → '+district(chosen.targetId).name+' sınır kuşatması!')
@@ -225,7 +231,8 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
   r.raid={
    bot:-1,
    id:targetId,
-   end:now+180000,
+   startedAt:scheduledAt,
+   end:scheduledAt+RAID_JOIN_WINDOW_MS,
    strength:Math.max(4,Math.min(145,5+Math.floor(level*1.35)+Math.min(level,Math.floor(owned.length/22)))),
    sourceName,
   }

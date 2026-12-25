@@ -8,7 +8,7 @@ import {playSfx,playVoice,unlockAudio,toggleSound,soundEnabled,musicEnabled,togg
 import {MEDALS_44} from './game/medals44'
 import {nextEnemyCastlePosture,nextEnemyRaidIntent,evaluateAttackTactic,evaluateDefenseTactic} from './game/tactics57'
 import {campaign,theater,fronts} from './game/campaign42'
-import {all,district,province,edges,home,groups,provinceCenterByProvince,provinceCenterSet,advance,newRealm,nextTwoHourMark,eventLog,factions,fort,distance,around,isSeaOnly,routeCrossesEnemy,istanbulId} from './game/realm20'
+import {all,district,province,edges,home,groups,provinceCenterByProvince,provinceCenterSet,advance,newRealm,nextHourMark,RAID_JOIN_WINDOW_MS,eventLog,factions,fort,distance,around,isSeaOnly,routeCrossesEnemy,istanbulId} from './game/realm20'
 import {cloud,saveKey,remember,here,action,alerts} from './game/cloud22'
 import {RANKS,getRank,ISTANBUL_STAGES,istanbulReady,istanbulPrepsCount,rollCastleDiscovery,makeUnitUnlockDiscovery,type CastleDiscovery,type IstanbulMilestone} from './game/progression22'
 import {ARMY_ROSTER,COMMANDER_CLASSES,WEATHER_SEQUENCE,WEATHER_META,isTroopUnlocked,evaluateOrderCombo} from './game/roster26'
@@ -1639,15 +1639,110 @@ function battle(id:number,units:number[],bot?:number,march?:March){
 function repel(manualJoin=true){
  const raid=s.world.raid
  if(!raid||s.war)return
+ if(!manualJoin){
+  resolveExpiredRaid(raid)
+  return
+ }
  const units=buildRaidUnits(raid.strength)
  battle(raid.id,units,raid.bot)
  const activeWar=s.war as War|null
- if(activeWar){
-  if(manualJoin)activeWar.defended46=true
-  else activeWar.unattended=true
+ if(activeWar)activeWar.defended46=true
+ s.world.raid=null
+ s.world.attackAt=nextHourMark(Math.max(now.value,raid.startedAt||now.value))
+ reminders()
+}
+// Resolves a missed raid (5-minute join window expired while player was offline/busy)
+// strictly according to actual castle defenses, outer/inner walls, and stationed garrison strength!
+function resolveExpiredRaid(raid:{bot:number,id:number,end:number,strength:number,sourceName?:string,startedAt?:number}){
+ const castleName=district(raid.id)?.name||''
+ const provName=province(district(raid.id)?.province_id||0)||''
+ const foeName=raid.bot>=0&&factions[raid.bot]?factions[raid.bot].name:L('Sınır Akıncıları','Frontier Raiders')
+ const {level,keep,tower,fence}=fort(raid.id,l.keep,s.owned.length)
+ const bonus=defense.value-structure('keep')
+ const baseKeep=Math.round(((keep+Math.floor(bonus*.58+structure('keep')-960-120*level))*1.24+240)*(1+boost43(1)))
+ const baseTower=tower+Math.floor(bonus*.12)
+ const baseWall=fence+Math.floor(.18*bonus)+135+l.fence*35
+ const layers=buildCastleLayers(baseKeep,baseTower,baseWall,level,theater(raid.id))
+ const units=buildRaidUnits(raid.strength)
+ const enemyWinPct=estimateDefenseEnemyWinPct(raid.id,units,layers.hp,layers.outerWall,false,6,layers.innerWall)
+ const stationed=total(s.troops)
+ const shieldBonus=s.allyShield>now.value?18:0
+ const edictBonus=edict.value===1?15:0
+ const garrisonBonus=Math.min(28,stationed*2)
+ // Real situational outcome: strong castle/garrison/shield/edict holds; weak undefended castle falls!
+ const effectiveEnemyWin=Math.max(8,Math.min(95,enemyWinPct-shieldBonus-edictBonus-garrisonBonus))
+ const seed=Math.abs(Math.floor((raid.startedAt||raid.end)/60000)+raid.id+s.world.turn)%100
+ const lost=seed<effectiveEnemyWin
+
+ // Realistic defending garrison casualties on missed raid
+ let garrisonLost=0
+ if(stationed>0){
+  const lossFrac=lost?0.50:0.25
+  let toLose=Math.min(stationed,Math.max(1,Math.ceil(stationed*lossFrac)))
+  const orderDrop=types.map((_,i)=>i).sort((x,y)=>types[x].marchOrder-types[y].marchOrder)
+  for(const ti of orderDrop){
+   if(toLose<=0)break
+   const take=Math.min(s.troops[ti],toLose)
+   s.troops[ti]-=take;toLose-=take;garrisonLost+=take
+  }
+ }
+ const whenStr=new Date(raid.startedAt||Math.max(0,raid.end-RAID_JOIN_WINDOW_MS)).toLocaleTimeString(L('tr-TR','en-US'),{hour:'2-digit',minute:'2-digit'})
+
+ if(lost){
+  const cap=s.capital||s.owned[0]||home
+  const isCap=raid.id===cap
+  if(isCap){
+   if(s.neglect46.day!==s.day)s.neglect46={day:s.day,count:0,penalized:false}
+   s.neglect46.count++
+   if(s.neglect46.count>=6&&!s.neglect46.penalized){
+    s.neglect46.penalized=true
+    if(l.keep>1){l.keep--;s.permits++;alignBuildings();eventLog(s.world,'Altı savunmasız baskın · İç Kale bir seviye düştü. Yeniden yükseltme hakkın korundu.')}
+   }
+  }
+  const ratio=isCap?0.30:0.20
+  const stolen=s.bag.map(v=>Math.floor(v*ratio))
+  s.bag=s.bag.map((v,idx)=>Math.max(0,v-stolen[idx]))
+  const upgraded=Object.keys(sites).filter(k=>k!=='keep'&&l[k]>=2)
+  let damagedNote=''
+  if(upgraded.length){
+   const victim=upgraded[(s.owned.length+seed)%upgraded.length]
+   l[victim]=Math.max(1,l[victim]-1)
+   delete s.stored42[victim]
+   damagedNote=' · '+sites[victim][0]+' Sv.'+l[victim]+'’e düştü!'
+  }
+  const canLoseCastle=s.owned.length>1
+  if(canLoseCastle){
+   s.owned=s.owned.filter(t=>t!==raid.id)
+   if(raid.bot>=0&&s.world.lands[raid.bot])s.world.lands[raid.bot].push(raid.id)
+   if(isCap&&s.owned.length){
+    const nextCap=s.owned.slice().sort((x,y)=>distance(raid.id,x)-distance(raid.id,y))[0]
+    s.capital=nextCap
+   }
+   const lostProv=district(raid.id).province_id
+   s.crowned=s.crowned.filter(pid=>pid!==lostProv)
+  }
+  syncPermits()
+  syncScore()
+  const lootSummary=`−${stolen[0]}🪙 −${stolen[1]}🌾 −${stolen[2]}🪵 −${stolen[3]}🪨 yağmalandı${garrisonLost?` · −${formatMen(headcountOf(garrisonLost,l.keep))} nefer şehit`:''}${canLoseCastle?' · Kale rakibe geçti!':''}${damagedNote}`
+  eventLog(s.world,`${whenStr} ${castleName} (5 dk doldu): ${foeName} savunmayı aştı! ${lootSummary}`)
+  logWar({castle:castleName,province:provName,kind:'castle_lost',menSent:headcountOf(stationed,l.keep),menLost:headcountOf(garrisonLost,l.keep),note:`${whenStr} ${foeName} (${L('katılımsız baskın','missed raid')}): ${lootSummary}`})
+  playSfx('defeat')
+  tell(L(`${whenStr} ${castleName} baskınına 5 dk içinde katılınmadı — savunma aşıldı! ${lootSummary}`,`${whenStr} ${castleName} raid missed (5m window expired) — defenses breached! ${lootSummary}`))
+ }else{
+  s.neglect46={day:s.day,count:0,penalized:s.neglect46.day===s.day&&s.neglect46.penalized}
+  s.record44.defended++
+  const got=grantChests(1)
+  if(!got)gain([40,32,28,24])
+  s.xp+=25
+  syncScore()
+  const lossNote=garrisonLost?` · −${formatMen(headcountOf(garrisonLost,l.keep))} nefer şehit`:''
+  eventLog(s.world,`${whenStr} ${castleName} (5 dk doldu): Garnizon ${foeName} saldırısını püskürttü!${lossNote}`)
+  logWar({castle:castleName,province:provName,kind:'defense_win',menSent:headcountOf(stationed,l.keep),menLost:headcountOf(garrisonLost,l.keep),note:`${whenStr} ${foeName} (${L('otomatik savunma','auto-defense')})${lossNote}`})
+  playSfx('victory')
+  tell(L(`${whenStr} ${castleName} baskınına 5 dk içinde katılınmadı ama garnizonun saldırıyı püskürttü!${lossNote}`,`${whenStr} ${castleName} raid missed (5m window expired), but your garrison held the walls!${lossNote}`))
  }
  s.world.raid=null
- s.world.attackAt=nextTwoHourMark(now.value)
+ s.world.attackAt=nextHourMark(Math.max(now.value,raid.startedAt||now.value))
  reminders()
 }
 function flag(name:'spring'|'dawn'){const a=s.war;if(a&&!a.board.standard&&!a.board.defending&&a.round>=1)a.board.standard={name,wave:a.round+1}}
@@ -1846,10 +1941,13 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
  if(show){turn.value={before,frames};busy.value=true;busyAt46=Date.now();play.value++}
  a.next=now.value+10500
   if(!b.hp[0]||a.round>=6||!b.soldiers.some(u=>u.hp)){
-   // Unattended border raids (player never joined or gave an order) breach undefended castles down to last 1 castle!
+   // If player joined defense battle and stopped giving orders, resolve honestly based on remaining HP
    if(def&&!a.defended46&&a.unattended&&s.owned.length>1&&b.hp[0]>0){
-    b.hp[0]=0
-    if(frames.length)frames[frames.length-1]=copy(b)
+    const pctLeft=b.hp[0]/Math.max(1,b.max[0])
+    if(pctLeft<0.35){
+     b.hp[0]=0
+     if(frames.length)frames[frames.length-1]=copy(b)
+    }
    }
    a.status=(def?!!b.hp[0]:!b.hp[0])?'won':'lost'
    // Guarantee realistic >=30% attacking force casualties on final breach/repel
@@ -2234,20 +2332,30 @@ function tick(){
    s.world.lastActiveAt=now.value
   }
   if(!raid&&s.world.raid){
-   playSfx('alarm');playVoice('yardim',true);reminders()
    const rNow=s.world.raid
-   const rCastle=district(rNow.id)?.name||''
-   const rFoe=rivalDisplayName(rNow.bot,rNow.sourceName)
-   tell(L(`⚔️ ${rCastle} saldırı altında! (${rFoe}) — Surlara çık!`,`⚔️ ${rCastle} is under attack! (${rFoe}) — Man the walls!`))
-   if(!startScreen.value&&!intro.value&&!modal.value&&!hubOpen.value&&!notifyBrief.value){
-    notifyBrief.value={
-     title:L('HAZIRLANIN HÜNKÂRIM! KALEMİZ SALDIRI ALTINDA!','PREPARE, MY SOVEREIGN! OUR CASTLE IS UNDER ATTACK!'),
-     body:L(`${rFoe} çok kalabalık bir orduyla ${rCastle} surlarına dayandı! Surlara çıkıp savunmanın başına geçmemiz lazım Hünkârım!`,`${rFoe} has marched on ${rCastle} with a massive host! Take command of the walls at once, my Sovereign!`),
-     cta:L('Surlara Çık · Savunmayı Başlat!','Man the Walls · Begin Defense!'),
-     action:'raid',
+   // If the real 5-minute join window from the scheduled :00 attack has ALREADY expired while offline,
+   // resolve immediately according to actual defense strength instead of popping a fake late alert!
+   if(rNow.end<=now.value){
+    resolveExpiredRaid(rNow)
+   }else{
+    playSfx('alarm');playVoice('yardim',true);reminders()
+    const rCastle=district(rNow.id)?.name||''
+    const rFoe=rivalDisplayName(rNow.bot,rNow.sourceName)
+    tell(L(`⚔️ ${rCastle} saldırı altında! (${rFoe}) — Katılmak için ${left(rNow.end)} kaldı!`,`⚔️ ${rCastle} is under attack! (${rFoe}) — ${left(rNow.end)} left to join!`))
+    if(!startScreen.value&&!intro.value&&!modal.value&&!hubOpen.value&&!notifyBrief.value){
+     notifyBrief.value={
+      title:L('HAZIRLANIN HÜNKÂRIM! KALEMİZ SALDIRI ALTINDA!','PREPARE, MY SOVEREIGN! OUR CASTLE IS UNDER ATTACK!'),
+      body:L(`${rFoe} çok kalabalık bir orduyla ${rCastle} surlarına dayandı! ${left(rNow.end)} içinde surlara çıkıp savunmanın başına geçin; gelmezseniz garnizon kendi gücüne göre savaşacak.`, `${rFoe} has marched on ${rCastle}! Take command within ${left(rNow.end)}, or your garrison will defend on its own.`),
+      cta:L('Surlara Çık · Savunmayı Başlat!','Man the Walls · Begin Defense!'),
+      action:'raid',
+     }
     }
+    if(cloud.team)void action('call',{},s).catch(()=>{})
    }
-   if(cloud.team)void action('call',{},s).catch(()=>{})
+  }
+  // Always expire an active raid once its 5-minute window ends — even while an army is marching!
+  if(s.world.raid&&s.world.raid.end<=now.value){
+   resolveExpiredRaid(s.world.raid)
   }
   // Late-game >=85% conquest & no robot rivals left -> 10-stage New Uprising / Splinter Faction Crisis Engine!
   if(s.founded&&!startScreen.value){
@@ -2293,7 +2401,7 @@ function tick(){
    }
    else if(m2.end<=now.value){battle(m2.id,m2.troops,undefined,m2);s.march2=null;reminders()}
   }
-  else if(raid&&raid.end<=now.value)repel(false)
+  else if(s.world.raid&&s.world.raid.end<=now.value)repel(false)
  }
  const a=s.war
  if(a?.status==='active'&&!busy.value&&now.value>=a.next)stage(a,!battleAway46.value&&!startScreen.value)

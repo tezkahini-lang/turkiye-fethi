@@ -1,8 +1,8 @@
 {
-  "versionName": "0.87",
-  "versionCode": 85,
+  "versionName": "0.88",
+  "versionCode": 86,
   "releaseDate": "2026-12-25",
   "notes": [
-    "Haritada tek dokunuşta kaymasız ilçe seçimi, yakınlaştıkça büyüyen kale işaretleri, temizlenen yoğun ilçe etiketleri ve Ana Menü ile Oyun Rehberi için strateji oyunu bilgilendirmesi eklendi."
+    "Saat başı baskınlar artık gerçek :00 zamanına bağlanır: oyuncu 5 dakika içinde gelirse kalan süreyle canlı savunmaya katılır, 5 dakika geçerse kale ve garnizon gücüne göre otomatik sonuçlanır."
   ]
 }
