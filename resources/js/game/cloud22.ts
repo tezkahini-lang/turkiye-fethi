@@ -28,7 +28,7 @@ async function post(op:string,data:any={},key=token){
  }else{
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),11000)
   try{
-   const r=await fetch('/api/akin',{method:'POST',headers:{'Content-Type':'application/json','X-Akin':'22'},cache:'no-store',body,signal:ctrl.signal,keepalive:body.length<45000})
+   const r=await fetch(HOST+'/api/akin',{method:'POST',headers:{'Content-Type':'application/json','X-Akin':'22'},cache:'no-store',body,signal:ctrl.signal,keepalive:body.length<45000})
    d=await r.json();d._status=r.status
   }catch{throw Error(L('İnternet bağlantını kontrol et.','Check your internet connection.'))}
   finally{clearTimeout(timer)}
@@ -191,7 +191,7 @@ export async function fetchOnlineRankings(): Promise<any[]> {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : 0
     try {
-      const r = await fetch('/api/akin/rankings', { cache: 'no-store', signal: ctrl?.signal })
+      const r = await fetch(HOST+'/api/akin/rankings', { cache: 'no-store', signal: ctrl?.signal })
       if (!r.ok) return []
       const d = await r.json()
       return Array.isArray(d?.rows) ? d.rows : []
