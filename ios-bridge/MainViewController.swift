@@ -18,10 +18,6 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler {
         return true
     }
 
-    override var prefersHomeIndicatorAutoHidden: Bool {
-        return true
-    }
-
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         registerBridgesIfNeeded()
