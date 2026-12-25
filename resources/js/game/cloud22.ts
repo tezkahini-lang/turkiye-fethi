@@ -55,7 +55,7 @@ export async function enter(name:string,key:string,game:any){
 function cleanCommanderName(raw:string):string{
  const s=(raw||'').trim().replace(/[^\p{L}0-9 _-]/gu,'').replace(/\s+/g,' ').trim()
  if(s.length>=3)return s.slice(0,24)
- return 'Hankar-'+Math.random().toString(36).slice(2,6).toUpperCase()
+ return 'Hunkar-'+Math.random().toString(36).slice(2,6).toUpperCase()
 }
 export async function linkAppleCloudAccount(displayName:string,recoveryKey:string,game:any):Promise<{ok:boolean,created:boolean,user?:string,error?:string}>{
  const access=(recoveryKey||'').replace(/[\s-]/g,'').toLowerCase()
@@ -182,25 +182,51 @@ export async function resolveSave(local:boolean){
  setVersion(d.version);cloud.conflict=false
  remember(localStorage.getItem(saveKey)!);await sync()
 }
-export async function fetchOnlineRankings(): Promise<any[]> {
+export interface OnlineRankingsBoard {
+  rows: any[]
+  me: any | null
+  total: number
+  limit: number
+}
+
+export async function fetchOnlineRankingsBoard(uid = cloud.uid): Promise<OnlineRankingsBoard> {
+  const safeUid = typeof uid === 'string' && /^[a-f0-9]{16}$/i.test(uid.trim()) ? uid.trim() : ''
   try {
     if (native?.gameRequest || iosCloud) {
-      const d = await post('rankings', {}, '')
-      return Array.isArray(d?.rows) ? d.rows : []
+      const d = await post('rankings', safeUid ? { uid: safeUid } : {}, '')
+      const rows = Array.isArray(d?.rows) ? d.rows : []
+      return {
+        rows,
+        me: d?.me || null,
+        total: Number(d?.total) || rows.length,
+        limit: Number(d?.limit) || 100,
+      }
     }
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : 0
     try {
-      const r = await fetch(HOST+'/api/akin/rankings', { cache: 'no-store', signal: ctrl?.signal })
-      if (!r.ok) return []
+      const qs = safeUid ? `?uid=${encodeURIComponent(safeUid)}` : ''
+      const r = await fetch(HOST + '/api/akin/rankings' + qs, { cache: 'no-store', signal: ctrl?.signal })
+      if (!r.ok) return { rows: [], me: null, total: 0, limit: 100 }
       const d = await r.json()
-      return Array.isArray(d?.rows) ? d.rows : []
+      const rows = Array.isArray(d?.rows) ? d.rows : []
+      return {
+        rows,
+        me: d?.me || null,
+        total: Number(d?.total) || rows.length,
+        limit: Number(d?.limit) || 100,
+      }
     } finally {
       if (timer) clearTimeout(timer)
     }
   } catch {
-    return []
+    return { rows: [], me: null, total: 0, limit: 100 }
   }
+}
+
+export async function fetchOnlineRankings(): Promise<any[]> {
+  const board = await fetchOnlineRankingsBoard()
+  return board.rows
 }
 
 export async function action(op:string,data:any={},s?:any){

@@ -59,49 +59,189 @@ const HOURS = 3600000
 const DAILY = 24 * HOURS
 const ATTACK_TYPES = ['charge', 'cannon', 'flank']
 
-async function buildOnlineRankings(db: D1Database) {
-  const rows = await db
+const REGIONS_PROVINCES: number[][] = [
+  [10, 11, 16, 17, 22, 34, 39, 41, 54, 59, 77],
+  [3, 9, 20, 35, 43, 45, 48, 64],
+  [1, 7, 15, 31, 32, 33, 46, 80],
+  [6, 18, 26, 38, 40, 42, 50, 51, 58, 66, 68, 70, 71],
+  [5, 8, 14, 19, 28, 29, 37, 52, 53, 55, 57, 60, 61, 67, 69, 74, 78, 81],
+  [4, 12, 13, 23, 24, 25, 30, 36, 44, 49, 62, 65, 75, 76],
+  [2, 21, 27, 47, 56, 63, 72, 73, 79],
+]
+
+const ISTANBUL_STAGE_IDS = ['rumeli', 'donanma', 'halic', 'dis_sur', 'ic_kale_1', 'ic_kale_2', 'fatih_son']
+const RANKINGS_TOP_LIMIT = 100
+
+const HTML_HEADERS: Record<string, string> = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'public, max-age=300',
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (ch) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+  )
+}
+
+function renderLandingPage(inviteCode: string): Response {
+  const safeInvite = clean(inviteCode) || (inviteCode && /^[a-f0-9]{4,24}$/i.test(inviteCode) ? inviteCode : '')
+  const inviteBlock = safeInvite
+    ? `<div class="invite"><span>İttifak Davet Kodu</span><strong>${escapeHtml(safeInvite)}</strong><small>Oyunu açıp İttifak Merkezi’nden katılabilirsiniz.</small></div>`
+    : ''
+  const html = `<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Türkiye Fethi: İstanbul</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:radial-gradient(circle at top,#143a47,#07161c 70%);color:#f2efe6;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+    main{max-width:460px;width:100%;padding:28px 24px;border-radius:18px;background:rgba(10,30,38,.92);border:1px solid #d5ab64;box-shadow:0 18px 48px rgba(0,0,0,.45);text-align:center}
+    h1{margin:0 0 8px;color:#ffe2a0;font-size:26px;letter-spacing:.3px}
+    p{margin:0 0 18px;color:#c9ded9;line-height:1.5;font-size:14px}
+    .invite{margin:16px 0 20px;padding:14px;border-radius:12px;background:rgba(242,198,117,.12);border:1px solid rgba(242,198,117,.45)}
+    .invite span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#e8c783;margin-bottom:4px}
+    .invite strong{display:block;font-size:20px;color:#fff3d1;font-family:ui-monospace,monospace}
+    .invite small{display:block;margin-top:6px;font-size:12px;color:#bdd5cf}
+    a.btn{display:inline-block;padding:12px 22px;border-radius:11px;background:linear-gradient(145deg,#ecc274,#c18636);color:#201106;font-weight:800;text-decoration:none;font-size:14px}
+    .meta{margin-top:18px;font-size:11px;color:#89aaa5}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Türkiye Fethi: İstanbul</h1>
+    <p>81 il, 973 kale! Stratejini kur, ittifakına katıl ve İstanbul’un fethi için yarış.</p>
+    ${inviteBlock}
+    <a class="btn" href="https://comforting-florentine-d5a583.netlify.app/">Oyun Sayfasına Git</a>
+    <div class="meta">Conquest of Türkiye: İstanbul · Cloud API Aktif</div>
+  </main>
+</body>
+</html>`
+  return new Response(html, { status: 200, headers: HTML_HEADERS })
+}
+
+function computeRankingStats(st: any) {
+  const ownedCount = Array.isArray(st?.owned) ? st.owned.length : 0
+  const crownedList: number[] = Array.isArray(st?.crowned) ? st.crowned : []
+  const crownedSet = new Set(crownedList)
+  const provinces = crownedList.length
+  const regions = REGIONS_PROVINCES.filter((list) => list.every((pid) => crownedSet.has(pid))).length
+  const defended = Math.max(0, Number(st?.record44?.defended) || 0)
+  const medalsCount = Array.isArray(st?.medals44) ? st.medals44.length : 0
+  const fatih = st?.fatih && typeof st.fatih === 'object' ? st.fatih : {}
+  const istStages = ISTANBUL_STAGE_IDS.filter((id) => Boolean(fatih[id])).length
+  const istanbul = Boolean(fatih.fatih_son)
+  const uprisings = Math.max(0, Number(st?.uprising?.defeated) || 0)
+  const keepLevel = Math.max(1, Number(st?.levels?.keep) || 1)
+  const wins = Math.max(0, Number(st?.wins) || 0)
+  const points =
+    Math.max(0, ownedCount - 1) * 30 +
+    provinces * 250 +
+    regions * 600 +
+    defended * 25 +
+    medalsCount * 100 +
+    istStages * 400 +
+    uprisings * 180 +
+    (istanbul ? 2500 : 0)
+  return {
+    districts: ownedCount,
+    provinces,
+    regions,
+    keepLevel,
+    wins,
+    istanbul: istanbul ? 1 : 0,
+    points,
+  }
+}
+
+function upsertRankingStmt(db: D1Database, uid: string, name: string, st: any, updated: number) {
+  const r = computeRankingStats(st)
+  const hanlik = typeof st?.hanlik === 'string' && st.hanlik.trim() ? st.hanlik.trim().slice(0, 40) : name
+  return db
     .prepare(
-      `SELECT p.uid, p.name, p.guild, s.state, s.updated
-       FROM players22 p
-       JOIN saves s ON s.owner = p.owner
-       ORDER BY s.updated DESC
-       LIMIT 200`
+      `INSERT INTO rankings22 (uid, name, hanlik, districts, provinces, regions, keep_level, wins, istanbul, points, updated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(uid) DO UPDATE SET
+         name=excluded.name,
+         hanlik=excluded.hanlik,
+         districts=excluded.districts,
+         provinces=excluded.provinces,
+         regions=excluded.regions,
+         keep_level=excluded.keep_level,
+         wins=excluded.wins,
+         istanbul=excluded.istanbul,
+         points=excluded.points,
+         updated=excluded.updated`
     )
-    .all<any>()
-  const list = (rows.results || []).map((r: any) => {
-    let st: any = {}
-    try {
-      st = JSON.parse(r.state || '{}')
-    } catch {}
-    const castles = Array.isArray(st.owned) ? st.owned.length : 0
-    const provinces = Array.isArray(st.crowned) ? st.crowned.length : 0
-    const regions = Array.isArray(st.regionsAwarded) ? st.regionsAwarded.length : 0
-    const wins = Number(st.wins) || 0
-    const istanbul = Boolean(st?.fatih?.fatih_son)
-    const keepLevel = Number(st?.levels?.keep) || 1
-    const score =
-      castles * 30 +
-      provinces * 250 +
-      regions * 800 +
-      wins * 12 +
-      (istanbul ? 1200 : 0)
-    return {
-      uid: r.uid,
-      name: r.name,
-      hanlik: st.hanlik || r.name,
-      castles,
-      provinces,
-      regions,
-      keepLevel,
-      wins,
-      istanbul,
-      score,
-      updated: r.updated,
-    }
-  })
-  list.sort((a: any, b: any) => b.score - a.score || b.castles - a.castles)
-  return list.slice(0, 100)
+    .bind(uid, name, hanlik, r.districts, r.provinces, r.regions, r.keepLevel, r.wins, r.istanbul, r.points, updated)
+}
+
+function mapRankingRow(r: any, rank: number) {
+  return {
+    rank,
+    uid: r.uid,
+    name: r.name,
+    hanlik: r.hanlik || r.name,
+    districts: Number(r.districts) || 0,
+    castles: Number(r.districts) || 0,
+    provinces: Number(r.provinces) || 0,
+    regionsCount: Number(r.regions) || 0,
+    regions: {},
+    keepLevel: Number(r.keep_level) || 1,
+    wins: Number(r.wins) || 0,
+    istanbul: Boolean(r.istanbul),
+    points: Number(r.points) || 0,
+    score: Number(r.points) || 0,
+    updated: Number(r.updated) || 0,
+  }
+}
+
+async function buildOnlineRankings(db: D1Database, myUid = '') {
+  const [topRes, totalRes, meRow] = await Promise.all([
+    db
+      .prepare(
+        `SELECT uid, name, hanlik, districts, provinces, regions, keep_level, wins, istanbul, points, updated
+         FROM rankings22
+         ORDER BY points DESC, districts DESC, uid ASC
+         LIMIT ?`
+      )
+      .bind(RANKINGS_TOP_LIMIT)
+      .all<any>(),
+    db.prepare('SELECT COUNT(*) AS total FROM rankings22').first<{ total: number }>(),
+    myUid
+      ? db
+          .prepare(
+            `SELECT uid, name, hanlik, districts, provinces, regions, keep_level, wins, istanbul, points, updated
+             FROM rankings22
+             WHERE uid = ?`
+          )
+          .bind(myUid)
+          .first<any>()
+      : Promise.resolve(null),
+  ])
+
+  const list = (topRes.results || []).map((r: any, idx: number) => mapRankingRow(r, idx + 1))
+  let me: any = list.find((r) => myUid && r.uid === myUid) || null
+  if (!me && meRow) {
+    const rankRes = await db
+      .prepare(
+        `SELECT COUNT(*) + 1 AS rank
+         FROM rankings22
+         WHERE points > ?
+            OR (points = ? AND districts > ?)
+            OR (points = ? AND districts = ? AND uid < ?)`
+      )
+      .bind(meRow.points, meRow.points, meRow.districts, meRow.points, meRow.districts, meRow.uid)
+      .first<{ rank: number }>()
+    me = mapRankingRow(meRow, Number(rankRes?.rank) || list.length + 1)
+  }
+
+  return {
+    rows: list,
+    me,
+    total: Number(totalRes?.total) || list.length,
+    limit: RANKINGS_TOP_LIMIT,
+  }
 }
 
 export default {
@@ -109,13 +249,19 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
     const url = new URL(req.url)
 
+    if (url.pathname === '/' && req.method === 'GET') {
+      return renderLandingPage(url.searchParams.get('ittifak') || '')
+    }
+
     if (url.pathname === '/health') {
       return reply({ ok: true, service: 'turkiye-fethi-cloud', now: Date.now() })
     }
 
     if (url.pathname === '/api/akin/rankings' && req.method === 'GET') {
-      const list = await buildOnlineRankings(env.DB)
-      return reply({ rows: list, now: Date.now() })
+      const uid = (url.searchParams.get('uid') || '').trim()
+      const safeUid = /^[a-f0-9]{16}$/i.test(uid) ? uid : ''
+      const data = await buildOnlineRankings(env.DB, safeUid)
+      return reply({ ...data, now: Date.now() })
     }
 
     if (url.pathname !== '/api/akin' || req.method !== 'POST') {
@@ -135,10 +281,11 @@ export default {
     const x = (await req.json().catch(() => null)) as any
     if (!x) return bad('Geçersiz istek.')
 
-    // Public rankings op (no key required)
+    // Public rankings op (no key required; optional uid returns exact personal rank outside Top 100)
     if (x.op === 'rankings') {
-      const list = await buildOnlineRankings(env.DB)
-      return reply({ rows: list, now: Date.now() })
+      const uid = typeof x.uid === 'string' && /^[a-f0-9]{16}$/i.test(x.uid.trim()) ? x.uid.trim() : ''
+      const data = await buildOnlineRankings(env.DB, uid)
+      return reply({ ...data, now: Date.now() })
     }
 
     if (typeof x.key !== 'string' || !/^[0-9a-f]{48}$/.test(x.key)) {
@@ -177,6 +324,7 @@ export default {
           sql('DELETE FROM tourney22 WHERE uid=?', p.uid),
           sql('DELETE FROM prizes22 WHERE uid=?', p.uid),
           sql('DELETE FROM referrals41 WHERE invited=? OR inviter=?', p.uid, p.uid),
+          sql('DELETE FROM rankings22 WHERE uid=?', p.uid),
         ]
         if (p.guild) {
           const gr = await one('SELECT * FROM guilds22 WHERE id=?', p.guild)
@@ -217,6 +365,7 @@ export default {
             JSON.stringify(x.state),
             now
           ),
+          upsertRankingStmt(env.DB, uid, name, x.state, now),
         ])
         p = { uid, name, guild: null, ver: 1 }
       }
@@ -233,7 +382,9 @@ export default {
           owner,
           x.version
         ).run()
-        return r.meta.changes ? reply({ version: x.version + 1, updated: now }) : conflict()
+        if (!r.meta.changes) return conflict()
+        await upsertRankingStmt(env.DB, uid, p.name, x.state, now).run()
+        return reply({ version: x.version + 1, updated: now })
       }
 
       const { uid, name } = p
@@ -731,7 +882,8 @@ export default {
             now,
             saved.version,
             owner
-          )
+          ),
+          upsertRankingStmt(env.DB, uid, name, state, now)
         )
 
       await env.DB.batch(ops)

@@ -5,7 +5,7 @@ import { REGIONS_7, computeRegionProgress, regionOfProvince, regionDefenseBonusP
 import { STORE_PACKAGES, platformStoreLabel, type StoreSku, type Entitlements } from '../game/platformStore'
 import { factions, groups, istanbulId } from '../game/realm20'
 import { computeGeneralScore } from '../game/scoring76'
-import { fetchOnlineRankings } from '../game/cloud22'
+import { cloud, fetchOnlineRankingsBoard } from '../game/cloud22'
 import { computeRealmTitles, rivalRegionOwners } from '../game/titles78'
 import { L, lang, translateText } from '../game/i18n'
 
@@ -35,6 +35,8 @@ const tab = ref<'ranks' | 'regions' | 'history' | 'rivals' | 'shop'>(props.initi
 const rankBoard = ref<string>('points') // 'points' | 'provinces' | 'districts' | region.id
 const historyFilter = ref<'all' | 'conquest' | 'defense' | 'loss'>('all')
 const onlineRows = ref<any[]>([])
+const onlineMe = ref<any | null>(null)
+const onlineTotal = ref(0)
 const loadingOnline = ref(false)
 const onlineLoaded = ref(false)
 
@@ -69,11 +71,43 @@ const myTitles = computed(() => computeRealmTitles(props.s.owned || [], props.s.
 const botRegions = computed(() => rivalRegionOwners(props.s.world?.lands || [], factions))
 const botSort = ref<'score' | 'provinces' | 'districts' | 'regions'>('score')
 
-// ONLINE REAL PLAYERS LEADERBOARD ONLY (Bots are kept strictly separate in Bot Devletler tab!)
-const onlinePlayerRows = computed(() => {
+function mapCloudRow(r: any, fallbackRank: number, isMe = false) {
+  const dist = Number(r.districts ?? r.castles) || 0
+  const prov = Number(r.provinces) || 0
+  const rawRank = dist >= 973 ? '👑 Fatih' : dist >= 600 ? 'Serdar-ı Ekrem' : dist >= 80 ? 'Vezir' : dist >= 35 ? 'Beylerbeyi' : dist >= 15 ? 'Uç Beyi' : dist >= 7 ? 'Sancak Beyi' : dist >= 3 ? 'Bölükbaşı' : 'Nefer'
+  const cloudRank = translateText(rawRank)
+  return {
+    uid: r.uid || '',
+    rank: Number(r.rank) || fallbackRank,
+    name: r.hanlik || r.name,
+    isMe,
+    tag: isMe ? L('Sen', 'You') : L('Çevrimiçi', 'Online'),
+    titleBadge: (r.istanbul || prov >= 81) ? '👑 ' + L('İstanbul Fatihi', 'Conqueror of İstanbul') : cloudRank,
+    badges: [cloudRank],
+    points: Number(r.points ?? r.score) || 0,
+    provinces: prov,
+    districts: dist,
+    regionCounts: r.regions && typeof r.regions === 'object' ? r.regions : {},
+  }
+}
+
+function compareRankRows(a: any, b: any) {
+  if (rankBoard.value === 'points') return b.points - a.points || b.provinces - a.provinces || b.districts - a.districts
+  if (rankBoard.value === 'provinces') return b.provinces - a.provinces || b.districts - a.districts
+  if (rankBoard.value === 'districts') return b.districts - a.districts || b.points - a.points
+  const ra = Number(a.regionCounts?.[rankBoard.value] || 0)
+  const rb = Number(b.regionCounts?.[rankBoard.value] || 0)
+  return rb - ra || b.districts - a.districts
+}
+
+const myRankEntry = computed(() => {
   const myOwned: number[] = props.s.owned || []
-  const mine = {
-    name: props.s.hanlik || L('Hanlığım', 'My Khanate'),
+  const myUid = cloud.uid || ''
+  const myName = props.s.hanlik || cloud.user || L('Hanlığım', 'My Khanate')
+  return {
+    uid: myUid,
+    rank: Number(onlineMe.value?.rank) || 0,
+    name: myName,
     isMe: true,
     tag: L('Sen', 'You'),
     titleBadge: myTitles.value.shortTag,
@@ -83,35 +117,40 @@ const onlinePlayerRows = computed(() => {
     districts: myOwned.length,
     regionCounts: Object.fromEntries(REGIONS_7.map((r) => [r.id, countByRegion(myOwned, r.id)])),
   }
+})
+
+// ONLINE REAL PLAYERS LEADERBOARD ONLY — Top 100 + Player's Own Exact Global Rank!
+const onlineBoardView = computed(() => {
+  const myUid = cloud.uid || ''
+  const mine = myRankEntry.value
   const cloudEntries = onlineRows.value
-    .filter((r) => r.name && r.name !== mine.name)
-    .map((r) => {
-      const dist = Number(r.districts) || 0
-      const prov = Number(r.provinces) || 0
-      const rawRank = dist >= 973 ? '👑 Fatih' : dist >= 600 ? 'Serdar-ı Ekrem' : dist >= 80 ? 'Vezir' : dist >= 35 ? 'Beylerbeyi' : dist >= 15 ? 'Uç Beyi' : dist >= 7 ? 'Sancak Beyi' : dist >= 3 ? 'Bölükbaşı' : 'Nefer'
-      const cloudRank = translateText(rawRank)
-      return {
-        name: r.name,
-        isMe: false,
-        tag: L('Çevrimiçi', 'Online'),
-        titleBadge: prov >= 81 ? '👑 ' + L('İstanbul Fatihi', 'Conqueror of İstanbul') : cloudRank,
-        badges: [cloudRank],
-        points: Number(r.points) || 0,
-        provinces: prov,
-        districts: dist,
-        regionCounts: r.regions || {},
-      }
+    .filter((r) => r && r.name)
+    .map((r, idx) => {
+      const isMe = Boolean((myUid && r.uid === myUid) || (!myUid && r.name === mine.name))
+      return isMe ? { ...mine, rank: Number(r.rank) || idx + 1 } : mapCloudRow(r, idx + 1, false)
     })
 
-  const list = [mine, ...cloudEntries]
-  return list.sort((a, b) => {
-    if (rankBoard.value === 'points') return b.points - a.points || b.provinces - a.provinces || b.districts - a.districts
-    if (rankBoard.value === 'provinces') return b.provinces - a.provinces || b.districts - a.districts
-    if (rankBoard.value === 'districts') return b.districts - a.districts || b.points - a.points
-    const ra = Number(a.regionCounts?.[rankBoard.value] || 0)
-    const rb = Number(b.regionCounts?.[rankBoard.value] || 0)
-    return rb - ra || b.districts - a.districts
-  })
+  const meInsideTop = cloudEntries.some((r) => r.isMe)
+  const combined = meInsideTop ? cloudEntries : [...cloudEntries, mine]
+  const sorted = combined.sort(compareRankRows).map((row, idx) => ({
+    ...row,
+    displayRank: rankBoard.value === 'points' && row.rank > 0 ? row.rank : idx + 1,
+  }))
+
+  const top = sorted.slice(0, 100)
+  const myInTop = top.some((r) => r.isMe)
+  let pinnedMe: any = null
+  if (!myInTop) {
+    const exactRank = Number(onlineMe.value?.rank) || 0
+    const myComputed = sorted.find((r) => r.isMe) || mine
+    pinnedMe = {
+      ...myComputed,
+      displayRank: rankBoard.value === 'points' && exactRank > 0 ? exactRank : sorted.findIndex((r) => r.isMe) + 1 || onlineTotal.value + 1,
+      outsideTop: true,
+    }
+  }
+  const myDisplayRank = (top.find((r) => r.isMe)?.displayRank) || pinnedMe?.displayRank || 1
+  return { top, pinnedMe, myDisplayRank }
 })
 
 // SEPARATE BOT KINGDOMS STATUS LIST (with full real game titles: Rank, Region Conqueror & Istanbul Fatih!)
@@ -174,7 +213,10 @@ function fmtDate(ms: number) {
 async function refreshRankings() {
   loadingOnline.value = true
   try {
-    onlineRows.value = await fetchOnlineRankings()
+    const board = await fetchOnlineRankingsBoard(cloud.uid)
+    onlineRows.value = board.rows
+    onlineMe.value = board.me
+    onlineTotal.value = board.total
     onlineLoaded.value = true
   } finally {
     loadingOnline.value = false
@@ -218,11 +260,11 @@ onMounted(() => {
         </button>
       </div>
       <div class="score-bar-info">
-        <span><Trophy :size="13"/> <b>{{ L('Senin Genel Puanın:', 'Your Overall Score:') }} {{ myGeneralScore.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }}</b> · {{ L('Çevrimiçi ' + onlinePlayerRows.length + ' komutan listeleniyor (Bot devletler ayrı sekmededir)', onlinePlayerRows.length + ' online commanders listed (AI Beyliks are in a separate tab)') }}</span>
+        <span><Trophy :size="13"/> <b>{{ L('Senin Sıran:', 'Your Rank:') }} #{{ onlineBoardView.myDisplayRank }} · {{ myGeneralScore.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</b> · {{ L('İlk 100 komutan gösteriliyor (toplam ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · Bot devletler ayrı sekmededir)', 'Showing Top 100 commanders (total ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · AI Beyliks are in a separate tab)') }}</span>
       </div>
       <div class="rank-table">
-        <div v-for="(r, idx) in onlinePlayerRows" :key="r.name + idx" class="rank-row" :class="{ me: r.isMe }">
-          <span class="pos">#{{ idx + 1 }}</span>
+        <div v-for="(r, idx) in onlineBoardView.top" :key="(r.uid || r.name) + '_' + idx" class="rank-row" :class="{ me: r.isMe }">
+          <span class="pos">#{{ r.displayRank }}</span>
           <div class="r-name">
             <b>{{ r.name }} <span class="title-pill">{{ r.titleBadge }}</span></b>
             <small>{{ r.tag }}</small>
@@ -233,6 +275,21 @@ onMounted(() => {
             {{ rankBoard === 'points' ? r.points.toLocaleString('tr-TR') + ' Puan' : rankBoard === 'provinces' ? r.provinces + '/81 İl' : rankBoard === 'districts' ? r.districts + '/973' : (r.regionCounts?.[rankBoard] || 0) + ' Kale' }}
           </strong>
         </div>
+        <template v-if="onlineBoardView.pinnedMe">
+          <div class="rank-sep">⋯ {{ L('İlk 100 dışındaki sıran', 'Your rank outside Top 100') }} ⋯</div>
+          <div class="rank-row me pinned">
+            <span class="pos">#{{ onlineBoardView.pinnedMe.displayRank }}</span>
+            <div class="r-name">
+              <b>{{ onlineBoardView.pinnedMe.name }} <span class="title-pill">{{ onlineBoardView.pinnedMe.titleBadge }}</span></b>
+              <small>{{ onlineBoardView.pinnedMe.tag }}</small>
+            </div>
+            <span class="r-stat">{{ onlineBoardView.pinnedMe.provinces }} İl</span>
+            <span class="r-stat">{{ onlineBoardView.pinnedMe.districts }} Kale</span>
+            <strong class="r-pts">
+              {{ rankBoard === 'points' ? onlineBoardView.pinnedMe.points.toLocaleString('tr-TR') + ' Puan' : rankBoard === 'provinces' ? onlineBoardView.pinnedMe.provinces + '/81 İl' : rankBoard === 'districts' ? onlineBoardView.pinnedMe.districts + '/973' : (onlineBoardView.pinnedMe.regionCounts?.[rankBoard] || 0) + ' Kale' }}
+            </strong>
+          </div>
+        </template>
       </div>
     </div>
 
@@ -361,6 +418,8 @@ onMounted(() => {
 .rank-table{display:grid;gap:5px}
 .rank-row{display:grid;grid-template-columns:36px 1fr auto auto auto;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(8,28,36,.86);border:1px solid rgba(114,174,174,.24);font-size:var(--fs-xs)}
 .rank-row.me{background:rgba(32,96,86,.45);border-color:#75f0c6}
+.rank-row.pinned{position:sticky;bottom:0;z-index:2;box-shadow:0 -4px 16px rgba(4,14,19,.75)}
+.rank-sep{text-align:center;font-size:var(--fs-2xs);color:#9cc2be;letter-spacing:.4px;padding:3px 0}
 .pos{font-weight:900;color:#ffe094}
 .r-name b{display:block;color:#fff3d6}
 .r-name small{font-size:var(--fs-2xs);color:#9cc2be}

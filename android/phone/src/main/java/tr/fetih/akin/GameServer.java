@@ -22,8 +22,16 @@ final class GameServer {
             String result="{\"error\":\"Bağlantı kurulamadı.\"}";
             try{
                 boolean isRankings=false;
-                try{ isRankings="rankings".equals(new JSONObject(body).optString("op")); }catch(Exception ignored){}
-                URL targetUrl=new URL(isRankings?(BASE+"/api/akin/rankings"):(BASE+"/api/akin"));
+                String rankQuery="";
+                try{
+                    JSONObject reqJson=new JSONObject(body);
+                    isRankings="rankings".equals(reqJson.optString("op"));
+                    if(isRankings){
+                        String uid=reqJson.optString("uid","").trim();
+                        if(uid.matches("^[a-fA-F0-9]{16}$"))rankQuery="?uid="+uid;
+                    }
+                }catch(Exception ignored){}
+                URL targetUrl=new URL(isRankings?(BASE+"/api/akin/rankings"+rankQuery):(BASE+"/api/akin"));
                 connection=(HttpsURLConnection)targetUrl.openConnection();
                 connection.setConnectTimeout(6500);
                 connection.setReadTimeout(9500);

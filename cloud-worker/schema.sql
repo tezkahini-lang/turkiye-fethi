@@ -69,3 +69,18 @@ CREATE TABLE IF NOT EXISTS referrals41 (
 );
 
 CREATE INDEX IF NOT EXISTS saves_updated_idx ON saves (updated DESC);
+
+CREATE TABLE IF NOT EXISTS rankings22 (
+  uid TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  hanlik TEXT NOT NULL,
+  districts INTEGER NOT NULL DEFAULT 0,
+  provinces INTEGER NOT NULL DEFAULT 0,
+  regions INTEGER NOT NULL DEFAULT 0,
+  keep_level INTEGER NOT NULL DEFAULT 1,
+  wins INTEGER NOT NULL DEFAULT 0,
+  istanbul INTEGER NOT NULL DEFAULT 0,
+  points INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rankings22_score_idx ON rankings22 (points DESC, districts DESC, uid ASC);
