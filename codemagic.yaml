@@ -21,7 +21,7 @@ workflows:
           set -euo pipefail
           npm ci || npm install
           npm run build:app
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/ios
+          npm install --no-save @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/ios@8.7.2
 
       - name: Generate Capacitor iOS project & inject native Swift bridges
         script: |
@@ -171,7 +171,7 @@ workflows:
               --archive-xcargs "$XCARGS"
           else
             echo "Building with SPM project: ios/App/App.xcodeproj"
-            xcodebuild -project "ios/App/App.xcodeproj" -scheme "App" -resolvePackageDependencies || true
+            xcodebuild -project "ios/App/App.xcodeproj" -scheme "App" -resolvePackageDependencies
             xcode-project build-ipa \
               --project "ios/App/App.xcodeproj" \
               --scheme "App" \
