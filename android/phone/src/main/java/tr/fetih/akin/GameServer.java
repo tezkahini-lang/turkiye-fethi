@@ -9,14 +9,14 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 
 final class GameServer {
-    private static final String BASE = "https://turkiye-fethi-akin-21.delightfulpeacock64.chatgpt.site";
+    private static final String BASE = "https://turkiye-fethi-cloud.turkiye-fethi-api.workers.dev";
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Home host;
     private final WebView game;
     GameServer(Home owner, WebView view){host=owner;game=view;}
     void close(){worker.shutdownNow();}
     void request(int id,String body){
-        if(body==null||body.length()>80000||id<=0||worker.isShutdown())return;
+        if(body==null||body.length()>105000||id<=0||worker.isShutdown())return;
         worker.execute(()->{
             HttpsURLConnection connection=null;
             String result="{\"error\":\"Bağlantı kurulamadı.\"}";

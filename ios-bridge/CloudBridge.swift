@@ -5,7 +5,7 @@ import WebKit
 /// Strictly restricts outbound requests to the official Türkiye Fethi cloud API host.
 final class CloudBridge: NSObject, WKScriptMessageHandler {
     private weak var webView: WKWebView?
-    private static let allowedHost = "turkiye-fethi-akin-21.delightfulpeacock64.chatgpt.site"
+    private static let allowedHost = "turkiye-fethi-cloud.turkiye-fethi-api.workers.dev"
 
     init(webView: WKWebView) {
         self.webView = webView

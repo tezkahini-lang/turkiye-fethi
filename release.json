@@ -1,8 +1,8 @@
 {
-  "versionName": "0.89",
-  "versionCode": 87,
+  "versionName": "0.90",
+  "versionCode": 88,
   "releaseDate": "2026-12-25",
   "notes": [
-    "Baskın döngüsü tüm durumlarda 3 saate bir (00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00) olarak güncellendi. Kalıcı Cloudflare Workers + D1 bulut sunucu paketi (cloud-worker/) hazırlandı."
+    "Bulut kayıt, ittifak ve çevrim içi sıralama sunucusu kalıcı Cloudflare Workers + D1 altyapısına (turkiye-fethi-cloud.turkiye-fethi-api.workers.dev) taşındı."
   ]
 }

@@ -1,6 +1,6 @@
 import {reactive} from 'vue'
 import {L} from './i18n'
-export const HOST='https://turkiye-fethi-akin-21.delightfulpeacock64.chatgpt.site'
+export const HOST='https://turkiye-fethi-cloud.turkiye-fethi-api.workers.dev'
 const native=(window as any).Akin
 const iosCloud=(window as any).webkit?.messageHandlers?.akinCloud
 export const here=!native&&!iosCloud

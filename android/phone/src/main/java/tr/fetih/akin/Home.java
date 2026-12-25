@@ -324,7 +324,7 @@ public final class Home extends Activity {
                 if(cm!=null)cm.setPrimaryClip(clip);
             });
         }
-        private static final String PLAY="https://turkiye-fethi-akin-21.delightfulpeacock64.chatgpt.site/";
+        private static final String PLAY="https://comforting-florentine-d5a583.netlify.app/";
         @JavascriptInterface public void shareFriend(String code){
             if(code==null||!code.matches("HAN-[A-F0-9]{12}"))return;
             runOnUiThread(()->{

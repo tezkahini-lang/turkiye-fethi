@@ -1,5 +1,5 @@
 import {reactive} from 'vue'
-export const HOST='https://turkiye-fethi-akin-21.delightfulpeacock64.chatgpt.site'
+export const HOST='https://turkiye-fethi-cloud.turkiye-fethi-api.workers.dev'
 export const here=location.hostname.endsWith('.chatgpt.site')||Boolean(document.querySelector('#sefer-js'))
 const bridge=(window as any).Akin
 export const cloud=reactive({user:'',version:0,message:'',error:false,busy:false,conflict:false,updated:0,room:'',imported:'',open:false})
