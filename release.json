@@ -1,8 +1,8 @@
 {
-  "versionName": "0.88",
-  "versionCode": 86,
+  "versionName": "0.89",
+  "versionCode": 87,
   "releaseDate": "2026-12-25",
   "notes": [
-    "Saat başı baskınlar artık gerçek :00 zamanına bağlanır: oyuncu 5 dakika içinde gelirse kalan süreyle canlı savunmaya katılır, 5 dakika geçerse kale ve garnizon gücüne göre otomatik sonuçlanır."
+    "Baskın döngüsü tüm durumlarda 3 saate bir (00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00) olarak güncellendi. Kalıcı Cloudflare Workers + D1 bulut sunucu paketi (cloud-worker/) hazırlandı."
   ]
 }

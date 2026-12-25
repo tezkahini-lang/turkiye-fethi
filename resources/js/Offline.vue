@@ -299,7 +299,7 @@ function migrate(v:any){
    delete (state as any).job;delete (state as any).end
  }
  if(state.commander===4&&state.levels.keep<60)state.commander=0
- if(!state.world.raid&&(state.world.attackAt%3600000!==0||state.world.attackAt>Date.now()+3600000))state.world.attackAt=(Math.floor(Date.now()/3600000)+1)*3600000
+ if(!state.world.raid&&(state.world.attackAt%10800000!==0||state.world.attackAt>Date.now()+10800000))state.world.attackAt=(Math.floor(Date.now()/10800000)+1)*10800000
  state.appVersion=releaseMeta.versionName
  state.appBuild=releaseMeta.versionCode
  return state
@@ -3698,7 +3698,7 @@ document.addEventListener('click',(e)=>{
           <div class="cs-card"><small>TOPLAM SAVUNMA</small><b>{{defense}} (+%{{regionDefPct}} Bölge Bonusu)</b></div>
           <div class="cs-card"><small>FETİH DURUMU</small><b>{{s.owned.length}}/973 İlçe · {{s.crowned.length}}/81 İl</b></div>
           <div class="cs-card"><small>DONANMA FİLOSU</small><b>{{myFleet.count}} Gemi (%{{myFleet.hullPct}} Dayanım)</b></div>
-          <div class="cs-card"><small>{{L('SAAT BAŞI BASKIN NÖBETİ','HOURLY RAID WATCH')}}</small><b>{{s.world.raid ? L('⚔️ ŞU AN BASKIN VAR!','⚔️ UNDER ATTACK NOW!') : new Date(s.world.attackAt).toLocaleTimeString(L('tr-TR','en-US'),{hour:'2-digit',minute:'2-digit'}) + ' (' + left(s.world.attackAt) + ')'}}</b></div>
+          <div class="cs-card"><small>{{L('3 SAATLİK BASKIN NÖBETİ','3-HOUR RAID WATCH')}}</small><b>{{s.world.raid ? L('⚔️ ŞU AN BASKIN VAR!','⚔️ UNDER ATTACK NOW!') : new Date(s.world.attackAt).toLocaleTimeString(L('tr-TR','en-US'),{hour:'2-digit',minute:'2-digit'}) + ' (' + left(s.world.attackAt) + ')'}}</b></div>
         </div>
         <div class="win-foot row-foot">
           <button class="mint" @click="capitalInfoOpen=false;openModal('ranks')"><MapPin :size="14"/> Başkent Taşı / Rütbe</button>

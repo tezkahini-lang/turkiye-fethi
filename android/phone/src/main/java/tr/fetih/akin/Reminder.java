@@ -36,7 +36,7 @@ public final class Reminder extends BroadcastReceiver {
             int event=i.getIntExtra("event",-1);
             NotificationManager nm=c.getSystemService(NotificationManager.class);
             if(nm==null||!nm.areNotificationsEnabled()||event<0||event>=33)return;
-            if(event==4)schedule(c,4,((System.currentTimeMillis()/3600000L)+1L)*3600000L);
+            if(event==4)schedule(c,4,((System.currentTimeMillis()/10800000L)+1L)*10800000L);
             PendingIntent open=PendingIntent.getActivity(c,event,new Intent(c,Home.class).putExtra("notify_event",event).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             Notification.Builder b;
             if(Build.VERSION.SDK_INT>=26){
