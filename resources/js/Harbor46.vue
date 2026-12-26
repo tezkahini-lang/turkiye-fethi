@@ -161,11 +161,15 @@ const icons = [Coins, Wheat, Trees, Mountain]
 <!-- TAB 2: SHIP CLASSES -->
 <div v-else class="ships46">
  <article v-for="(ship,i) in ships46" :key="i" :class="{equipped:s.ship46===i}">
-  <svg viewBox="-100 -137 200 175"><Ship45 :kind="i"/></svg><h3>{{translateText(ship.name)}}</h3><small>{{translateText(ship.role)}}</small><p>{{translateText(ship.note)}}</p>
-  <div class="cost46" v-if="!s.designs46.includes(i)"><span v-for="(v,j) in ship.cost" :key="j"><component :is="icons[j]" :size="13"/>{{v}}</span></div>
+  <div class="ship-art46"><svg viewBox="-100 -137 200 175" preserveAspectRatio="xMidYMid meet"><Ship45 :kind="i"/></svg></div>
+  <h3>{{translateText(ship.name)}}</h3>
+  <small class="ship-role46">{{translateText(ship.role)}}</small>
+  <p class="ship-note46">{{translateText(ship.note)}}</p>
+  <div class="cost46 ship-meta46" v-if="!s.designs46.includes(i)"><span v-for="(v,j) in ship.cost" :key="j" :class="{poor:s.bag[j]<v}"><component :is="icons[j]" :size="12"/>{{v}}</span></div>
+  <div class="cost46 ship-meta46 ready46" v-else><span><Check :size="12"/> {{L('Plan hazır','Unlocked')}}</span></div>
   <button v-if="s.yards46[i]" disabled>{{wait(s.yards46[i])}}</button>
-  <button v-else-if="!s.designs46.includes(i)" :disabled="maxPort<ship.port||ship.cost.some((v,j)=>s.bag[j]<v)" @click="emit('design',i)">{{maxPort<ship.port?L('Liman Sv.'+ship.port+' gerekli','Harbor Lv.'+ship.port+' required'):L('Gemi planını hazırla · '+ship.seconds/60+' dk','Draft Blueprint · '+ship.seconds/60+' min')}}</button>
-  <button v-else :disabled="s.ship46===i||!!s.march||!!s.war" @click="emit('select',i)"><Check v-if="s.ship46===i" :size="14"/>{{s.ship46===i?L('Filoda etkin','Active in Fleet'):L('Filoya uygula','Equip to Fleet')}}</button>
+  <button v-else-if="!s.designs46.includes(i)" :disabled="maxPort<ship.port||ship.cost.some((v,j)=>s.bag[j]<v)" @click="emit('design',i)">{{maxPort<ship.port?L('Liman Sv.'+ship.port+' gerekli','Harbor Lv.'+ship.port+' req.'):L('Planı hazırla · '+ship.seconds/60+' dk','Blueprint · '+ship.seconds/60+'m')}}</button>
+  <button v-else :disabled="s.ship46===i||!!s.march||!!s.war" @click="emit('select',i)"><Check v-if="s.ship46===i" :size="13"/>{{s.ship46===i?L('Filoda etkin','Active'):L('Filoya uygula','Equip')}}</button>
  </article>
 </div>
 <footer>{{L('Her kıyı ilinde yalnızca 1 liman kurulabilir; hasarlı gemiler tamir edilmeden denize açılamaz.','Only 1 harbor per coastal province; damaged warships must be repaired before sailing.')}}</footer>
@@ -193,6 +197,25 @@ button{display:flex;align-items:center;justify-content:center;gap:5px;background
 .harborbody46{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:190px 1fr;gap:12px}.harborbody46 aside{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:5px}.harborbody46 aside button{justify-content:space-between}.harborbody46 aside button>span{display:inline-flex;align-items:center;gap:5px}.harborbody46 section{min-width:0;overflow:auto;display:grid;gap:7px;align-content:start}.dockart46{height:90px;width:100%;border-radius:10px;background:#193c50}
 .shore-pick{display:grid;gap:4px}.shore-pick>div{display:flex;flex-wrap:wrap;gap:5px}.shore-pick button{padding:4px 8px;font-size:11px}
 p{margin:0;font-size:12.5px;line-height:1.35}small,footer{font-size:11px;color:#b8d3d5}.effect46{color:#f5d69a}.cost46{display:flex;flex-wrap:wrap;gap:10px}.cost46 span{display:flex;align-items:center;gap:4px;color:#efca8b;font-size:12px}.cost46 .poor{color:#ff9f87}
-.ships46{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;min-height:0;overflow:auto}.ships46 article{min-width:0;background:#0d2c3a;border:1px solid #537583;border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px}.ships46 .equipped{border-color:#f5cc79;background:#234849}.ships46 svg{height:82px;max-width:100%}.ships46 button{margin-top:auto}
-@media(max-width:560px){.harborbody46{grid-template-columns:120px 1fr}.ships46{grid-template-columns:1fr}}
+.ships46{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1vw,10px);min-height:0;overflow-y:auto;overflow-x:hidden;align-items:stretch}
+.ships46 article{min-width:0;min-height:0;background:#0d2c3a;border:1px solid #537583;border-radius:11px;padding:clamp(6px,1.4vh,10px) clamp(7px,1vw,10px);display:flex;flex-direction:column;gap:clamp(3px,0.8vh,6px);text-align:center;overflow:hidden;box-sizing:border-box}
+.ships46 .equipped{border-color:#f5cc79;background:#234849}
+.ship-art46{flex:0 0 auto;height:clamp(46px,15vh,78px);display:flex;align-items:center;justify-content:center;width:100%}
+.ship-art46 svg{width:100%;height:100%;display:block}
+.ships46 h3{font-size:clamp(12px,2vh,15px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ship-role46{font-size:clamp(10px,1.6vh,11.5px);line-height:1.2;color:#b8d3d5;min-height:2.4em;display:flex;align-items:center;justify-content:center}
+.ship-note46{margin:0;font-size:clamp(10px,1.6vh,11.5px);line-height:1.25;color:#dcece9;flex:1;display:flex;align-items:center;justify-content:center}
+.ship-meta46{justify-content:center;gap:4px 8px;min-height:18px;flex-shrink:0}
+.ship-meta46 span{font-size:clamp(10px,1.5vh,11.5px)}
+.ship-meta46.ready46 span{color:#7ef2c2;font-weight:700}
+.ships46 button{margin-top:auto;flex-shrink:0;width:100%;min-height:clamp(28px,5.2vh,34px);padding:clamp(4px,0.9vh,6px) 8px;font-size:clamp(10.5px,1.6vh,12px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-height:440px){
+ .portwin46{padding:8px 10px;gap:6px}
+ .portwin46 h2{font-size:15.5px}
+ .portwin46 nav button{padding:5px 8px;font-size:11.5px}
+ .portwin46 footer{font-size:10px}
+ .ship-art46{height:clamp(40px,13vh,58px)}
+ .ship-role46{min-height:0}
+}
+@media(max-width:440px){.harborbody46{grid-template-columns:120px 1fr}.ships46{grid-template-columns:1fr}}
 </style>
