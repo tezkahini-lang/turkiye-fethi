@@ -3,9 +3,9 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import {
   Shield, Castle, Users, MessageCircle, Coins, Gift, Package, Flag, Crown,
   KeyRound, UserRound, RefreshCw, Share2, X, Swords, HeartHandshake, LogOut,
-  Eye, EyeOff, Hammer, Copy, CheckCircle2, Search, Sparkles
+  Eye, EyeOff, Hammer, Copy, CheckCircle2, Search, Sparkles, Ban, Trash2
 } from 'lucide-vue-next'
-import { cloud, share, secret, enter, logout, action, resolveSave, sync } from './game/cloud22'
+import { cloud, share, secret, enter, logout, action, resolveSave, sync, deleteCloudAccount } from './game/cloud22'
 import { playSfx } from './game/fx'
 import { ARMY_ROSTER } from './game/roster26'
 import { L, lang, translateText } from './game/i18n'
@@ -34,6 +34,64 @@ const selected = ref('')
 const troop = ref(0)
 const offset = ref(0)
 const current = ref(Date.now())
+const delCloudConfirm = ref(false)
+const blockedUsers = ref<string[]>((() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem('tf22-blocked-users') || '[]')
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+})())
+const reportedKeys = ref<Record<string, boolean>>({})
+
+function saveBlocked() {
+  try { localStorage.setItem('tf22-blocked-users', JSON.stringify(blockedUsers.value)) } catch {}
+}
+
+function blockUser(userName: string) {
+  const cleanName = String(userName || '').trim()
+  if (!cleanName || cleanName === cloud.user) return
+  if (!blockedUsers.value.includes(cleanName)) {
+    blockedUsers.value = [...blockedUsers.value, cleanName]
+    saveBlocked()
+  }
+  playSfx('select')
+  flash(L(`${cleanName} engellendi. Mesajları artık gizlenecek.`, `${cleanName} has been blocked. Their messages are now hidden.`))
+}
+
+function unblockUser(userName: string) {
+  blockedUsers.value = blockedUsers.value.filter((x) => x !== userName)
+  saveBlocked()
+  flash(L(`${userName} engeli kaldırıldı.`, `${userName} has been unblocked.`))
+}
+
+function reportMessage(f: any) {
+  const rKey = `${f.by}:${f.at}`
+  if (reportedKeys.value[rKey]) return
+  return task(async () => {
+    await action('report', { by: f.by, text: String(f.text || '').slice(0, 240), reason: 'inappropriate' }, props.s)
+    reportedKeys.value = { ...reportedKeys.value, [rKey]: true }
+    flash(L('Mesaj moderasyona bildirildi. Teşekkürler.', 'Message reported for moderation review. Thank you.'))
+  })
+}
+
+async function confirmDeleteCloud() {
+  await task(async () => {
+    const res = await deleteCloudAccount()
+    delCloudConfirm.value = false
+    d.value = null
+    flash(res.ok
+      ? L('Bulut hesabın ve profil verilerin kalıcı olarak silindi.', 'Your cloud account and profile data have been permanently deleted.')
+      : L('Yerel profil temizlendi; çevrimiçi olduğunda tekrar deneyebilirsin.', 'Local profile cleared; retry online if needed.'))
+  })
+}
+
+const visibleFeed = computed<any[]>(() => {
+  const list: any[] = g.value?.feed || []
+  const blocked = new Set(blockedUsers.value)
+  return list.filter((f) => !f.chat || !blocked.has(String(f.by || '').trim()))
+})
 
 const g = computed<any>(() => d.value?.g)
 const leader = computed(() => g.value?.leader === cloud.uid)
@@ -431,20 +489,38 @@ onUnmounted(() => {
             </details>
           </div>
 
-          <!-- LIVE ALLIANCE CHAT -->
+          <!-- LIVE ALLIANCE CHAT (with Guideline 1.2 Report, Block & Moderation Notice) -->
           <div class="box chat-box">
             <h3><MessageCircle :size="16"/> {{ L('İttifak Sohbeti', 'Alliance Chat') }}</h3>
             <form @submit.prevent="act('chat', { text: msg.trim() })" class="pair">
               <input v-model="msg" maxlength="200" :placeholder="L('İttifak arkadaşlarına yaz…', 'Message your alliance mates…')">
               <button :disabled="busy || !msg.trim()" class="gold">{{ L('Gönder', 'Send') }}</button>
             </form>
+            <small class="ugc-note">{{ L('Saygısız içerik yasaktır. Mesajları bildirebilir veya kullanıcıları engelleyebilirsiniz.', 'Abusive content is prohibited. You can report messages or block any user.') }}</small>
             <div class="chat-feed">
-              <div class="feed" v-for="(f, i) in g.feed" :key="i" :class="{ event: !f.chat }">
-                <small>{{ f.chat ? f.by : L('İttifak Divanı', 'Alliance Hall') }} · {{ fmtClock(f.at) }}</small>
+              <div class="feed" v-for="(f, i) in visibleFeed" :key="(f.at || 0) + '_' + i" :class="{ event: !f.chat }">
+                <div class="feed-head">
+                  <small>{{ f.chat ? f.by : L('İttifak Divanı', 'Alliance Hall') }} · {{ fmtClock(f.at) }}</small>
+                  <div v-if="f.chat && f.by && f.by !== cloud.user" class="ugc-actions">
+                    <button type="button" class="ugc-btn" :disabled="busy || reportedKeys[f.by + ':' + f.at]" @click="reportMessage(f)">
+                      <Flag :size="11"/> {{ reportedKeys[f.by + ':' + f.at] ? L('Bildirildi', 'Reported') : L('Bildir', 'Report') }}
+                    </button>
+                    <button type="button" class="ugc-btn warn" :disabled="busy" @click="blockUser(f.by)">
+                      <Ban :size="11"/> {{ L('Engelle', 'Block') }}
+                    </button>
+                  </div>
+                </div>
                 {{ f.chat ? f.text : translateText(f.text) }}
               </div>
-              <p v-if="!(g.feed || []).length" class="muted-p">{{ L('Henüz mesaj yok — ilk selamı sen ver!', 'No messages yet — say hello to your allies!') }}</p>
+              <p v-if="!visibleFeed.length" class="muted-p">{{ L('Henüz mesaj yok — ilk selamı sen ver!', 'No messages yet — say hello to your allies!') }}</p>
             </div>
+            <details v-if="blockedUsers.length" class="blocked-box">
+              <summary>{{ L(`Engellenenler (${blockedUsers.length})`, `Blocked Users (${blockedUsers.length})`) }}</summary>
+              <div class="blocked-row" v-for="bu in blockedUsers" :key="bu">
+                <span>{{ bu }}</span>
+                <button type="button" class="ugc-btn" @click="unblockUser(bu)">{{ L('Engeli Kaldır', 'Unblock') }}</button>
+              </div>
+            </details>
           </div>
         </div>
       </template>
@@ -533,8 +609,18 @@ onUnmounted(() => {
             <button class="wide" @click="copyKey"><KeyRound :size="15"/> {{ L('Yedek Kodunu Kopyala', 'Copy Recovery Code') }}</button>
           </aside>
           <details>
-            <summary>{{ L('Oturumu Kapat', 'Sign Out') }}</summary>
-            <button @click="task(logout)"><LogOut :size="15"/> {{ L('Bulut Hesabından Çık', 'Sign Out of Cloud Account') }}</button>
+            <summary>{{ L('Oturumu Kapat / Hesabı Sil', 'Sign Out / Delete Account') }}</summary>
+            <div class="duo">
+              <button @click="task(logout)"><LogOut :size="15"/> {{ L('Bulut Hesabından Çık', 'Sign Out') }}</button>
+              <button class="danger-btn" @click="delCloudConfirm = true"><Trash2 :size="15"/> {{ L('Hesabı Kalıcı Sil', 'Delete Account') }}</button>
+            </div>
+            <div v-if="delCloudConfirm" class="del-box" role="alertdialog">
+              <p>{{ L('Sunucudaki bulut kaydın, ittifak üyeliğin ve sıralama verilerin kalıcı olarak silinecek. Emin misin?', 'Your cloud save, alliance membership, and ranking data will be permanently deleted from our servers. Are you sure?') }}</p>
+              <div class="duo">
+                <button @click="delCloudConfirm = false">{{ L('Vazgeç', 'Cancel') }}</button>
+                <button class="danger-solid" :disabled="busy" @click="confirmDeleteCloud"><Trash2 :size="14"/> {{ L('Evet, Kalıcı Sil', 'Yes, Delete') }}</button>
+              </div>
+            </div>
           </details>
         </div>
       </template>
@@ -591,6 +677,17 @@ onUnmounted(() => {
 .team-list,.members-compact,.chat-feed{max-height:165px;overflow-y:auto;margin-top:6px}
 .chat-box{display:flex;flex-direction:column}
 .feed{font-size:12px;padding:7px 9px}.feed.event{background:#14212d;color:#d9bb89}
+.feed-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:2px}
+.ugc-note{display:block;font-size:10px !important;color:#99b8b8 !important;margin:4px 0 2px}
+.ugc-actions{display:flex;align-items:center;gap:4px}
+.palace22 button.ugc-btn{min-height:22px;padding:2px 6px;font-size:10px;border-radius:6px;gap:3px}
+.palace22 button.ugc-btn.warn{background:#472420;border-color:#9e5348;color:#ffd0c6}
+.blocked-box{margin-top:6px;padding:6px 8px}
+.blocked-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;font-size:11.5px}
+.palace22 button.danger-btn{background:#3a191e;border-color:#9e424c;color:#ffc4ca}
+.palace22 button.danger-solid{background:#b52b39;border-color:#ff8f99;color:#fff}
+.del-box{margin-top:6px;padding:8px;border-radius:9px;background:#231318;border:1px solid #a8404b}
+.del-box p{color:#ffe2e6;font-size:11.5px;margin:0 0 6px}
 .palace22 code{display:block;background:#061622;color:#ffda8e;margin:6px auto;padding:8px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .error22{position:sticky;top:0;z-index:4;color:white;padding:8px 10px;border-radius:9px;background:#783c2e;margin-bottom:6px;font-size:12px;font-weight:700}
 @media(max-width:640px){.howto-strip,.two-col,.hall-split{grid-template-columns:1fr}}

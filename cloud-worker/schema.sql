@@ -84,3 +84,14 @@ CREATE TABLE IF NOT EXISTS rankings22 (
   updated INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rankings22_score_idx ON rankings22 (points DESC, districts DESC, uid ASC);
+
+CREATE TABLE IF NOT EXISTS reports22 (
+  id TEXT PRIMARY KEY NOT NULL,
+  reporter_uid TEXT NOT NULL,
+  reported_name TEXT NOT NULL,
+  team_id TEXT,
+  message TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reports22_created_idx ON reports22 (created DESC);

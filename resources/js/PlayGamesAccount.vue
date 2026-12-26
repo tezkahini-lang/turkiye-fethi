@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { Gamepad2, CheckCircle2, RefreshCw, Smartphone, LogOut, Trash2, X } from 'lucide-vue-next'
 import { isAppleDevice } from './game/platformStore'
-import { cloud, clearLocalAccount, linkAppleCloudAccount } from './game/cloud22'
+import { cloud, deleteCloudAccount, linkAppleCloudAccount } from './game/cloud22'
 import { L } from './game/i18n'
 
 const props = defineProps<{ state?: any }>()
@@ -48,8 +48,8 @@ function update(raw: unknown) {
       userId.value = ''
       try { localStorage.removeItem('tf-apple-user') } catch {}
       if (v.status === 'deleted') {
-        clearLocalAccount()
-        message.value = L('Apple hesabın ve bu cihazdaki profil bağlantısı silindi.', 'Your Apple account link and local profile have been deleted.')
+        void deleteCloudAccount()
+        message.value = L('Apple hesabın ve sunucudaki bulut profilin kalıcı olarak silindi.', 'Your Apple ID link and cloud account have been permanently deleted.')
         deleteConfirm.value = false
       } else {
         message.value = L('Apple oturumu kapatıldı.', 'Signed out of Apple ID.')
@@ -158,11 +158,19 @@ function signOutApple() {
   update({ status: 'signedOut' })
 }
 
-function confirmDeleteApple() {
+async function confirmDeleteApple() {
+  const res = await deleteCloudAccount()
   if (appleBridge) {
     try { appleBridge.postMessage({ action: 'deleteAccount' }); return } catch {}
   }
-  update({ status: 'deleted' })
+  status.value = 'idle'
+  name.value = ''
+  email.value = ''
+  userId.value = ''
+  deleteConfirm.value = false
+  message.value = res.ok
+    ? L('Apple hesabın ve sunucudaki bulut profilin kalıcı olarak silindi.', 'Your Apple ID link and cloud account have been permanently deleted.')
+    : L('Bu cihazdaki hesap silindi; çevrimiçi olduğunda sunucu kaydını tekrar silebilirsin.', 'Local account deleted; please retry online to complete server removal.')
 }
 
 onMounted(() => {

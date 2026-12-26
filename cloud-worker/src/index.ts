@@ -59,6 +59,11 @@ const HOURS = 3600000
 const DAILY = 24 * HOURS
 const ATTACK_TYPES = ['charge', 'cannon', 'flank']
 
+const BLOCKED_TERMS_RE = /\b(amk|aq|oç|oc|siktir|sikim|yarrak|orospu|piç|pezevenk|fuck|shit|bitch|nigger|faggot|kys|kill\s*yourself)\b/i
+function hasObjectionableText(text: string): boolean {
+  return BLOCKED_TERMS_RE.test(text)
+}
+
 const REGIONS_PROVINCES: number[][] = [
   [10, 11, 16, 17, 22, 34, 39, 41, 54, 59, 77],
   [3, 9, 20, 35, 43, 45, 48, 64],
@@ -710,8 +715,29 @@ export default {
             const text = String(x.text || '').trim()
             if (!text || text.length > 240 || now - (member.chat || 0) < 1200)
               return bad('Mesajı kontrol edip tekrar dene.')
+            if (hasObjectionableText(text))
+              return bad('Uygunsuz ifadeler içeren mesajlar gönderilemez.')
             member.chat = now
             post(text, true)
+            break
+          }
+          case 'report': {
+            const reportedName = String(x.by || '').trim().slice(0, 40)
+            const messageText = String(x.text || '').trim().slice(0, 240)
+            const reason = String(x.reason || 'inappropriate').trim().slice(0, 60)
+            if (!reportedName || !messageText) return bad('Rapor bilgisi eksik.')
+            ops.push(
+              sql(
+                'INSERT INTO reports22 (id, reporter_uid, reported_name, team_id, message, reason, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                hex(8),
+                uid,
+                reportedName,
+                p.guild,
+                messageText,
+                reason,
+                now
+              )
+            )
             break
           }
           case 'call':
@@ -853,7 +879,7 @@ export default {
           uid
         )
       )
-      if (!['prize', 'redeem', 'collectFriends'].includes(op)) {
+      if (!['prize', 'redeem', 'collectFriends', 'report'].includes(op)) {
         if (create)
           ops.push(
             sql('INSERT INTO guilds22 VALUES(?,?,1,?)', g.id, g.name, JSON.stringify(g))

@@ -104,6 +104,21 @@ export function clearLocalAccount(){
  cloud.user='';cloud.uid='';cloud.team='';cloud.version=0;cloud.conflict=false;cloud.error=false
  token=''
 }
+export async function deleteCloudAccount():Promise<{ok:boolean,deleted:boolean,error?:string}>{
+ const activeKey=token||localStorage.getItem(prefix+'apple-key')||''
+ let deleted=false
+ let errMsg=''
+ if(activeKey&&/^[a-f0-9]{48}$/i.test(activeKey)){
+  try{
+   const r=await post('deleteAccount',{},activeKey.toLowerCase())
+   deleted=Boolean(r?.deleted||r?.ok)
+  }catch(e){
+   errMsg=(e as Error).message
+  }
+ }
+ clearLocalAccount()
+ return errMsg?{ok:false,deleted,error:errMsg}:{ok:true,deleted}
+}
 function profile(d:any){
  cloud.user=d.name;cloud.uid=d.uid;cloud.team=d.team||'';cloud.version=d.version;saveKey=prefix+d.uid
 }
