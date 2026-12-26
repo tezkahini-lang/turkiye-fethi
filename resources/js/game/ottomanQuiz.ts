@@ -1,4 +1,10 @@
 import { lang } from './i18n'
+import { OTTOMAN_QUESTIONS_EXTRA_TR } from './ottomanQuizExtraTr'
+import { OTTOMAN_QUESTIONS_EN } from './ottomanQuizEn'
+
+export { OTTOMAN_QUESTIONS_EN }
+export const QUIZ_BANK_SIZE = 200
+export const QUIZ_MAX_CYCLES = 2
 
 export interface OttomanQuestion {
   id: string
@@ -1473,29 +1479,9 @@ function pickFrom(list: OttomanQuestion[], seed: number): OttomanQuestion {
  * 5. General Ottoman & Anatolian knowledge pool
  * 6. Any remaining unasked question across Turkey
  */
-export const OTTOMAN_QUESTIONS_EN: OttomanQuestion[] = [
-  { id: 'en-istanbul-1', provinces: [34], topic: 'İstanbul · 1453 Siege', prompt: 'Which master founder cast the colossal bronze Shahi cannon used by Mehmed II during the 1453 siege of İstanbul?', choices: ['Master Orban', 'Mimar Sinan', 'Piri Reis', 'Ali Kuşçu'], correct: 0, fact: 'Master Orban cast the giant Shahi cannons in Edirne, capable of shattering the triple Theodosian walls of İstanbul.' },
-  { id: 'en-istanbul-2', provinces: [34], topic: 'İstanbul · Golden Horn', prompt: 'How did Ottoman warships bypass the heavy iron chain blocking the entrance to the Golden Horn in 1453?', choices: ['Hauled overland on greased timber sleds', 'Sailed around the Black Sea', 'Tunneled beneath Galata Tower', 'Waited for winter ice'], correct: 0, fact: 'Sultan Mehmed II hauled dozens of galleys overnight across the ridges behind Galata directly into the Golden Horn.' },
-  { id: 'en-bursa', provinces: [16], topic: 'Bursa · Early Capital', prompt: 'Which Ottoman ruler captured Bursa in 1326 and established it as the first major Ottoman capital?', choices: ['Orhan Gazi', 'Osman Gazi', 'Murad II', 'Selim I'], correct: 0, fact: 'Orhan Gazi conquered Bursa in 1326, turning it into a flourishing center of Ottoman governance and architecture.' },
-  { id: 'en-edirne', provinces: [22], topic: 'Edirne · Rumelian Gateway', prompt: 'Which monumental mosque in Edirne did Mimar Sinan call his "masterpiece" of Ottoman architecture?', choices: ['Selimiye Mosque', 'Blue Mosque', 'Süleymaniye Mosque', 'Ulu Mosque'], correct: 0, fact: 'Completed in 1575, the Selimiye Mosque in Edirne crowns the city skyline with one of the finest domes in history.' },
-  { id: 'en-canakkale', provinces: [17], topic: 'Çanakkale · Dardanelles', prompt: 'Which twin fortresses did Mehmed II build in 1462 to control maritime passage through the Çanakkale Strait?', choices: ['Kilitbahir & Kale-i Sultaniye', 'Rumeli & Anadolu Hisarı', 'Yedikule & Galata', 'Bodrum & Alanya'], correct: 0, fact: 'Kilitbahir ("Lock of the Sea") and Kale-i Sultaniye guarded the narrowest channel of the Dardanelles.' },
-  { id: 'en-trabzon', provinces: [61], topic: 'Trabzon · Black Sea', prompt: 'Which Ottoman Sultan spent his childhood and early princely governorship in Trabzon before ascending the throne?', choices: ['Süleyman the Magnificent', 'Osman Gazi', 'Orhan Gazi', 'Mehmed I'], correct: 0, fact: 'Born in Trabzon in 1494, Süleyman learned statecraft and goldsmithing along the Black Sea coast.' },
-  { id: 'en-amasya', provinces: [5], topic: 'Amasya · City of Princes', prompt: 'Why was Amasya renowned throughout the Ottoman Empire as the "City of Şehzadeler"?', choices: ['Future sultans trained there as provincial governors', 'It held the main Ottoman naval dockyard', 'It was the birthplace of the Janissary corps', 'It minted all silver akçe coins'], correct: 0, fact: 'Numerous Ottoman princes, including Mehmed II, Bayezid II, and Selim I, governed Amasya to prepare for the throne.' },
-  { id: 'en-sivas', provinces: [58], topic: 'Sivas · Anatolian Crossroads', prompt: 'Which Seljuk architectural complex in Sivas is famous for its twin soaring brick minarets and carved stone portal?', choices: ['Çifte Minareli Medrese', 'İshak Paşa Palace', 'Sümela Monastery', 'Topkapı Palace'], correct: 0, fact: 'Built in 1271, Çifte Minareli Medrese stands along the historic Anatolian Silk Road passing through Sivas.' },
-  { id: 'en-konya', provinces: [42], topic: 'Konya · Heart of Anatolia', prompt: 'Before Ottoman unification, Konya served for over two centuries as the famed capital of which Anatolian state?', choices: ['Anatolian Seljuk Sultanate', 'Karesi Beylik', 'Byzantine Empire', 'Candar Beylik'], correct: 0, fact: 'Konya was the cultural and political heart of the Anatolian Seljuks and home to Mevlana Celaleddin Rumi.' },
-  { id: 'en-izmir', provinces: [35], topic: 'İzmir · Aegean Coast', prompt: 'Which legendary Ottoman Grand Admiral secured Ottoman naval supremacy across the Aegean and Mediterranean from ports near İzmir?', choices: ['Barbaros Hayreddin Paşa', 'Evliya Çelebi', 'Katip Çelebi', 'Sokullu Mehmed Paşa'], correct: 0, fact: 'Appointed Kaptan-ı Derya in 1533, Barbaros Hayreddin Paşa made the Ottoman fleet masters of the Mediterranean.' },
-  { id: 'en-antalya', provinces: [7], topic: 'Antalya · Mediterranean', prompt: 'Which iconic fluted Seljuk minaret remains the enduring historical landmark of Antalya’s old harbor quarter?', choices: ['Yivli Minare', 'Galata Tower', 'Kız Kulesi', 'Clock Tower of İzmir'], correct: 0, fact: 'Built in the 13th century under Sultan Alaeddin Keykubad I, Yivli Minare towers above Antalya’s Kaleiçi.' },
-  { id: 'en-adana', provinces: [1], topic: 'Adana · Çukurova', prompt: 'Which Turkmen beylik governed Adana and Çukurova before joining the Ottoman Empire peacefully under Selim I?', choices: ['Ramazanoğulları', 'Karesioğulları', 'Menteşeoğulları', 'Saruhanoğulları'], correct: 0, fact: 'The Ramazanoğulları secured the southern passes through Adana, opening the imperial road toward Syria and Egypt.' },
-  { id: 'en-ankara', provinces: [6], topic: 'Ankara · Central Anatolia', prompt: 'Which historic brotherhood of craftsmen and merchants played a vital civic role in Ankara during the early Ottoman era?', choices: ['The Ahi Brotherhood', 'The Sipahi Guild', 'The Hanseatic League', 'The Venetians'], correct: 0, fact: 'The Ahi organization in Ankara maintained trade ethics, mutual aid, and urban governance across Anatolia.' },
-  { id: 'en-erzurum', provinces: [25], topic: 'Erzurum · Eastern Bastion', prompt: 'Why was Erzurum fortified with ring bastions (Tabyalar) throughout Ottoman military history?', choices: ['It guarded the primary mountain corridor of Eastern Anatolia', 'It was the largest Mediterranean port', 'It bordered the Aegean islands', 'It stood beside the Dardanelles'], correct: 0, fact: 'Erzurum’s mountain passes and Aziziye bastions anchored the eastern frontier of the empire for centuries.' },
-  { id: 'en-van', provinces: [65], topic: 'Van · Lake Van Citadel', prompt: 'Upon which ancient kingdom’s sheer lakeside rock fortress was the Ottoman citadel of Van built?', choices: ['Kingdom of Urartu', 'Kingdom of Lydia', 'Kingdom of Phrygia', 'Kingdom of Pontus'], correct: 0, fact: 'Van Castle rises from the Urartian citadel of Tushpa overlooking Lake Van, the largest lake in Türkiye.' },
-  { id: 'en-diyarbakir', provinces: [21], topic: 'Diyarbakır · Basalt Walls', prompt: 'What distinctive dark volcanic stone gives the monumental city walls of Diyarbakır their formidable strength?', choices: ['Black basalt', 'White marble', 'Red sandstone', 'Green granite'], correct: 0, fact: 'Diyarbakır’s ancient black basalt walls stretch over 5 kilometers above the Dicle (Tigris) River valley.' },
-  { id: 'en-gen-1', topic: 'Ottoman Army · Janissaries', prompt: 'What was the elite standing infantry corps of the Ottoman Empire, renowned for discipline and matchlock firearms?', choices: ['Janissaries (Yeniçeriler)', 'Akinci Raiders', 'Timarli Sipahis', 'Deli Horsemen'], correct: 0, fact: 'The Janissary corps formed the backbone of Ottoman field armies and siege assaults.' },
-  { id: 'en-gen-2', topic: 'Ottoman Logistics · Timar', prompt: 'Under the Ottoman Timar system, what primary military duty did landholding Sipahis owe the Sultan?', choices: ['Maintain and lead equipped cavalrymen on campaign', 'Guard the imperial palace only', 'Manage foreign embassies', 'Build stone bridges'], correct: 0, fact: 'The Timar system funded a vast provincial cavalry force without draining the central gold treasury.' },
-  { id: 'en-gen-3', topic: 'Ottoman Navy · Cartography', prompt: 'Which 16th-century Ottoman admiral and cartographer authored the famous maritime atlas "Kitab-ı Bahriye"?', choices: ['Piri Reis', 'Seydi Ali Reis', 'Turgut Reis', 'Kılıç Ali Paşa'], correct: 0, fact: 'Piri Reis compiled meticulous Mediterranean charts and drew a renowned world map in Gelibolu in 1513.' },
-  { id: 'en-gen-4', topic: 'Ottoman Governance · Divan', prompt: 'What was the name of the Imperial Council where the Grand Vizier and senior ministers decided state policy?', choices: ['Divan-ı Hümayun', 'Enderun', 'Tersane-i Âmire', 'Tophane'], correct: 0, fact: 'The Divan-ı Hümayun convened in Topkapı Palace to hear petitions, coordinate campaigns, and oversee the treasury.' },
-  { id: 'en-gen-5', topic: 'Ottoman Siegecraft · Sappers', prompt: 'Which specialized Ottoman engineering corps dug tunnels beneath enemy walls to collapse fortifications?', choices: ['Lağımcılar (Sappers)', 'Mehteran', 'Solaklar', 'Cebeciler'], correct: 0, fact: 'Ottoman sappers undermined stone towers and bastions with gunpowder galleries during major sieges.' },
-  { id: 'en-gen-6', topic: 'Ottoman Music · Mehter', prompt: 'What was the primary battlefield role of the Ottoman Mehter military band during sieges and marches?', choices: ['Raise troop morale and signal maneuvers across the field', 'Entertain foreign envoys only', 'Keep harbor watches', 'Recruit naval rowers'], correct: 0, fact: 'The thunder of kös drums, zurnas, and cymbals inspired Ottoman regiments and echoed across distant fortresses.' },
+export const OTTOMAN_QUESTIONS_ALL: OttomanQuestion[] = [
+  ...OTTOMAN_QUESTIONS,
+  ...OTTOMAN_QUESTIONS_EXTRA_TR,
 ]
 
 export function pickOttomanQuestion(
@@ -1509,7 +1495,7 @@ export function pickOttomanQuestion(
       : ctxOrProvince
 
   const isEnMode = lang.value === 'en'
-  const bank = isEnMode ? OTTOMAN_QUESTIONS_EN : OTTOMAN_QUESTIONS
+  const bank = isEnMode ? OTTOMAN_QUESTIONS_EN : OTTOMAN_QUESTIONS_ALL
   const asked = new Set(askedIds)
   const fresh = bank.filter((q) => !asked.has(q.id))
   if (!fresh.length) return null

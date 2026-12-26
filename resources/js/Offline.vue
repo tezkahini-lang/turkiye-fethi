@@ -185,7 +185,7 @@ const defaults={
  appVersion:releaseMeta.versionName,appBuild:releaseMeta.versionCode,
  victory47:{series:0,weekly:0,mission:0,bank:0},neglect46:{day:0,count:0,penalized:false},ports46:{} as Record<number,{level:number,end:number}>,designs46:[0] as number[],yards46:{} as Record<number,number>,ship46:0,navy45:1,hull45:100,fleet70:[] as FleetShip[],prepared44:[] as number[],projects44:{} as Record<number,number>,fleet44:false,auto44:false,autoUnit44:0,medals44:[] as number[],record44:{defended:0,tactics:0,quizRight:0,navalWins:0,bestStreak:0,islandsWon:0,ambushSurvived:0,maxMen:0,diplomaticWins:0},
  awarded43:[] as number[],flag43:0,master43:{} as Record<number,number>,mission43:0,
- scoutProvince42:0,origin42:0,stored42:{} as Record<string,number>,reserve42:zeroTroops(),hanlik:'',founded:false,introSeen:false,tourDone:false,tipsMuted:false,notifyPrefs:{raids:true,march:true,build:true,train:true,daily:true},capital:home,capitalMoveDay:-1,commander:0,adWorkers:0,askedQuiz:[] as string[],
+ scoutProvince42:0,origin42:0,stored42:{} as Record<string,number>,reserve42:zeroTroops(),hanlik:'',founded:false,introSeen:false,tourDone:false,tipsMuted:false,notifyPrefs:{raids:true,march:true,build:true,train:true,daily:true},capital:home,capitalMoveDay:-1,commander:0,adWorkers:0,askedQuiz:[] as string[],quizCycle:0,
  entitlements:defaultEntitlements() as Entitlements,
  rewardLimits91:normalizeRewards91(null),
  march2:null as March|null,
@@ -244,6 +244,7 @@ function migrate(v:any){
  if(typeof state.commander!=='number'||state.commander<0||state.commander>=COMMANDER_CLASSES.length)state.commander=0
  if(typeof state.adWorkers!=='number'||state.adWorkers<0)state.adWorkers=0
  if(!Array.isArray(state.askedQuiz))state.askedQuiz=[]
+ state.quizCycle=Math.max(0,Math.min(1,Math.trunc(Number(v?.quizCycle)||0)))
  if(!Array.isArray(state.envoys))state.envoys=[]
  const rawExp=(v?.envoyExpiry&&typeof v.envoyExpiry==='object')?v.envoyExpiry:{}
  const expMap:Record<number,number>={}
@@ -360,7 +361,7 @@ function finishSetup(payload:{hanlik:string,districtId:number}){
  s.scoutedIds=[]
  s.scoutTargetId=0
  s.chests=0;s.chestsEarned=0
- quizFails.value=0;quizLockedSession.value=false;ottomanQ.value=null;quizResult.value=null;currentQuizAnswered.value=false
+ quizFails.value=0;quizLockedSession.value=false;ottomanQ.value=null;quizResult.value=null;currentQuizAnswered.value=false;s.quizCycle=0;s.askedQuiz=[]
  try{localStorage.removeItem(QUIZ_ASKED_STORE)}catch{}
  s.bank=[0,0,0,0]
  s.last=Date.now()
@@ -1213,7 +1214,15 @@ function nextHistory(){
   ottomanQ.value=null;modal.value='';return
  }
  const asked=allAskedQuiz()
- const picked=pickOttomanQuestion(quizContext.value,s.day*17+s.quiz*31+asked.length*19+Date.now()%97,asked)
+ let picked=pickOttomanQuestion(quizContext.value,s.day*17+s.quiz*31+asked.length*19+Date.now()%97,asked)
+ // Refresh ONCE after completing all 200 questions (Round 1 -> Round 2); after Round 2, stop permanently.
+ if(!picked&&(s.quizCycle||0)<1){
+  s.quizCycle=1
+  s.askedQuiz=[]
+  try{localStorage.removeItem(QUIZ_ASKED_STORE)}catch{}
+  tell(L('1. Tarih turu tamamlandı (200 soru)! Sorular son bir kez yenilendi — 2. ve son tur başladı.','Round 1 complete (200 questions)! Questions refreshed one final time — Round 2 of 2 has begun.'))
+  picked=pickOttomanQuestion(quizContext.value,s.day*23+s.quiz*41+Date.now()%97,[])
+ }
  ottomanQ.value=picked
  if(picked){
   recordAskedQuiz(picked.question.id)
@@ -3436,8 +3445,8 @@ document.addEventListener('click',(e)=>{
         </div>
         <div v-else-if="!ottomanQ&&!quizResult" class="quiz-done">
           <Crown :size="22"/>
-          <b>Tebrikler! Bu hesaptaki tüm Osmanlı tarihi sorularını tamamladın.</b>
-          <button @click="modal=''">Tamam</button>
+          <b>{{L('Tebrikler Hünkârım! İki tarih turundaki toplam 400 sorunun tamamını tamamladın. Artık zafer tamamen strateji ve ordunun gücüne bağlı!','Congratulations, my Sultan! You have completed all 400 history questions across both rounds. Victory now rests solely on your strategy and army!')}}</b>
+          <button @click="modal=''">{{L('Tamam','OK')}}</button>
         </div>
         <template v-else>
           <div v-if="ottomanQ" class="quiz-tag">{{ottomanQ.badge}} · {{ottomanQ.question.topic}} · +%15 bonus</div>
