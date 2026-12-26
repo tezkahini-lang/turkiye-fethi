@@ -1,10 +1,12 @@
 {
-  "versionName": "0.91",
-  "versionCode": 90,
+  "versionName": "0.92",
+  "versionCode": 91,
   "releaseDate": "2026-12-26",
   "notes": [
-    "Bulut kaydı, Apple hesap geçişi ve hesap silme güvenli hale getirildi.",
-    "Satın alma ve geri yükleme hakları eşitlendi; ikinci ordu ve reklamsız destekler düzeltildi.",
-    "Altın ödülü 500; günlük en fazla 10 tamamlanmış ödül."
+    "Tarih soruları 200 TR/200 EN oldu; X/200 doğru sayacı ve 1 yenileme eklendi.",
+    "İttifak başvurusu, kurucu onay/red ve üye atma sistemi eklendi.",
+    "Sıralamadan İttifak Merkezi'ne yönlendirme ve başlangıç rehberi iyileştirildi.",
+    "İsim filtresi düzeltildi; Gemi Sınıfları ekranı tek ekrana sığdırıldı.",
+    "İnşaat hızlandırma reklamı %10 (10 reklam) olarak dengelendi."
   ]
 }
