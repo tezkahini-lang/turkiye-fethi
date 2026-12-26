@@ -30,6 +30,11 @@ final class AppleAuthBridge: NSObject, WKScriptMessageHandler, ASAuthorizationCo
             deleteKeychain(account: "session")
             sendEvent(["status": "signedOut"])
         case "deleteAccount":
+            guard body["cloudDeletionConfirmed"] as? Bool == true else {
+                sendEvent(["status": "error", "message": "Önce bulut hesabının silinmesi doğrulanmalı."])
+                return
+            }
+            if let uid = readSession()?["userId"] { deleteKeychain(account: "recoveryKey." + uid) }
             deleteKeychain(account: "session")
             deleteKeychain(account: "recoveryKey")
             sendEvent(["status": "deleted"])
@@ -64,7 +69,7 @@ final class AppleAuthBridge: NSObject, WKScriptMessageHandler, ASAuthorizationCo
                         "name": session["name"] ?? "Apple Oyuncusu",
                         "email": session["email"] ?? ""
                     ]
-                    if let key = self.readKeychain(account: "recoveryKey") {
+                    if let key = self.readKeychain(account: "recoveryKey." + uid) ?? self.readKeychain(account: "recoveryKey") {
                         payload["recoveryKey"] = key
                     }
                     self.sendEvent(payload)
@@ -98,8 +103,11 @@ final class AppleAuthBridge: NSObject, WKScriptMessageHandler, ASAuthorizationCo
         let email = cred.email ?? (existing["email"] ?? "")
         let uid = cred.user
 
+        guard let recoveryKey = ensureRecoveryKey(forUser: uid) else {
+            sendEvent(["status": "error", "message": "Güvenli hesap anahtarı oluşturulamadı. Mevcut kayıt korundu."])
+            return
+        }
         saveSession(["userId": uid, "name": displayName, "email": email])
-        let recoveryKey = ensureRecoveryKey()
 
         sendEvent([
             "status": "connected",
@@ -132,13 +140,21 @@ final class AppleAuthBridge: NSObject, WKScriptMessageHandler, ASAuthorizationCo
     }
 
     // MARK: - Keychain Helpers
-    private func ensureRecoveryKey() -> String {
-        if let existing = readKeychain(account: "recoveryKey"), existing.count == 48 {
+    private func ensureRecoveryKey(forUser uid: String) -> String? {
+        let account = "recoveryKey." + uid
+        if let existing = readKeychain(account: account), existing.count == 48 { return existing }
+        let previousUid = readSession()?["userId"]
+        if let existing = readKeychain(account: "recoveryKey"), existing.count == 48, previousUid == nil || previousUid == uid {
+            writeKeychain(account: account, value: existing)
             return existing
         }
+        if let oldUid = previousUid, let oldKey = readKeychain(account: "recoveryKey") {
+            writeKeychain(account: "recoveryKey." + oldUid, value: oldKey)
+        }
         var bytes = [UInt8](repeating: 0, count: 24)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
         let hex = bytes.map { String(format: "%02x", $0) }.joined()
+        writeKeychain(account: account, value: hex)
         writeKeychain(account: "recoveryKey", value: hex)
         return hex
     }

@@ -285,6 +285,9 @@ public final class Home extends Activity {
                 + org.json.JSONObject.quote(json) + "}))", null);
         }
     }
+    void storePricesResult(String json) {
+        if(trustedGame())game.evaluateJavascript("window.dispatchEvent(new CustomEvent('akin-purchase-prices',{detail:"+org.json.JSONObject.quote(json)+"}))",null);
+    }
     private void flushNotifyEvent() {
         int ev = pendingNotifyEvent;
         if (ev >= 0 && trustedGame()) {
@@ -302,8 +305,12 @@ public final class Home extends Activity {
     }
     public final class Bells {
         @JavascriptInterface public String safeInsets(){return safeInsetsJson();}
-        @JavascriptInterface public void buyProduct(String sku){if(billing!=null)billing.buy(sku);}
-        @JavascriptInterface public void restorePurchases(){if(billing!=null)billing.restore();}
+        @JavascriptInterface public void buyProduct(String sku){runOnUiThread(()->{if(billing!=null&&trustedGame())billing.buy(sku);});}
+        @JavascriptInterface public void restorePurchases(){runOnUiThread(()->{if(billing!=null&&trustedGame())billing.restore();});}
+        @JavascriptInterface public void checkPurchases(){runOnUiThread(()->{if(billing!=null&&trustedGame())billing.check();});}
+        @JavascriptInterface public String purchaseStatus(){return billing==null?"":billing.snapshot();}
+        @JavascriptInterface public String storePrices(){return billing==null?"{}":billing.priceSnapshot();}
+        @JavascriptInterface public void loadStorePrices(){runOnUiThread(()->{if(billing!=null&&trustedGame())billing.loadPrices();});}
         @JavascriptInterface public void setNoAds(boolean value){rewards.setNoAds(value);}
         @JavascriptInterface public void showInterstitial(){runOnUiThread(rewards::showInterstitial);}
         @JavascriptInterface public String playGamesStatus(){return playAccount.snapshot();}

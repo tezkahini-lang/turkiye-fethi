@@ -1,8 +1,10 @@
 {
-  "versionName": "0.90",
-  "versionCode": 88,
-  "releaseDate": "2026-12-25",
+  "versionName": "0.91",
+  "versionCode": 90,
+  "releaseDate": "2026-12-26",
   "notes": [
-    "Bulut kayıt, ittifak ve çevrim içi sıralama sunucusu kalıcı Cloudflare Workers + D1 altyapısına (turkiye-fethi-cloud.turkiye-fethi-api.workers.dev) taşındı."
+    "Bulut kaydı, Apple hesap geçişi ve hesap silme güvenli hale getirildi.",
+    "Satın alma ve geri yükleme hakları eşitlendi; ikinci ordu ve reklamsız destekler düzeltildi.",
+    "Altın ödülü 500; günlük en fazla 10 tamamlanmış ödül."
   ]
 }

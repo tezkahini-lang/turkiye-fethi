@@ -35,6 +35,7 @@ final class SoloRewards {
 
     void request(String kind) {
         if (!home.trustedGame()) return;
+        if(noAds&&!"privacy".equals(kind)){home.adResult("closed");return;}
         if (current != null) { if (!"privacy".equals(kind) && "privacy".equals(current.kind)) home.adResult("unavailable"); return; }
         if (!home.hasWindowFocus() || !("march".equals(kind) || "helper".equals(kind) || "speed".equals(kind) || "double".equals(kind) || "chest".equals(kind) || "gold".equals(kind) || "privacy".equals(kind))) {
             home.adResult("unavailable");

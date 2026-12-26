@@ -34,7 +34,8 @@ import CompetitionHub70, {type WarLogEntry} from './components/CompetitionHub70.
 import {getArmyScale,headcountOf,formatMen,formatForce,ISTANBUL_REQUIRED_MEN} from './game/armyScale70'
 import {completedRegions,regionDefenseBonusPct} from './game/regions7'
 import {computeSeaRoute,seaRouteKm} from './game/seaRoutes'
-import {defaultEntitlements,triggerNativePurchase,triggerNativeRestore,syncNoAdsToNative,maybeShowInterstitial,STORE_PACKAGES,type StoreSku,type Entitlements} from './game/platformStore'
+import {defaultEntitlements,triggerNativePurchase,triggerNativeRestore,syncNoAdsToNative,maybeShowInterstitial,checkNativePurchases,STORE_PACKAGES,type StoreSku,type Entitlements} from './game/platformStore'
+import {GOLD_REWARD91,GOLD_DAILY_LIMIT91,FREE_CHEST_DAILY_LIMIT91,rewardLimits91,normalizeRewards91,consumeReward91} from './game/rewards91'
 import {pickNextTip} from './game/tips70'
 import {buildCastleLayers} from './game/fortTiers72'
 import {createUprisingState,normalizeUprisingState,allUprisingDistrictIds,findUprisingByDistrict,stepUprisings,onDistrictReconquered,UPRISING_REQUIRED_COUNT,type UprisingState,type UprisingTickEvent} from './game/uprising72'
@@ -186,6 +187,7 @@ const defaults={
  awarded43:[] as number[],flag43:0,master43:{} as Record<number,number>,mission43:0,
  scoutProvince42:0,origin42:0,stored42:{} as Record<string,number>,reserve42:zeroTroops(),hanlik:'',founded:false,introSeen:false,tourDone:false,tipsMuted:false,notifyPrefs:{raids:true,march:true,build:true,train:true,daily:true},capital:home,capitalMoveDay:-1,commander:0,adWorkers:0,askedQuiz:[] as string[],
  entitlements:defaultEntitlements() as Entitlements,
+ rewardLimits91:normalizeRewards91(null),
  march2:null as March|null,
  warHistory:[] as WarLogEntry[],
  regionsAwarded:[] as string[],
@@ -219,6 +221,7 @@ function migrate(v:any){
  ensureFleet(state)
  state.notifyPrefs={raids:true,march:true,build:true,train:true,daily:true,...(v.notifyPrefs||{})}
  state.entitlements={...defaultEntitlements(),...(v.entitlements||{})}
+ state.rewardLimits91=normalizeRewards91(v.rewardLimits91)
  state.uprising=normalizeUprisingState(v?.uprising)
  state.fatihFinaleSeen=Boolean(v?.fatihFinaleSeen)
  if(!Array.isArray(state.warHistory))state.warHistory=[]
@@ -514,7 +517,14 @@ alignBuildings()
 const total=(a:number[])=>a.reduce((a,b)=>a+b,0)
 const army=computed(()=>total(s.troops))
 // Expedition army capacity scales up at EVERY castle level!
-const capacity=computed(()=>8+(l.keep-1)*2+l.house)
+const armyCapacity91=computed(()=>8+(l.keep-1)*2+l.house)
+const capacity=computed(()=>armyCapacity91.value*(s.entitlements.secondArmy?2:1))
+const deployedCount91=computed(()=>total(s.march?.troops||[])+total(s.march2?.troops||[])+(s.war?.status==='active'&&!s.war.board.defending?s.war.board.soldiers.length:0))
+function expeditionTroops91(){
+ if(!s.entitlements.secondArmy)return s.troops.slice()
+ let room=armyCapacity91.value
+ return s.troops.map(n=>{const take=Math.min(n,room);room-=take;return take})
+}
 const population=computed(()=>18+l.house*8+total(Object.values(l)))
 const rank=computed(()=>getRank(s.owned.length))
 const baseWorkers=computed(()=>2+Number(l.house>=3)+Number(l.house>=7)+rank.value.current.workerBonus)
@@ -523,7 +533,7 @@ const workers=computed(()=>baseWorkers.value+s.adWorkers)
 const edict=computed(()=>s.edictUntil>now.value?s.edict:0)
 function reconcileTroops(){
  if(s.war?.status==='active')return
- let slots=Math.max(0,capacity.value-total(s.march?.troops||[])-total(s.march2?.troops||[])-s.training.length)
+ let slots=Math.max(0,capacity.value-deployedCount91.value-s.training.length)
  for(let i=types.length-1;i>=0;i--){
   const live=isTroopUnlocked(i,l.keep,s.owned.length,s.fatih.sahi)?Math.min(slots,s.troops[i]):0
   s.reserve42[i]+=s.troops[i]-live;s.troops[i]=live;slots-=live
@@ -552,7 +562,7 @@ const unlockedUnits=computed(()=>types.map((_,i)=>isTroopUnlocked(i,l.keep,s.own
 const playerHasMusket=computed(()=>(s.troops[2]+s.troops[7])>0||((s.march?.troops[2]||0)+(s.march?.troops[7]||0))>0||(s.war?.board.soldiers.some(u=>u.type===2||u.type===7)??false))
 const playerHasCannon=computed(()=>(s.troops[4]+s.troops[9])>0||((s.march?.troops[4]||0)+(s.march?.troops[9]||0))>0||(s.war?.board.soldiers.some(u=>u.type===4||u.type===9)??false))
 reconcileTroops()
-watch(()=>[...s.troops,capacity.value,s.training.length,s.war?.status,s.march?.id,l.keep,s.fatih.sahi],reconcileTroops)
+watch(()=>[...s.troops,capacity.value,s.training.length,s.war?.status,s.march?.id,s.march2?.id,l.keep,s.fatih.sahi],reconcileTroops)
 const CAPITAL_MAX_KM=300
 const canMoveCapitalToday=computed(()=>s.capitalMoveDay!==s.day)
 const ownedProvinceCapitals=computed(()=>{
@@ -654,7 +664,7 @@ function syncScore(){
  s.points=computeGeneralScore(s)
 }
 const blocked=computed(()=>jobs.value[site.value]?'İş sürüyor':lockedSites.value[site.value]?'İç Kale Sv. '+siteMinKeep[site.value]+' gerekli':l[site.value]>=81?'Son seviye':site.value==='keep'&&keepPermits.value<=0?'İl fethet':site.value!=='keep'&&l[site.value]>=l.keep?'İç Kale Sv. '+(l.keep+1)+' gerekli':s.jobs.length>=workers.value?'İşçiler meşgul':'')
-// Per-material storage caps (Gold floor raised to 1000+ so 1,000-gold rewarded ad fits cleanly inside cap!)
+// Preserve existing storage capacities; gold support is now capped separately.
 const bagCaps=computed(()=>[
  1000+l.keep*110+l.mint*180+l.market*100+l.barn*160,
  200+l.keep*90+l.farm*160+l.wind*160+l.barn*180,
@@ -761,7 +771,7 @@ function train(i:number,auto=false){
  const u=types[i]
  if(!u)return
  if(!unlockedUnits.value[i]){if(!auto){playSfx('error');tell('Kilitli · '+u.unlockLabel)};return}
- const deployedNow=total(s.march?.troops||[])+total(s.march2?.troops||[])
+ const deployedNow=deployedCount91.value
  if(army.value+s.training.length+deployedNow>=capacity.value){if(!auto){playSfx('error');tell('Garnizon dolu. Birliği değiştir veya bir birliği terhis et.')};return}
  if(s.bag[0]<u.cost||s.bag[1]<u.food){if(!auto){playSfx('error');tell('Altın veya erzak eksik')};return}
  gain([-u.cost,-u.food])
@@ -1243,6 +1253,9 @@ const w=computed(()=>s.war),turn=ref<InstanceType<typeof Battlefield>['$props'][
 const briefTargetId=ref(0),seaPlan46=ref(false)
 
 const siegeBrief=computed(()=>{
+ const expedition=expeditionTroops91()
+ const expeditionCount=total(expedition)
+ const expeditionCap=s.entitlements.secondArmy?armyCapacity91.value:capacity.value
  const id=briefTargetId.value
  if(!id||!district(id))return null
  const d=district(id)
@@ -1256,7 +1269,7 @@ const siegeBrief=computed(()=>{
  const critAvg=1+critChance*0.45
  const troopRows:{name:string,count:number}[]=[]
  types.forEach((u,i)=>{
-  const cnt=s.troops[i]||0
+  const cnt=expedition[i]||0
   if(cnt)troopRows.push({name:u.name,count:cnt})
  })
 
@@ -1353,19 +1366,19 @@ const siegeBrief=computed(()=>{
   return {won,survRatio,dmgRatio,chance:ch,estLost,lossPct}
  }
 
- const sim=simulate(s.troops,0)
+ const sim=simulate(expedition,0)
  const chance=sim.chance
  const estLost=sim.estLost
  const lossPct=sim.lossPct
  const subLeft=c.subLeft
- const freeSlots=Math.max(0,capacity.value-army.value)
+ const freeSlots=Math.max(0,expeditionCap-expeditionCount)
  const isFull=freeSlots<=0
  // If barracks has free slots and chance < 75, compute exact extra squads (>=1) needed within capacity
  let needMore=0
  if(!isFull&&subLeft===0&&chance<75){
   const bestUnlocked=types.reduce((best,u,i)=>unlockedUnits.value[i]?i:best,0)
   for(let add=1;add<=freeSlots;add++){
-   const trial=s.troops.slice()
+   const trial=expedition.slice()
    trial[bestUnlocked]=(trial[bestUnlocked]||0)+add
    if(simulate(trial,0).chance>=75){needMore=add;break}
   }
@@ -1374,23 +1387,23 @@ const siegeBrief=computed(()=>{
  const tier:'high'|'mid'|'low'=chance>=75?'high':chance>=50?'mid':'low'
  let advice=''
  const unitLbl=armyScale.value.pluralLabel
- const totalMenNow=headcountOf(army.value,l.keep)
+ const totalMenNow=headcountOf(expeditionCount,l.keep)
  if(subLeft>0){
   advice=`Hünkârım! ${province(d.province_id)} il merkezine bağlı ${subLeft} ilçe hâlâ düşman elinde. Bu orduyla saldırırsak tamamı şehit olur — önce bağlı ilçeleri fethetmeni arz ederim!`
  }else if(tier==='high'){
-  advice=`Hünkârım, ${army.value} ${unitLbl} (${formatMen(totalMenNow)} nefer) ${d.name} surlarını aşacak güçte! Seferi hemen başlatabiliriz.`
+  advice=`Hünkârım, ${expeditionCount} ${unitLbl} (${formatMen(totalMenNow)} nefer) ${d.name} surlarını aşacak güçte! Seferi hemen başlatabiliriz.`
  }else if(isFull){
   if(!s.boost){
-   advice=`Ordumuz tam kadro (${army.value}/${capacity.value} ${unitLbl}), fakat hedef kale çetin. Tarih Meydanı’ndan +%15 güç bonusu alabilir, İç Kale’yi yükselterek ordu kapasitesini artırabilir veya daha güçlü birlik sınıflarına geçebilirsin.`
+   advice=`Ordumuz tam kadro (${expeditionCount}/${expeditionCap} ${unitLbl}), fakat hedef kale çetin. Tarih Meydanı’ndan +%15 güç bonusu alabilir, İç Kale’yi yükselterek ordu kapasitesini artırabilir veya daha güçlü birlik sınıflarına geçebilirsin.`
   }else{
-   advice=`Ordumuz tam kadro (${army.value}/${capacity.value} ${unitLbl}) ve +%15 tarih bonusu etkin. Zafer şansını artırmak için İç Kale’yi yükseltip kapasiteyi genişlet, daha güçlü sınıflar aç veya önce daha kolay bir komşu ilçeyi fethet.`
+   advice=`Ordumuz tam kadro (${expeditionCount}/${expeditionCap} ${unitLbl}) ve +%15 tarih bonusu etkin. Zafer şansını artırmak için İç Kale’yi yükseltip kapasiteyi genişlet, daha güçlü sınıflar aç veya önce daha kolay bir komşu ilçeyi fethet.`
   }
  }else if(tier==='mid'){
-  advice=`Çetin bir kuşatma olacak, zayiat verebiliriz. Kışladan ${needMore} ${unitLbl} daha eğitip ${army.value+needMore}/${capacity.value} ${unitLbl} gücüne ulaşmanı${!s.boost?' veya Tarih bonusu (+%15) almanı':''} tavsiye ederim.`
+  advice=`Çetin bir kuşatma olacak, zayiat verebiliriz. Kışladan ${needMore} ${unitLbl} daha eğitip ${expeditionCount+needMore}/${expeditionCap} ${unitLbl} gücüne ulaşmanı${!s.boost?' veya Tarih bonusu (+%15) almanı':''} tavsiye ederim.`
  }else{
-  advice=`Tehlike büyük! Mevcut ${army.value} ${unitLbl} bu kaleye yetmez, ordumuz dağılabilir. Önce Kışla’dan ${needMore} ${unitLbl} daha eğitip (${army.value+needMore}/${capacity.value}) kaleni güçlendirmeni öneririm.`
+  advice=`Tehlike büyük! Mevcut ${expeditionCount} ${unitLbl} bu kaleye yetmez, ordumuz dağılabilir. Önce Kışla’dan ${needMore} ${unitLbl} daha eğitip (${expeditionCount+needMore}/${expeditionCap}) kaleni güçlendirmeni öneririm.`
  }
- return {id,name:d.name,prov:province(d.province_id)||'',level:c.level,fortTier:layers.tier,totalHp,keep:layers.hp[0],towers:layers.hp.slice(1).reduce((a,b)=>a+b,0),towerCount:layers.hp.length-1,fence:layers.outerWall,wall2:layers.innerWall,subLeft,ringMult:c.ringMult,sec:r.sec,km:r.km,troopRows,armyCount:army.value,totalMenNow,unitLbl,isFull,needMore,chance,estLost,lossPct,tier,advice}
+ return {id,name:d.name,prov:province(d.province_id)||'',level:c.level,fortTier:layers.tier,totalHp,keep:layers.hp[0],towers:layers.hp.slice(1).reduce((a,b)=>a+b,0),towerCount:layers.hp.length-1,fence:layers.outerWall,wall2:layers.innerWall,subLeft,ringMult:c.ringMult,sec:r.sec,km:r.km,troopRows,armyCount:expeditionCount,totalMenNow,unitLbl,isFull,needMore,chance,estLost,lossPct,tier,advice}
 })
 
 function attack(id:number,naval=false){
@@ -1478,9 +1491,9 @@ function confirmAttack(){
  const r=route(id,useSea)
  now.value=Date.now()
  // Departure Army Lock: snapshot exact troops leaving now; newly trained troops stay in castle garrison!
- const departing=s.troops.slice()
+ const departing=expeditionTroops91()
  const marchObj:March={ship46:s.ship46,coastal46:useSea,port46:useSea?r.from:undefined,seaRoute45:useSea,id,from:r.from,sent:now.value,end:now.value+r.sec*1000,boost:s.boost,troops:departing,bounty:id===bounty.value}
- s.troops=zeroTroops();s.boost=false;target.value=id
+ s.troops=s.troops.map((n,i)=>n-departing[i]);s.boost=false;target.value=id
  briefTargetId.value=0;modal.value='';stageView.value='map'
  // $1 Instant Attack package: 0s travel -> immediate ambush check & siege launch!
  if(r.sec===0&&!useSea){
@@ -2637,12 +2650,16 @@ function replenish44(){
  const uid=s.autoUnit44>=0&&s.autoUnit44<types.length?s.autoUnit44:0
  const u=types[uid]
  if(!u||!unlockedUnits.value[uid])return
- const deployedNow=total(s.march?.troops||[])+total(s.march2?.troops||[])
+ const deployedNow=deployedCount91.value
  if(army.value+s.training.length+deployedNow>=capacity.value)return
  if(s.bag[0]<u.cost||s.bag[1]<u.food)return
  train(uid,true)
 }
 const fastJob=ref('')
+const rewardAvailable91=computed(()=>!!native?.reward||!!s.entitlements.noAds)
+const goldAdsLeft91=computed(()=>GOLD_DAILY_LIMIT91-rewardLimits91(s,now.value).gold)
+const goldRewardLabel91=computed(()=>L(`${s.entitlements.noAds?'Al':'İzle'} · +500 Altın (${goldAdsLeft91.value}/10)`,`${s.entitlements.noAds?'Claim':'Watch'} · +500 Gold (${goldAdsLeft91.value}/10)`))
+const rewardVerb91=computed(()=>s.entitlements.noAds?L('Al','Claim'):L('İzle','Watch'))
 let adTimeout=0
 function reward(kind:string,k=''){
  if(adBusy.value)return
@@ -2657,12 +2674,15 @@ function reward(kind:string,k=''){
   k=s.march.id+'-'+s.march.sent
  }
  if(kind==='double'&&s.bag.every((n,i)=>n>=bagCaps.value[i]))return tell('Depolar dolu · Önce harca veya depo yükselt.')
- if(kind==='gold'&&s.bag[0]>=bagCaps.value[0])return tell('Altın deposu dolu · Önce harca veya Darphane/Ambar yükselt.')
- if(navigator.onLine===false)return tell('Reklam için internet bağlantısı gerekli.')
+ if(kind==='gold'&&goldAdsLeft91.value<=0)return tell('Bugünkü 10 altın ödülünü aldın. Türkiye saatiyle 00.00’da yenilenir.')
+ if(kind==='gold'&&bagCaps.value[0]-s.bag[0]<GOLD_REWARD91)return tell('500 altın ödülü için önce depoda yer aç.')
+ if(kind==='chest'&&s.entitlements.noAds&&rewardLimits91(s).freeChest>=FREE_CHEST_DAILY_LIMIT91)return tell('Bugünkü 3 reklamsız sandığını aldın. Yarın yenilenir.')
+ if(!s.entitlements.noAds&&navigator.onLine===false)return tell('Reklam için internet bağlantısı gerekli.')
  if(kind==='double'&&(!s.war||s.war.status!=='won'||s.war.board.defending||s.spoilsDoubled))return
  if(kind==='helper'&&s.adWorkers>=maxAdWorkers.value)return tell('Bu kale seviyesinde en fazla '+maxAdWorkers.value+' geçici işçi alabilirsin.')
- if(!native?.reward)return tell('Ödüllü video Android uygulamasında kullanılabilir.')
+ if(!rewardAvailable91.value)return tell('Bu cihazda ödüllü video kullanılamıyor.')
  adBusy.value=kind;fastJob.value=k
+ if(s.entitlements.noAds){queueMicrotask(()=>window.dispatchEvent(new CustomEvent('akin-reward',{detail:kind})));return}
  adTimeout=window.setTimeout(()=>{adBusy.value='';tell('Reklam yanıt vermedi.')},180000)
  native.reward(kind)
 }
@@ -2707,6 +2727,7 @@ window.addEventListener('akin-reward',(e)=>{
  clearTimeout(adTimeout)
  if(result===adBusy.value){
   adBusy.value=''
+  if(!consumeReward91(s,result,!!s.entitlements.noAds))return tell('Bugünkü ödül sınırına ulaştın. Yarın tekrar alabilirsin.')
   if(result==='speed'){
    const job=s.jobs.find(j=>j.site+'-'+j.start===fastJob.value&&!j.video44)
    if(!job)return tell('İnşaat zaten tamamlandı')
@@ -2738,7 +2759,7 @@ window.addEventListener('akin-reward',(e)=>{
   }else if(result==='chest'){
    grantChests(1);tell('Ödüllü reklam · +1 sandık')
   }else if(result==='gold'){
-   const added=loot([1000])[0]
+   const added=loot([GOLD_REWARD91])[0]
    playSfx('coin');tell(added?'Ödüllü reklam · +'+added+' altın hazineye eklendi!':'Altın deposu dolu!')
   }
   s.ads++;tick();reminders();if(result!=='gold'&&result!=='march')playSfx('chest')
@@ -2766,6 +2787,8 @@ function grantSkuEntitlement(sku:string){
  if(!s.entitlements[pkg.key]){
   s.entitlements[pkg.key]=true
   if(pkg.key==='noAds')syncNoAdsToNative(true)
+  if(pkg.key==='instantTrain')s.training.forEach(t=>t.end=Math.min(t.end,Date.now()))
+  if(pkg.key==='instantAttack'&&s.march&&!s.march.seaRoute45&&s.envoys.includes(s.march.id))s.march.end=Math.min(s.march.end,Date.now())
   playSfx('victory')
   tell('✦ '+pkg.title+' kalıcı olarak etkinleştirildi!')
  }
@@ -2777,9 +2800,16 @@ window.addEventListener('akin-purchase',(e)=>{
   const parsed=typeof det==='string'?JSON.parse(det):det
   if(parsed.sku)grantSkuEntitlement(parsed.sku)
   if(Array.isArray(parsed.skus))parsed.skus.forEach((k:string)=>grantSkuEntitlement(k))
+  if(parsed.verified===true&&parsed.complete===true&&Array.isArray(parsed.skus)){
+   for(const pkg of STORE_PACKAGES)s.entitlements[pkg.key]=parsed.skus.includes(pkg.sku)
+   syncNoAdsToNative(!!s.entitlements.noAds)
+   reconcileTroops()
+  }
   if(parsed.message)tell(parsed.message)
  }catch{}
 })
+queueMicrotask(checkNativePurchases)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkNativePurchases()})
 function openNotifyBrief(evId:number){
  if(!s.founded)return
  startScreen.value=false;intro.value=false
@@ -2971,7 +3001,7 @@ document.addEventListener('click',(e)=>{
       <strong>{{infoTip.title}}</strong>
       <p>{{infoTip.body}}</p>
       <small v-if="infoTip.extra">{{infoTip.extra}}</small>
-      <button v-if="!here&&(infoTip.title.startsWith('Altın')||infoTip.title.startsWith('Gold'))" type="button" class="gold pop-gold-btn" :disabled="!!adBusy" @click.stop="infoTip=null;reward('gold')"><Play :size="12"/> {{adBusy==='gold'?L('Hazırlanıyor…','Loading…'):L('Reklam İzle · +1.000 Altın','Watch Ad · +1,000 Gold')}}</button>
+      <button v-if="rewardAvailable91&&(infoTip.title.startsWith('Altın')||infoTip.title.startsWith('Gold'))" type="button" class="gold pop-gold-btn" :disabled="!!adBusy||goldAdsLeft91<=0" @click.stop="infoTip=null;reward('gold')"><Play :size="12"/> {{adBusy==='gold'?L('Hazırlanıyor…','Loading…'):goldRewardLabel91}}</button>
     </div>
     <X :size="15"/>
   </div>
@@ -2995,7 +3025,7 @@ document.addEventListener('click',(e)=>{
       :used-orders="w.usedOrders" :combo-name="w.lastCombo"
       :has-artillery="playerHasCannon||(w.board.level||1)>=7"
       :has-muskets="playerHasMusket||(w.board.level||1)>=4"
-      :can-double-spoils="!here&&!adBusy&&!s.spoilsDoubled&&!w.board.defending"
+      :ad-free-supports91="!!s.entitlements.noAds" :can-double-spoils="rewardAvailable91&&!adBusy&&!s.spoilsDoubled&&!w.board.defending"
       :order-name="w.board.defending?['Kızgın yağ',playerHasCannon?'Top ateşi':'Ok yağmuru','Sur onar'][w.order]:(w.order===3?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cannon')?'Topçu barajı':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='musket')?'Yaylım ateşi':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='sapper')?'Lağım patlat':'Mehter coşkusu'):w.order===4?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cavalry')?'Hilal baskını':'Kuşatma kıskacı'):orders[w.order])"
       :status="w.status" :target-title="district(w.id).name"
       :commander="activeCommander.title"
@@ -3040,7 +3070,7 @@ document.addEventListener('click',(e)=>{
         </button>
         <div v-if="s.march" class="alert-pill march">
           <Flag :size="14"/> <b>{{district(s.march.id).name}}</b> · {{total(s.march.troops)}} {{armyScale.pluralLabel}} {{sailing45?'denizde':'yolda'}} · {{left(s.march.end)}}
-          <button v-if="native?.reward&&!s.entitlements.instantAttack&&s.march.end>now&&!s.march.sea45" class="gold" :disabled="!!adBusy" @click="reward('march')"><Play :size="13"/> İzle · Hemen ulaş</button>
+          <button v-if="rewardAvailable91&&!s.entitlements.instantAttack&&s.march.end>now&&!s.march.sea45" class="gold" :disabled="!!adBusy" @click="reward('march')"><Play :size="13"/> {{rewardVerb91}} · Hemen ulaş</button>
           <button type="button" class="mini-x" :disabled="!!adBusy" @click="recall(false)">Geri Çağır</button>
         </div>
         <div v-if="s.march2" class="alert-pill march">
@@ -3177,13 +3207,13 @@ document.addEventListener('click',(e)=>{
               <span v-for="(v,i) in price" :key="i" :class="{poor:v>s.bag[i]}"><component :is="materials[i]" :size="14"/> {{materialMeta[i].name.split(' ')[0]}}: {{v}}</span>
             </div>
             <div class="win-foot">
-              <button v-if="native?.reward&&s.jobs.some(j=>j.site===site&&!j.video44)" class="mint full" :disabled="!!adBusy" @click="reward('speed',site)"><Play :size="14"/> İzle · İnşaat süresi −%25</button>
+              <button v-if="rewardAvailable91&&s.jobs.some(j=>j.site===site&&!j.video44)" class="mint full" :disabled="!!adBusy" @click="reward('speed',site)"><Play :size="14"/> {{rewardVerb91}} · İnşaat süresi −%25</button>
               <button class="gold full" :disabled="!!blocked" @click="build">{{jobs[site]||blocked||(l[site]?'Yükselt':'İnşa Et')}}</button>
               <div class="ad-inline-row">
-                <button v-if="!here&&price[0]>s.bag[0]" class="gold" :disabled="!!adBusy" @click="reward('gold')">
-                  <Coins :size="13"/> {{adBusy==='gold'?'…':'İzle · +1.000 Altın'}}
+                <button v-if="rewardAvailable91&&price[0]>s.bag[0]" class="gold" :disabled="!!adBusy||goldAdsLeft91<=0" @click="reward('gold')">
+                  <Coins :size="13"/> {{adBusy==='gold'?'…':goldRewardLabel91}}
                 </button>
-                <button v-if="!here&&s.adWorkers<maxAdWorkers" class="mint" :disabled="!!adBusy" @click="reward('helper')">
+                <button v-if="rewardAvailable91&&s.adWorkers<maxAdWorkers" class="mint" :disabled="!!adBusy" @click="reward('helper')">
                   <Play :size="13"/> +1 İşçi ({{s.adWorkers}}/{{maxAdWorkers}})
                 </button>
                 <button v-if="site==='keep'&&nextProvince" class="mint" @click="pickRegion(nextProvince.id);switchStage('map');modal='targets'">
@@ -3274,7 +3304,7 @@ document.addEventListener('click',(e)=>{
               </div>
             </div>
           </div>
-          <button v-if="!here" type="button" class="gold" :disabled="!!adBusy" @click="reward('gold')"><Coins :size="14"/> {{adBusy==='gold'?'Hazırlanıyor…':'İzle · +1.000 Altın'}}</button>
+          <button v-if="rewardAvailable91" type="button" class="gold" :disabled="!!adBusy||goldAdsLeft91<=0" @click="reward('gold')"><Coins :size="14"/> {{adBusy==='gold'?'Hazırlanıyor…':goldRewardLabel91}}</button>
           <button type="button" class="mint" :disabled="s.boost||!!s.march" @click="openModal('quiz')"><ScrollText :size="14"/> {{s.boost?'✦ Tarih +%15 Aktif':'Tarih · +%15'}}</button>
           <button type="button" class="gold" :disabled="(!!s.march&&(!s.entitlements.secondArmy||!!s.march2))||!!s.war" @click="switchStage('map');modal='targets'"><Swords :size="14"/> {{s.march?(s.entitlements.secondArmy&&!s.march2?'2. Sefer Hedefi →':'Ordu Seferde…'):'Sefer Hedefi Seç →'}}</button>
         </div>
@@ -3436,9 +3466,9 @@ document.addEventListener('click',(e)=>{
       <div class="game-win wide-win">
         <div class="win-head">
           <h3><Gift :size="18"/> Hazine · Sandık × {{s.chests}}</h3>
-          <div v-if="!here" class="treasury-ad-group">
-            <button type="button" class="gold ad-gold-btn" :disabled="!!adBusy" @click="reward('gold')"><Coins :size="13"/> {{adBusy==='gold'?'Hazırlanıyor…':'İzle · +1.000 Altın'}}</button>
-            <button type="button" class="mint ad-chest-btn" :disabled="!!adBusy" @click="reward('chest')"><Play :size="13"/> {{adBusy==='chest'?'Hazırlanıyor…':'İzle · +1 sandık'}}</button>
+          <div v-if="rewardAvailable91" class="treasury-ad-group">
+            <button type="button" class="gold ad-gold-btn" :disabled="!!adBusy||goldAdsLeft91<=0" @click="reward('gold')"><Coins :size="13"/> {{adBusy==='gold'?'Hazırlanıyor…':goldRewardLabel91}}</button>
+            <button type="button" class="mint ad-chest-btn" :disabled="!!adBusy" @click="reward('chest')"><Play :size="13"/> {{adBusy==='chest'?'Hazırlanıyor…':rewardVerb91+' · +1 sandık'}}</button>
           </div>
           <button type="button" class="win-x" @click="modal=''"><X :size="18"/></button>
         </div>
@@ -3462,7 +3492,7 @@ document.addEventListener('click',(e)=>{
               </button>
             </div>
             <small v-if="edict">{{edicts[edict-1].name}} aktif · {{left(s.edictUntil)}}</small>
-            <button v-if="!here" class="mint full" :disabled="!!adBusy||s.adWorkers>=maxAdWorkers" @click="reward('helper')"><Play :size="14"/> İzle · +1 Tek Görevlik İşçi ({{s.adWorkers}}/{{maxAdWorkers}})</button>
+            <button v-if="rewardAvailable91" class="mint full" :disabled="!!adBusy||s.adWorkers>=maxAdWorkers" @click="reward('helper')"><Play :size="14"/> {{rewardVerb91}} · +1 Tek Görevlik İşçi ({{s.adWorkers}}/{{maxAdWorkers}})</button>
             <button class="gold full" @click="medalsOpen44=true"><Trophy :size="14"/> Madalyalar ({{s.medals44.length}}/{{MEDALS_44.length}})</button>
           </section>
           <section class="win-box">

@@ -19,6 +19,8 @@ const email = ref('')
 const userId = ref('')
 const message = ref('')
 const deleteConfirm = ref(false)
+const deleting = ref(false)
+let linking = false
 
 function persistAppleUser(u: { userId?: string; name?: string; email?: string; recoveryKey?: string }) {
   try {
@@ -48,9 +50,9 @@ function update(raw: unknown) {
       userId.value = ''
       try { localStorage.removeItem('tf-apple-user') } catch {}
       if (v.status === 'deleted') {
-        void deleteCloudAccount()
-        message.value = L('Apple hesabın ve sunucudaki bulut profilin kalıcı olarak silindi.', 'Your Apple ID link and cloud account have been permanently deleted.')
+        message.value = L('Hesap silme tamamlandı. Yerel seferin korunuyor.', 'Account deletion completed. Your offline campaign is retained.')
         deleteConfirm.value = false
+        deleting.value = false
       } else {
         message.value = L('Apple oturumu kapatıldı.', 'Signed out of Apple ID.')
       }
@@ -64,14 +66,16 @@ function update(raw: unknown) {
     if (isApple && v.status === 'connected') {
       persistAppleUser({ userId: v.userId, name: v.name, email: v.email, recoveryKey: v.recoveryKey })
       window.dispatchEvent(new CustomEvent('akin-apple-connected', { detail: { userId: userId.value, name: name.value, email: email.value } }))
-      if (v.recoveryKey && !cloud.user && props.state) {
+      if (v.recoveryKey && !cloud.user && props.state && !linking && !cloud.deleting) {
+        linking = true
         linkAppleCloudAccount(name.value, v.recoveryKey, props.state).then((res) => {
           if (res.ok) {
             message.value = res.created
               ? L('Apple kimliğinle bulut hesabın oluşturuldu ve eşitlendi!', 'Cloud account created with Apple ID & synced!')
               : L('Apple kimliğinle bulut kaydın geri yüklendi ve eşitlendi!', 'Cloud save restored with Apple ID & synced!')
           }
-        })
+          else message.value = res.error || L('Bulut bağlantısı kurulamadı. Kaydın korunuyor.', 'Cloud connection failed. Your save is retained.')
+        }).finally(() => { linking = false })
       }
     }
   } catch {}
@@ -159,18 +163,24 @@ function signOutApple() {
 }
 
 async function confirmDeleteApple() {
+  if(deleting.value)return
+  deleting.value=true
   const res = await deleteCloudAccount()
+  if(!res.ok){
+    deleting.value=false
+    message.value=res.error||L('Hesap silinemedi. Bağlantını kontrol edip tekrar dene; anahtarın korundu.', 'Could not delete account. Check your connection and retry; your key is retained.')
+    return
+  }
   if (appleBridge) {
-    try { appleBridge.postMessage({ action: 'deleteAccount' }); return } catch {}
+    try { appleBridge.postMessage({ action: 'deleteAccount', cloudDeletionConfirmed: true }); return } catch {}
   }
   status.value = 'idle'
   name.value = ''
   email.value = ''
   userId.value = ''
   deleteConfirm.value = false
-  message.value = res.ok
-    ? L('Apple hesabın ve sunucudaki bulut profilin kalıcı olarak silindi.', 'Your Apple ID link and cloud account have been permanently deleted.')
-    : L('Bu cihazdaki hesap silindi; çevrimiçi olduğunda sunucu kaydını tekrar silebilirsin.', 'Local account deleted; please retry online to complete server removal.')
+  deleting.value=false
+  message.value=L('Hesap silme tamamlandı. Yerel seferin korunuyor.', 'Account deletion completed. Your offline campaign is retained.')
 }
 
 onMounted(() => {
@@ -245,7 +255,7 @@ onUnmounted(() => {
       <p>{{ L('Apple hesap bağlantını ve bu cihazdaki bulut profili oturumunu silmek istiyor musun? (Yerel oyun verisi sıfırlanmadan önce bulut bağlantısı kaldırılır.)', 'Remove your Apple ID link and delete your account session from this device? Cloud sync credentials will be wiped.') }}</p>
       <div class="del-btns">
         <button type="button" class="mini-out" @click="deleteConfirm = false"><X :size="13" /> {{ L('Vazgeç', 'Cancel') }}</button>
-        <button type="button" class="mini-del-solid" @click="confirmDeleteApple"><Trash2 :size="13" /> {{ L('Kalıcı Sil', 'Delete Account') }}</button>
+        <button type="button" class="mini-del-solid" :disabled="deleting" @click="confirmDeleteApple"><Trash2 :size="13" /> {{ deleting ? L('Siliniyor…','Deleting…') : L('Kalıcı Sil', 'Delete Account') }}</button>
       </div>
     </div>
 

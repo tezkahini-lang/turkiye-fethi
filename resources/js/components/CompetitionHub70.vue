@@ -42,7 +42,8 @@ const onlineLoaded = ref(false)
 const localizedPrices = ref<Record<string, string>>({})
 
 function handleNativePrices(event: Event) {
-  const detail = (event as CustomEvent).detail
+  let detail = (event as CustomEvent).detail
+  try{if(typeof detail==='string')detail=JSON.parse(detail)}catch{return}
   if (detail && detail.prices && typeof detail.prices === 'object') {
     localizedPrices.value = { ...localizedPrices.value, ...detail.prices }
   }

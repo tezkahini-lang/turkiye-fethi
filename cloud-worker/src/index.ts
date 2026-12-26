@@ -376,6 +376,7 @@ export default {
       }
 
       if (!p) return reply({ error: 'Bu anahtara ait bir komutan bulunamadı.' }, 401)
+      const { uid, name } = p
 
       if (op === 'save') {
         if (!valid(x.state) || !Number.isSafeInteger(x.version))
@@ -387,12 +388,19 @@ export default {
           owner,
           x.version
         ).run()
-        if (!r.meta.changes) return conflict()
-        await upsertRankingStmt(env.DB, uid, p.name, x.state, now).run()
+        if (!r.meta.changes) {
+          // Retry after a committed write whose response was lost: never overwrite a different save.
+          const current = await one('SELECT version,state,updated FROM saves WHERE owner=?', owner)
+          if (current?.version === x.version + 1 && current.state === JSON.stringify(x.state))
+            return reply({ version: current.version, updated: current.updated })
+          return conflict()
+        }
+        // A ranking outage must not turn an already committed save into a failed save response.
+        try { await upsertRankingStmt(env.DB, uid, name, x.state, now).run() }
+        catch { console.warn('Ranking refresh failed after save') }
         return reply({ version: x.version + 1, updated: now })
       }
 
-      const { uid, name } = p
       const saved = await one('SELECT version,state,updated FROM saves WHERE owner=?', owner)
       if (op === 'load' || op === 'register') {
         return reply({

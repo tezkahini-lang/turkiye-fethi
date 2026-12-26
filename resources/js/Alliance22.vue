@@ -79,6 +79,7 @@ function reportMessage(f: any) {
 async function confirmDeleteCloud() {
   await task(async () => {
     const res = await deleteCloudAccount()
+    if(!res.ok){flash(res.error||L('Silme tamamlanmadı. Hesabın ve anahtarın korundu; tekrar dene.','Deletion failed. Your account and key are retained; please retry.'));return}
     delCloudConfirm.value = false
     d.value = null
     flash(res.ok

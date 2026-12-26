@@ -7,7 +7,7 @@ export const here=!native&&!iosCloud
 const prefix='tf22-'
 let token=localStorage.getItem(prefix+'key')||''
 export let saveKey=here?'akin21-guest':'akin19'
-export const cloud=reactive({user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,version:0,notice:'',waiting:false})
+export const cloud=reactive({user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,switching:false,deleting:false,version:0,notice:'',waiting:false})
 let counter=0
 const waiters=new Map<number,(answer:string)=>void>()
 ;(window as any).akinAnswer=(id:number,value:string)=>waiters.get(id)?.(value)
@@ -60,6 +60,12 @@ function cleanCommanderName(raw:string):string{
 export async function linkAppleCloudAccount(displayName:string,recoveryKey:string,game:any):Promise<{ok:boolean,created:boolean,user?:string,error?:string}>{
  const access=(recoveryKey||'').replace(/[\s-]/g,'').toLowerCase()
  if(!/^[a-f0-9]{48}$/.test(access))return {ok:false,created:false,error:L('Apple kurtarma anahtarı geçersiz.','Invalid Apple recovery key.')}
+ if(cloud.switching||cloud.deleting||cloud.busy||locked)return {ok:false,created:false,error:L('Hesap işlemi sürüyor. Lütfen tekrar dene.','An account operation is in progress. Please retry.')}
+ if(cloud.user)return {ok:token===access,created:false,user:cloud.user,error:token===access?undefined:L('Mevcut bulut hesabın korunuyor. Hesap değiştirmek için önce çıkış yap.','Your current cloud account is retained. Sign out before switching accounts.')}
+ const previousKey=localStorage.getItem(prefix+'key'),previousMe=localStorage.getItem(prefix+'me')
+ cloud.switching=true
+ clearTimeout(timer)
+ let committed=false
  try{
   let d:any
   let created=false
@@ -76,17 +82,23 @@ export async function linkAppleCloudAccount(displayName:string,recoveryKey:strin
     throw err
    }
   }
-  token=access
+  // Keep the running game's save key unchanged until reload. Its watcher may still run.
+  const localRaw=localStorage.getItem(saveKey)||JSON.stringify(game)
+  if(localRaw)localStorage.setItem(saveKey+'-before-apple',localRaw)
+  if(!localStorage.getItem(prefix+d.uid+'-dirty'))deviceCopy(d.uid,d.version,JSON.stringify(d.state))
   localStorage.setItem(prefix+'key',access)
   localStorage.setItem(prefix+'me',JSON.stringify({uid:d.uid,name:d.name,team:d.team}))
-  if(!localStorage.getItem(prefix+d.uid+'-dirty'))deviceCopy(d.uid,d.version,JSON.stringify(d.state))
-  profile(d)
-  cloud.error=false
-  cloud.message=created?L('Apple ile hesap oluşturuldu ve eşitlendi','Account created with Apple & synced'):L('Apple hesabın eşitlendi','Apple account synced')
+  sessionStorage.setItem('hall22','1')
+  committed=true
+  location.reload()
   return {ok:true,created,user:d.name}
  }catch(e){
+  if(!committed){
+   if(previousKey===null)localStorage.removeItem(prefix+'key');else localStorage.setItem(prefix+'key',previousKey)
+   if(previousMe===null)localStorage.removeItem(prefix+'me');else localStorage.setItem(prefix+'me',previousMe)
+  }
   return {ok:false,created:false,error:(e as Error).message}
- }
+ }finally{if(!committed)cloud.switching=false}
 }
 export function logout(){
  if(cloud.busy||localStorage.getItem(saveKey+'-dirty'))throw Error(L('Önce son kaydı eşitle.','Sync your latest save first.'))
@@ -94,6 +106,10 @@ export function logout(){
  location.reload()
 }
 export function clearLocalAccount(){
+ const localKey=here?'akin21-guest':'akin19'
+ const raw=localStorage.getItem(saveKey)
+ // Continue the same offline campaign after unlinking, without retaining an active account.
+ if(raw&&saveKey!==localKey)localStorage.setItem(localKey,raw)
  try{
   localStorage.removeItem(prefix+'key')
   localStorage.removeItem(prefix+'me')
@@ -103,21 +119,27 @@ export function clearLocalAccount(){
  }catch{}
  cloud.user='';cloud.uid='';cloud.team='';cloud.version=0;cloud.conflict=false;cloud.error=false
  token=''
+ saveKey=localKey
 }
 export async function deleteCloudAccount():Promise<{ok:boolean,deleted:boolean,error?:string}>{
+ if(cloud.switching||cloud.deleting||locked)return {ok:false,deleted:false,error:L('Başka bir hesap işlemi sürüyor.','Another account operation is in progress.')}
  const activeKey=token||localStorage.getItem(prefix+'apple-key')||''
- let deleted=false
- let errMsg=''
- if(activeKey&&/^[a-f0-9]{48}$/i.test(activeKey)){
-  try{
+ cloud.deleting=true
+ clearTimeout(timer)
+ try{
+  if(sending)try{await sending}catch{}
+  let deleted=false
+  if(activeKey){
+   if(!/^[a-f0-9]{48}$/i.test(activeKey))throw Error(L('Hesap anahtarı geçersiz. Silme tamamlanmadı.','Invalid account key. Deletion was not completed.'))
    const r=await post('deleteAccount',{},activeKey.toLowerCase())
-   deleted=Boolean(r?.deleted||r?.ok)
-  }catch(e){
-   errMsg=(e as Error).message
+   if(r?.ok!==true)throw Error(L('Sunucu silme işlemini doğrulamadı.','The server did not confirm account deletion.'))
+   deleted=r.deleted===true
   }
- }
- clearLocalAccount()
- return errMsg?{ok:false,deleted,error:errMsg}:{ok:true,deleted}
+  clearLocalAccount()
+  return {ok:true,deleted}
+ }catch(e){
+  return {ok:false,deleted:false,error:(e as Error).message}
+ }finally{cloud.deleting=false}
 }
 function profile(d:any){
  cloud.user=d.name;cloud.uid=d.uid;cloud.team=d.team||'';cloud.version=d.version;saveKey=prefix+d.uid
@@ -166,18 +188,18 @@ let locked=false
 function noteError(e:unknown){cloud.message=(e as Error).message;cloud.error=true}
 export function remember(raw:string){
  localStorage.setItem(saveKey,raw)
- if(!token||!cloud.user)return
+ if(!token||!cloud.user||cloud.switching||cloud.deleting)return
  localStorage.setItem(saveKey+'-dirty','1')
  clearTimeout(timer);timer=window.setTimeout(()=>sync().catch(noteError),550)
 }
 function setVersion(n:number){cloud.version=n;localStorage.setItem(saveKey+'-version',String(n))}
 export async function sync(){
- if(!cloud.user||locked)return
+ if(!cloud.user||locked||cloud.switching||cloud.deleting)return
  if(sending)return sending
  if(cloud.conflict)throw Error(L('İki kayıt farklı. Kullanacağın kaydı seç.','Two saves differ. Choose which save to keep.'))
  sending=(async()=>{
   cloud.busy=true
-  while(localStorage.getItem(saveKey+'-dirty')){
+  while(localStorage.getItem(saveKey+'-dirty')&&!cloud.switching&&!cloud.deleting){
    const raw=localStorage.getItem(saveKey)!
    const r=await post('save',{state:JSON.parse(raw),version:cloud.version})
    setVersion(r.version)
@@ -245,6 +267,7 @@ export async function fetchOnlineRankings(): Promise<any[]> {
 }
 
 export async function action(op:string,data:any={},s?:any){
+ if(cloud.switching||cloud.deleting)throw Error(L('Hesap işlemi sürüyor.','An account operation is in progress.'))
  if(!cloud.user)throw Error(L('Komutan profili gerekli.','Commander profile required.'))
  if(op==='friends'||op==='view'||op==='ping'||op==='hit'||op==='start'){
   const d=await post(op,data)

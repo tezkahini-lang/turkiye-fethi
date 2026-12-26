@@ -62,6 +62,7 @@ const props = defineProps<{
   hasArtillery?: boolean
   hasMuskets?: boolean
   canDoubleSpoils?: boolean
+  adFreeSupports91?: boolean
   waveNumber?: number
   keepLevel?: number
   targetTitle?: string
@@ -1217,7 +1218,7 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
         </div>
 
         <div class="report-actions">
-          <button v-if="status==='won' && !board.defending && canDoubleSpoils" class="report-ad" @click="emit('doubleSpoils')">🎬 {{ L('İzle · Ek ganimet','Watch · Bonus Spoils') }}</button>
+          <button v-if="status==='won' && !board.defending && canDoubleSpoils" class="report-ad" @click="emit('doubleSpoils')">{{ adFreeSupports91 ? '✦' : '🎬' }} {{ adFreeSupports91 ? L('Al · Ek ganimet','Claim · Bonus Spoils') : L('İzle · Ek ganimet','Watch · Bonus Spoils') }}</button>
           <button class="report-close" @click="emit('dismiss')">{{board.defending?L('Kaleye dön','Return to Castle'):L('Kışlaya dön','Return to Barracks')}}</button>
         </div>
       </div>

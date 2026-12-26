@@ -28,7 +28,7 @@ export const STORE_PACKAGES: StorePackage[] = [
     key: 'noAds',
     title: 'Reklamsız Sürüm',
     subtitle: 'Kesintisiz Fetih Deneyimi',
-    desc: 'Oyun oynarken çıkan tüm açılır/geçiş reklamlarını kalıcı olarak engeller.',
+    desc: 'Reklam gösterilmez; destekleri videosuz alırsın. Altın: 500 × 10/gün; reklamsız sandık: 3/gün. İnşaat ve sefer desteklerinin kendi koşulları korunur.',
     priceUsd: '$0.99',
     badge: 'REKLAMSIZ',
   },
@@ -54,8 +54,8 @@ export const STORE_PACKAGES: StorePackage[] = [
     sku: 'tf_second_army',
     key: 'secondArmy',
     title: '2. Ordu & Çift Kuşatma',
-    subtitle: 'Aynı Anda 2 Cephede Savaş',
-    desc: 'İkinci bağımsız sefer kolu açar; yeterli askerin varsa aynı anda iki farklı kaleye kuşatma düzenleyebilirsin.',
+    subtitle: 'İki Bağımsız Sefer Kolu',
+    desc: 'İkinci ordu için ayrı asker kapasitesi açar. İki hedefe birlik gönderebilirsin; varan orduların kuşatmalarını sırayla yönetirsin.',
     priceUsd: '$0.99',
     badge: '2. ORDU',
   },
@@ -173,10 +173,22 @@ export function triggerNativeRestore(): PurchaseResult {
 export function triggerNativeLoadPrices() {
   try {
     const w = window as any
+    if (w.Akin?.loadStorePrices) w.Akin.loadStorePrices()
     if (w.webkit?.messageHandlers?.akinBilling) {
       w.webkit.messageHandlers.akinBilling.postMessage({ action: 'prices' })
     }
   } catch {}
+}
+
+// Query ownership only after the game listener exists; failed/offline queries never revoke access.
+export function checkNativePurchases(){
+ const w=window as any
+ try{
+  const cached=w.Akin?.purchaseStatus?.()
+  if(cached)window.dispatchEvent(new CustomEvent('akin-purchase',{detail:cached}))
+  w.Akin?.checkPurchases?.()
+  w.webkit?.messageHandlers?.akinBilling?.postMessage({action:'check'})
+ }catch{}
 }
 
 export function syncNoAdsToNative(noAds: boolean) {
