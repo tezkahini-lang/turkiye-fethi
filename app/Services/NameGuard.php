@@ -103,6 +103,14 @@ class NameGuard
         return $titled . ' Hanlığı';
     }
 
+    private const SUBSTRING_BLOCKED = [
+        'amina', 'amcik', 'siker', 'sikis', 'siktir', 'orospu', 'yarrak', 'yarak', 'tasak', 'tassak',
+        'gotveren', 'ibne', 'pust', 'kahpe', 'kaltak', 'pezevenk', 'gavat', 'fahise', 'surtuk',
+        'gerizekali', 'yavsak', 'dangalak', 'haysiyetsiz', 'serefsiz', 'kancik', 'kevase',
+        'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'pussy', 'cunt', 'whore', 'slut',
+        'nigger', 'nigga', 'faggot', 'retard', 'hitler', 'nazi',
+    ];
+
     private static function assertNoBlockedTerms(string $base): void
     {
         $folded = self::fold($base);
@@ -112,19 +120,19 @@ class NameGuard
         foreach (self::BLOCKED as $bad) {
             $badFold = self::fold($bad);
             if ($badFold === '') continue;
-            // Exact word match for short 2-3 char terms; substring match for 4+ char terms
-            if (strlen($badFold) <= 3) {
-                if (in_array($badFold, $words, true) || $collapsed === $badFold) {
-                    throw ValidationException::withMessages([
-                        'name' => 'Bu isim uygunsuz veya yasaklı ifade içeriyor. Başka bir ad seç.',
-                    ]);
-                }
-            } else {
-                if (str_contains($folded, $badFold) || str_contains($collapsed, $badFold)) {
-                    throw ValidationException::withMessages([
-                        'name' => 'Bu isim uygunsuz, etnik veya yasaklı ifade içeriyor. Başka bir ad seç.',
-                    ]);
-                }
+            // Match exact words so legitimate Turkish/historical names like "Bozkurt", "Kurtuluş", "Erzurum", "Çorum", "Romanos" are allowed.
+            if (in_array($badFold, $words, true) || $collapsed === $badFold) {
+                throw ValidationException::withMessages([
+                    'name' => 'Bu isim uygunsuz veya yasaklı ifade içeriyor. Başka bir ad seç.',
+                ]);
+            }
+        }
+
+        foreach (self::SUBSTRING_BLOCKED as $bad) {
+            if (str_contains($folded, $bad) || str_contains($collapsed, $bad)) {
+                throw ValidationException::withMessages([
+                    'name' => 'Bu isim uygunsuz veya yasaklı ifade içeriyor. Başka bir ad seç.',
+                ]);
             }
         }
     }

@@ -7,7 +7,9 @@ import { lang, setLang, L } from '../game/i18n'
 
 const emit = defineEmits<{ finish: [payload: { hanlik: string; districtId: number }] }>()
 
-const BLOCKED = ['amk','aq','sik','orospu','pic','piç','yarrak','got','ibne','pust','kahpe','fuck','shit','bitch','nazi','hitler','pkk','ypg','feto','admin','kurt','kürt','cerkez','çerkez','laz','arap','ermeni','rum']
+// Exact-word terms won't falsely block normal Turkish/historical names like "Bozkurt", "Kurtuluş", "Erzurum", "Çorum", "Malazgirt".
+const BLOCKED_WORDS = ['amk','aq','oc','sik','got','pic','pust','bok','mal','hell','damn','sex','porn','pkk','ypg','feto','isid','deas','admin','yonetici','moderator','support','destek','kurt','kurd','cerkez','cerkes','laz','arap','ermeni','rum','nazi','hitler']
+const BLOCKED_PHRASES = ['orospu','yarrak','yarak','siktir','siker','sikis','amcik','amina','gotveren','ibne','kahpe','kaltak','pezevenk','gavat','fahise','surtuk','yavsak','dangalak','serefsiz','fuck','shit','bitch','asshole','bastard','nigger','nigga','faggot','retard']
 
 const rawName = ref('')
 const query = ref('')
@@ -58,7 +60,11 @@ function validateName(v: string): string | null {
   if (lang.value === 'tr' && /[qwxQWX]/.test(clean)) return 'Yalnızca Türkçe harfler kullanılabilir (Q, W, X yasaktır).'
   if (!/^[a-zA-ZçÇğĞıİöÖşŞüÜ ]+$/.test(clean)) return L('Yalnızca harfler ve boşluk kullanılabilir.', 'Only letters and spaces are allowed.')
   const low = clean.toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
-  if (BLOCKED.some((b) => low.includes(b))) return L('Bu ad uygunsuz veya yasaklı ifade içeriyor.', 'This name contains restricted words.')
+  const words = low.split(' ').filter(Boolean)
+  const collapsed = words.join('')
+  const badWord = BLOCKED_WORDS.some((b) => words.includes(b) || collapsed === b)
+  const badPhrase = BLOCKED_PHRASES.some((b) => low.includes(b) || collapsed.includes(b))
+  if (badWord || badPhrase) return L('Bu ad uygunsuz veya yasaklı ifade içeriyor.', 'This name contains restricted words.')
   return null
 }
 

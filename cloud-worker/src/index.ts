@@ -59,7 +59,8 @@ const HOURS = 3600000
 const DAILY = 24 * HOURS
 const ATTACK_TYPES = ['charge', 'cannon', 'flank']
 
-const BLOCKED_TERMS_RE = /\b(amk|aq|oç|oc|siktir|sikim|yarrak|orospu|piç|pezevenk|fuck|shit|bitch|nigger|faggot|kys|kill\s*yourself)\b/i
+// Unicode-aware word boundaries so Turkish letters (ç, ğ, ı, ö, ş, ü) are handled properly without false positives.
+const BLOCKED_TERMS_RE = /(^|[^\p{L}\p{N}])(amk|aq|oç|oc|siktir|sikim|yarrak|orospu|piç|pezevenk|fuck|shit|bitch|nigger|faggot|kys|kill\s*yourself)(?=$|[^\p{L}\p{N}])/iu
 function hasObjectionableText(text: string): boolean {
   return BLOCKED_TERMS_RE.test(text)
 }
