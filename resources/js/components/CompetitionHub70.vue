@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { Trophy, Map as MapIcon, ScrollText, Swords, ShoppingBag, X, Crown, Shield, Check, RefreshCw, Flame, Users } from 'lucide-vue-next'
+import { Trophy, Map as MapIcon, ScrollText, Swords, ShoppingBag, X, Crown, Shield, Check, RefreshCw, Flame, Users, Globe, ArrowRight } from 'lucide-vue-next'
 import { REGIONS_7, computeRegionProgress, regionOfProvince, regionDefenseBonusPct } from '../game/regions7'
 import { STORE_PACKAGES, platformStoreLabel, triggerNativeLoadPrices, type StoreSku, type Entitlements } from '../game/platformStore'
 import { factions, groups, istanbulId } from '../game/realm20'
 import { computeGeneralScore } from '../game/scoring76'
-import { cloud, fetchOnlineRankingsBoard } from '../game/cloud22'
+import { cloud, sync, fetchOnlineRankingsBoard } from '../game/cloud22'
 import { computeRealmTitles, rivalRegionOwners } from '../game/titles78'
 import { L, lang, translateText } from '../game/i18n'
 
@@ -29,6 +29,7 @@ const emit = defineEmits<{
   close: []
   buy: [sku: StoreSku]
   restore: []
+  openAlliance: []
 }>()
 
 const tab = ref<'ranks' | 'regions' | 'history' | 'rivals' | 'shop'>(props.initialTab || 'ranks')
@@ -39,6 +40,28 @@ const onlineMe = ref<any | null>(null)
 const onlineTotal = ref(0)
 const loadingOnline = ref(false)
 const onlineLoaded = ref(false)
+const syncingNow = ref(false)
+const syncMsg = ref('')
+const isListedOnline = computed(() => Boolean(cloud.uid && onlineMe.value && onlineMe.value.uid === cloud.uid))
+
+async function syncAndRefreshRankings() {
+  if (syncingNow.value) return
+  syncingNow.value = true
+  syncMsg.value = ''
+  try {
+    await sync()
+    await refreshRankings()
+    if (onlineMe.value?.uid === cloud.uid) {
+      syncMsg.value = L('Sıran dünya listesine eklendi!', 'Your rank is now live on the global leaderboard!')
+    } else {
+      syncMsg.value = L('Kayıt eşitlendi. Birazdan yenileyip sıranı görebilirsin.', 'Save synced. Refresh shortly to view your rank.')
+    }
+  } catch (e) {
+    syncMsg.value = (e as Error).message || L('Bağlantını kontrol edip tekrar dene.', 'Check your connection and try again.')
+  } finally {
+    syncingNow.value = false
+  }
+}
 const localizedPrices = ref<Record<string, string>>({})
 
 function handleNativePrices(event: Event) {
@@ -277,6 +300,32 @@ onUnmounted(() => {
       <div class="score-bar-info">
         <span><Trophy :size="13"/> <b>{{ L('Senin Sıran:', 'Your Rank:') }} #{{ onlineBoardView.myDisplayRank }} · {{ myGeneralScore.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</b> · {{ L('İlk 100 komutan gösteriliyor (toplam ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · Bot devletler ayrı sekmededir)', 'Showing Top 100 commanders (total ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · AI Beyliks are in a separate tab)') }}</span>
       </div>
+      <!-- Clear, actionable guidance banner when player is not yet listed in the global leaderboard -->
+      <div v-if="!cloud.user" class="rank-cta-banner">
+        <div class="rank-cta-text">
+          <Globe :size="18" class="rank-cta-icon"/>
+          <div>
+            <b>{{ L('Dünya sıralamasında görünmek için ücretsiz Komutan Profili aç!', 'Create a free Commander Profile to join the Global Leaderboard!') }}</b>
+            <small>{{ L('İttifak kurman veya bir ittifaka katılman şart değil. İttifak Merkezi’nden 10 saniyede profilini açıp buraya döndüğünde gerçek dünya sıranı görürsün.', 'Joining an alliance is optional. Create your profile in the Alliance Center in 10 seconds, then return here to see your live global rank.') }}</small>
+          </div>
+        </div>
+        <button type="button" class="rank-cta-btn" @click="emit('openAlliance')">
+          {{ L('İttifak Merkezi · Profil Aç', 'Alliance Center · Join') }} <ArrowRight :size="14"/>
+        </button>
+      </div>
+      <div v-else-if="onlineLoaded && !isListedOnline" class="rank-cta-banner sync-mode">
+        <div class="rank-cta-text">
+          <RefreshCw :size="17" class="rank-cta-icon"/>
+          <div>
+            <b>{{ L(`Profilin hazır (${cloud.user}) — kaydını dünya sırasına gönder!`, `Profile ready (${cloud.user}) — sync to appear on the leaderboard!`) }}</b>
+            <small>{{ syncMsg || L('Bulut kaydını eşitlediğinde diğer tüm oyuncularla birlikte listede görünürsün.', 'Once synced, your score appears live alongside all players worldwide.') }}</small>
+          </div>
+        </div>
+        <button type="button" class="rank-cta-btn" :disabled="syncingNow" @click="syncAndRefreshRankings">
+          <RefreshCw :size="13"/> {{ syncingNow ? L('Eşitleniyor…', 'Syncing…') : L('Eşitle ve Sıramı Gör', 'Sync & Show Rank') }}
+        </button>
+      </div>
+      <div v-else-if="syncMsg" class="rank-cta-done">{{ syncMsg }}</div>
       <div class="rank-table">
         <div v-for="(r, idx) in onlineBoardView.top" :key="(r.uid || r.name) + '_' + idx" class="rank-row" :class="{ me: r.isMe }">
           <span class="pos">#{{ r.displayRank }}</span>
@@ -430,6 +479,15 @@ onUnmounted(() => {
 .rank-chips button.on{background:#1f5e56;border-color:#74ebc2;color:#e6fff6}
 .score-bar-info{padding:6px 10px;border-radius:9px;background:rgba(244,200,117,.12);border:1px solid rgba(244,200,117,.35);font-size:var(--fs-2xs);color:#f7e4bc}
 .score-bar-info span{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rank-cta-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 11px;border-radius:11px;background:linear-gradient(135deg,rgba(28,82,92,.72),rgba(14,48,56,.88));border:1px solid rgba(242,196,104,.58)}
+.rank-cta-banner.sync-mode{background:linear-gradient(135deg,rgba(20,76,72,.78),rgba(12,44,46,.9));border-color:rgba(116,240,196,.55)}
+.rank-cta-text{display:flex;align-items:flex-start;gap:8px;flex:1;min-width:220px}
+.rank-cta-icon{color:#ffe08a;flex-shrink:0;margin-top:2px}
+.rank-cta-text b{display:block;font-size:var(--fs-xs);color:#ffeab0;line-height:1.25}
+.rank-cta-text small{display:block;font-size:var(--fs-2xs);color:#c7e2de;line-height:1.32;margin-top:2px}
+.rank-cta-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border-radius:9px;background:linear-gradient(145deg,#ecc274,#c48838);border:1px solid #ffe4a6;color:#201106;font-size:var(--fs-xs);font-weight:900;white-space:nowrap;cursor:pointer}
+.rank-cta-btn:disabled{opacity:.6;cursor:default}
+.rank-cta-done{padding:6px 10px;border-radius:9px;background:rgba(32,96,86,.4);border:1px solid #74f0c4;color:#d6fff0;font-size:var(--fs-2xs);font-weight:700}
 .rank-table{display:grid;gap:5px}
 .rank-row{display:grid;grid-template-columns:36px 1fr auto auto auto;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(8,28,36,.86);border:1px solid rgba(114,174,174,.24);font-size:var(--fs-xs)}
 .rank-row.me{background:rgba(32,96,86,.45);border-color:#75f0c6}

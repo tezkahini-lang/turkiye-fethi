@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import {
   Shield, Castle, Users, MessageCircle, Coins, Gift, Package, Flag, Crown,
   KeyRound, UserRound, RefreshCw, Share2, X, Swords, HeartHandshake, LogOut,
-  Eye, EyeOff, Hammer, Copy, CheckCircle2, Search, Sparkles, Ban, Trash2
+  Eye, EyeOff, Hammer, Copy, CheckCircle2, Search, Sparkles, Ban, Trash2, Trophy
 } from 'lucide-vue-next'
 import { cloud, share, secret, enter, logout, action, resolveSave, sync, deleteCloudAccount } from './game/cloud22'
 import { playSfx } from './game/fx'
@@ -14,7 +14,7 @@ import Siege22 from './Siege22.vue'
 import PlayGamesAccount from './PlayGamesAccount.vue'
 
 const props = defineProps<{ s: any; now: number; limits?: number[] }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; openRanks: [] }>()
 
 const d = ref<any>(null)
 const active = ref<'hall' | 'war' | 'profile'>(
@@ -290,6 +290,9 @@ onUnmounted(() => {
       </small>
       <h2>{{ g?.name || L('İttifak Merkezi', 'Alliance Center') }}</h2>
     </div>
+    <button v-if="cloud.user" class="rank-jump-btn" @click="emit('openRanks')" :title="L('Dünya Sıralamasına Git', 'View Global Leaderboard')">
+      <Trophy :size="15"/> {{ L('Sıralama', 'Ranks') }}
+    </button>
     <button v-if="cloud.user" @click="view" :disabled="busy" :aria-label="L('Yenile', 'Refresh')"><RefreshCw :size="16"/></button>
     <button @click="close" :aria-label="L('Kapat', 'Close')" :disabled="busy"><X :size="18"/></button>
   </div>
@@ -412,7 +415,8 @@ onUnmounted(() => {
       <template v-else-if="!g">
         <div class="ready-banner">
           <CheckCircle2 :size="16"/>
-          <span>{{ L(`Profilin hazır (${cloud.user})! Şimdi soldan kendi ittifakını kurabilir veya sağdan başka oyuncuların ittifakına katılabilirsin.`, `Profile ready (${cloud.user})! Create your own alliance on the left, or join an existing player alliance on the right.`) }}</span>
+          <span class="rb-text">{{ L(`Profilin hazır (${cloud.user})! Dünya sıralamasına katıldın. İstersen soldan ittifak kurabilir veya sağdan mevcut bir ittifaka katılabilirsin.`, `Profile ready (${cloud.user})! You are on the global leaderboard. Create an alliance on the left, or join an existing one on the right.`) }}</span>
+          <button type="button" class="mint rb-btn" @click="emit('openRanks')"><Trophy :size="13"/> {{ L('Sıralamayı Gör', 'View Ranks') }}</button>
         </div>
         <div class="two-col">
           <!-- Create New Alliance -->
@@ -657,7 +661,9 @@ onUnmounted(() => {
 .ht-step b{width:22px;height:22px;border-radius:999px;flex-shrink:0;display:grid;place-items:center;background:linear-gradient(135deg,#ffe294,#d69236);color:#261404;font-size:12px}
 .ht-step strong{display:block;font-size:12px;color:#ffe6a4;margin-bottom:2px}
 .ht-step small{font-size:10.5px;color:#cde4e0;line-height:1.3}
-.ready-banner{display:flex;align-items:center;gap:7px;padding:7px 10px;margin-bottom:8px;border-radius:10px;background:rgba(28,108,88,.34);border:1px solid #6ef0c4;color:#dffff4;font-size:12px;font-weight:600}
+.ready-banner{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:7px 10px;margin-bottom:8px;border-radius:10px;background:rgba(28,108,88,.34);border:1px solid #6ef0c4;color:#dffff4;font-size:12px;font-weight:600}
+.rb-text{flex:1;min-width:190px}
+.palace22 button.rb-btn,.palace22 button.rank-jump-btn{min-height:28px;padding:4px 9px;font-size:11.5px;white-space:nowrap}
 .conn-form{display:grid;gap:6px;margin-top:6px}
 .feat-list{display:grid;gap:7px;margin-top:4px}
 .feat-item{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:9px;background:rgba(6,22,30,.55);border:1px solid rgba(132,188,192,.24)}

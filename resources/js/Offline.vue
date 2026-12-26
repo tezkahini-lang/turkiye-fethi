@@ -3511,7 +3511,7 @@ document.addEventListener('click',(e)=>{
             <button v-else class="mint full" @click="modal='';realm=true"><UserRound :size="14"/> Bulut &amp; Davet Hesabını Aç</button>
             <div class="ad-inline-row">
               <button class="mint" @click="modal='';settingsOpen=true"><Settings :size="14"/> Ses &amp; Bildirim Ayarları</button>
-              <button @click="openHub('shop')" class="gold"><ShoppingBag :size="14"/> Mağaza ($1)</button>
+              <button @click="openHub('shop')" class="gold"><ShoppingBag :size="14"/> Mağaza</button>
             </div>
             <div class="ad-inline-row">
               <button v-if="native?.privacy" @click="native.privacy()">Reklam Tercihleri</button>
@@ -3791,10 +3791,10 @@ document.addEventListener('click',(e)=>{
   <Harbor46 v-if="harborOpen46&&!w&&!s.march?.sea45" :s="s" :now="now" :keep="l.keep" @close="harborOpen46=false" @port="portBuild46" @design="shipDesign46" @select="shipSelect46" @repair="repairFleet70" @build-ship="buildShip70"/>
   <CityCampaign44 v-if="cityOpen44&&!w" :s="s" :now="now" :available="cityAvailable44" :level="l.keep" @service="fleetService45" :focus="cityFocus44" @harbor="harborOpen46=true" @prepare="project44" @close="cityOpen44=false"/>
   <Medals44 v-if="medalsOpen44&&!w" :s="s" @claim="medalClaim44" @close="medalsOpen44=false"/>
-  <CompetitionHub70 v-if="hubOpen&&!w" :s="s" :entitlements="s.entitlements" :initial-tab="hubTab" @close="hubOpen=false" @buy="handleBuyPackage" @restore="handleRestorePurchases"/>
+  <CompetitionHub70 v-if="hubOpen&&!w" :s="s" :entitlements="s.entitlements" :initial-tab="hubTab" @close="hubOpen=false" @buy="handleBuyPackage" @restore="handleRestorePurchases" @open-alliance="hubOpen=false;realm=true"/>
   <ChestOpenModal v-if="chestAnim" :key="chestAnim.id" :rewards="chestAnim.rewards" :remaining="s.chests" @again="openChest" @close="chestAnim=null"/>
   <GuidedTour79 :active="tourOpen&&!w&&!modal&&!hubOpen&&!intro&&!startScreen&&s.founded" @switch-view="v=>switchStage(v)" @close="tourOpen=false;s.tourDone=true"/>
-  <Alliance22 v-if="realm" :s="s" :limits="bagCaps" :now="now" @close="realm=false"/>
+  <Alliance22 v-if="realm" :s="s" :limits="bagCaps" :now="now" @close="realm=false" @open-ranks="realm=false;openHub('ranks')"/>
   <output v-if="notice" class="toast-out">{{notice}}</output>
 </div>
 
