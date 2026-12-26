@@ -21,7 +21,7 @@ import {seaStart45,seaRound45,hull45,ensureFleet,fleetStatus,applySeaOutcomeToFl
 import CityCampaign44 from './CityCampaign44.vue'
 import {cities44,islands44,cityTask44,projectCost44} from './game/cities44'
 import Medals44 from './Medals44.vue'
-import {pickOttomanQuestion} from './game/ottomanQuiz'
+import {pickOttomanQuestion, QUIZ_BANK_SIZE} from './game/ottomanQuiz'
 import Alliance22 from './Alliance22.vue'
 import PlayGamesAccount from './PlayGamesAccount.vue'
 import Treasury22 from './Treasury22.vue'
@@ -185,7 +185,7 @@ const defaults={
  appVersion:releaseMeta.versionName,appBuild:releaseMeta.versionCode,
  victory47:{series:0,weekly:0,mission:0,bank:0},neglect46:{day:0,count:0,penalized:false},ports46:{} as Record<number,{level:number,end:number}>,designs46:[0] as number[],yards46:{} as Record<number,number>,ship46:0,navy45:1,hull45:100,fleet70:[] as FleetShip[],prepared44:[] as number[],projects44:{} as Record<number,number>,fleet44:false,auto44:false,autoUnit44:0,medals44:[] as number[],record44:{defended:0,tactics:0,quizRight:0,navalWins:0,bestStreak:0,islandsWon:0,ambushSurvived:0,maxMen:0,diplomaticWins:0},
  awarded43:[] as number[],flag43:0,master43:{} as Record<number,number>,mission43:0,
- scoutProvince42:0,origin42:0,stored42:{} as Record<string,number>,reserve42:zeroTroops(),hanlik:'',founded:false,introSeen:false,tourDone:false,tipsMuted:false,notifyPrefs:{raids:true,march:true,build:true,train:true,daily:true},capital:home,capitalMoveDay:-1,commander:0,adWorkers:0,askedQuiz:[] as string[],quizCycle:0,
+ scoutProvince42:0,origin42:0,stored42:{} as Record<string,number>,reserve42:zeroTroops(),hanlik:'',founded:false,introSeen:false,tourDone:false,tipsMuted:false,notifyPrefs:{raids:true,march:true,build:true,train:true,daily:true},capital:home,capitalMoveDay:-1,commander:0,adWorkers:0,askedQuiz:[] as string[],correctQuiz:[] as string[],quizCycle:0,
  entitlements:defaultEntitlements() as Entitlements,
  rewardLimits91:normalizeRewards91(null),
  march2:null as March|null,
@@ -244,6 +244,7 @@ function migrate(v:any){
  if(typeof state.commander!=='number'||state.commander<0||state.commander>=COMMANDER_CLASSES.length)state.commander=0
  if(typeof state.adWorkers!=='number'||state.adWorkers<0)state.adWorkers=0
  if(!Array.isArray(state.askedQuiz))state.askedQuiz=[]
+ if(!Array.isArray(state.correctQuiz))state.correctQuiz=[]
  state.quizCycle=Math.max(0,Math.min(1,Math.trunc(Number(v?.quizCycle)||0)))
  if(!Array.isArray(state.envoys))state.envoys=[]
  const rawExp=(v?.envoyExpiry&&typeof v.envoyExpiry==='object')?v.envoyExpiry:{}
@@ -361,7 +362,7 @@ function finishSetup(payload:{hanlik:string,districtId:number}){
  s.scoutedIds=[]
  s.scoutTargetId=0
  s.chests=0;s.chestsEarned=0
- quizFails.value=0;quizLockedSession.value=false;ottomanQ.value=null;quizResult.value=null;currentQuizAnswered.value=false;s.quizCycle=0;s.askedQuiz=[]
+ quizFails.value=0;quizLockedSession.value=false;ottomanQ.value=null;quizResult.value=null;currentQuizAnswered.value=false;s.quizCycle=0;s.askedQuiz=[];s.correctQuiz=[]
  try{localStorage.removeItem(QUIZ_ASKED_STORE)}catch{}
  s.bank=[0,0,0,0]
  s.last=Date.now()
@@ -1206,6 +1207,18 @@ function finishQuizToBrief(){
   briefTargetId.value=tid
  }
 }
+const quizCorrectCount=computed(()=>new Set(Array.isArray(s.correctQuiz)?s.correctQuiz:[]).size)
+const canRefreshQuiz=computed(()=>quizCorrectCount.value>=QUIZ_BANK_SIZE&&(s.quizCycle||0)<1)
+function refreshQuizRound(){
+ if(!canRefreshQuiz.value)return
+ s.quizCycle=1
+ s.askedQuiz=[]
+ s.correctQuiz=[]
+ try{localStorage.removeItem(QUIZ_ASKED_STORE)}catch{}
+ playSfx('chest')
+ tell(L(`Sorular yenilendi! 2. ve son tur başladı (0/${QUIZ_BANK_SIZE}).`,`Questions refreshed! Round 2 of 2 has begun (0/${QUIZ_BANK_SIZE}).`))
+ if(!s.boost&&!s.march&&!s.war)nextHistory()
+}
 function nextHistory(){
  quizResult.value=null
  currentQuizAnswered.value=false
@@ -1213,15 +1226,17 @@ function nextHistory(){
   if(s.boost&&returnToBriefId.value){finishQuizToBrief();return}
   ottomanQ.value=null;modal.value='';return
  }
+ // Stop when all 200 are answered correctly; player manually clicks Refresh once (Round 1 -> Round 2).
+ if(quizCorrectCount.value>=QUIZ_BANK_SIZE){
+  ottomanQ.value=null
+  return
+ }
  const asked=allAskedQuiz()
- let picked=pickOttomanQuestion(quizContext.value,s.day*17+s.quiz*31+asked.length*19+Date.now()%97,asked)
- // Refresh ONCE after completing all 200 questions (Round 1 -> Round 2); after Round 2, stop permanently.
- if(!picked&&(s.quizCycle||0)<1){
-  s.quizCycle=1
-  s.askedQuiz=[]
-  try{localStorage.removeItem(QUIZ_ASKED_STORE)}catch{}
-  tell(L('1. Tarih turu tamamlandı (200 soru)! Sorular son bir kez yenilendi — 2. ve son tur başladı.','Round 1 complete (200 questions)! Questions refreshed one final time — Round 2 of 2 has begun.'))
-  picked=pickOttomanQuestion(quizContext.value,s.day*23+s.quiz*41+Date.now()%97,[])
+ const seed=s.day*17+s.quiz*31+asked.length*19+Date.now()%97
+ let picked=pickOttomanQuestion(quizContext.value,seed,asked)
+ // If all 200 were shown once but some were missed, cycle through the unmastered questions so 200/200 is reachable.
+ if(!picked){
+  picked=pickOttomanQuestion(quizContext.value,seed+13,s.correctQuiz||[])
  }
  ottomanQ.value=picked
  if(picked){
@@ -1240,10 +1255,12 @@ function answerOttoman(choiceIdx:number){
  if(ok){
   s.boost=true
   s.xp+=25
+  if(!Array.isArray(s.correctQuiz))s.correctQuiz=[]
+  if(!s.correctQuiz.includes(q.id))s.correctQuiz.push(q.id)
   s.record44.quizRight=(s.record44.quizRight||0)+1
   quizFails.value=0
   playSfx('coin')
-  tell('Doğru! Sıradaki 1 seferde +%15 güç · +25 XP')
+  tell(L(`Doğru! (${quizCorrectCount.value}/${QUIZ_BANK_SIZE}) · Sıradaki 1 seferde +%15 güç · +25 XP`,`Correct! (${quizCorrectCount.value}/${QUIZ_BANK_SIZE}) · +15% power next siege · +25 XP`))
  }else{
   quizFails.value++
   playSfx('error')
@@ -3176,7 +3193,7 @@ document.addEventListener('click',(e)=>{
       <button type="button" data-tour="quiz" :disabled="!!s.march||s.boost" class="dock-tile" :class="{active:modal==='quiz',boosted:s.boost}" @click="infoTip=null;openModal('quiz')" title="Osmanlı tarihi sorusunu bil, +%15 güç kazan ve pusudan korun">
         <ScrollText :size="22"/>
         <span>Tarih</span>
-        <em>{{s.boost?'+%15':'Soru'}}</em>
+        <em>{{s.boost?'+%15':quizCorrectCount+'/'+QUIZ_BANK_SIZE}}</em>
       </button>
       <button type="button" data-tour="treasury" class="dock-tile" :class="{active:modal==='treasury'}" @click="infoTip=null;openModal('treasury')" title="Sandıklar, izci keşfi ve günlük görevler">
         <Gift :size="22"/>
@@ -3437,7 +3454,8 @@ document.addEventListener('click',(e)=>{
       <div class="game-win">
         <div class="win-head">
           <h3><ScrollText :size="18"/> Tarih meydanı</h3>
-          <span class="win-tag">Kalan Hak: {{Math.max(0,3-quizFails)}}/3</span>
+          <span class="win-tag">{{L('Doğru:','Correct:')}} {{quizCorrectCount}}/{{QUIZ_BANK_SIZE}} · {{L('Tur','Rnd')}} {{(s.quizCycle||0)+1}}/2</span>
+          <span class="win-tag">{{L('Hak:','Lives:')}} {{Math.max(0,3-quizFails)}}/3</span>
           <button type="button" class="win-x" @click="closeQuiz()"><X :size="18"/></button>
         </div>
         <div v-if="s.boost&&!quizResult" class="quiz-done">
@@ -3453,8 +3471,14 @@ document.addEventListener('click',(e)=>{
         </div>
         <div v-else-if="!ottomanQ&&!quizResult" class="quiz-done">
           <Crown :size="22"/>
-          <b>{{L('Tebrikler Hünkârım! İki tarih turundaki toplam 400 sorunun tamamını tamamladın. Artık zafer tamamen strateji ve ordunun gücüne bağlı!','Congratulations, my Sultan! You have completed all 400 history questions across both rounds. Victory now rests solely on your strategy and army!')}}</b>
-          <button @click="modal=''">{{L('Tamam','OK')}}</button>
+          <template v-if="canRefreshQuiz">
+            <b>{{L(`Tebrikler Hünkârım! 1. turdaki ${QUIZ_BANK_SIZE}/${QUIZ_BANK_SIZE} sorunun tamamını doğru bildin.`,`Congratulations, my Sultan! You answered all ${QUIZ_BANK_SIZE}/${QUIZ_BANK_SIZE} questions in Round 1!`)}}</b>
+            <button type="button" class="gold" @click="refreshQuizRound">{{L('↻ Soruları Yenile (2. ve Son Tur)','↻ Refresh Questions (Final Round 2)')}}</button>
+          </template>
+          <template v-else>
+            <b>{{L('Tebrikler Hünkârım! Her iki turdaki toplam 400 soruyu (2×200) doğru tamamlayarak tarih meydanını bitirdin!','Congratulations, my Sultan! You mastered both rounds of 200 history questions (400 total)!')}}</b>
+            <button @click="modal=''">{{L('Tamam','OK')}}</button>
+          </template>
         </div>
         <template v-else>
           <div v-if="ottomanQ" class="quiz-tag">{{ottomanQ.badge}} · {{ottomanQ.question.topic}} · +%15 bonus</div>
