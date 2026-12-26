@@ -1,5 +1,5 @@
 // Cross-Platform Store & In-App Purchase Layer (Google Play Billing v8, Apple StoreKit 2, Steam/Epic, Web)
-// 4 separate $1.00 USD permanent packages + ad-blocking & restore flow.
+// 4 separate $0.99 USD permanent packages + ad-blocking & restore flow.
 
 import { L } from './i18n'
 
@@ -29,7 +29,7 @@ export const STORE_PACKAGES: StorePackage[] = [
     title: 'Reklamsız Sürüm',
     subtitle: 'Kesintisiz Fetih Deneyimi',
     desc: 'Oyun oynarken çıkan tüm açılır/geçiş reklamlarını kalıcı olarak engeller.',
-    priceUsd: '$1.00',
+    priceUsd: '$0.99',
     badge: 'REKLAMSIZ',
   },
   {
@@ -38,7 +38,7 @@ export const STORE_PACKAGES: StorePackage[] = [
     title: 'Yıldırım Sefer Paketi',
     subtitle: 'Anında Kuşatma (0 sn Yürüyüş)',
     desc: 'Elçi gönderilmiş tüm sınır kalelerine yol süresi beklemeden anında saldırı başlatır. Reklamla hızlandırma butonunu kaldırır.',
-    priceUsd: '$1.00',
+    priceUsd: '$0.99',
     badge: 'ANINDA SALDIRI',
   },
   {
@@ -47,7 +47,7 @@ export const STORE_PACKAGES: StorePackage[] = [
     title: 'Hızlı Kışla Paketi',
     subtitle: 'Asker Eğitim Süresi = 0 sn',
     desc: 'Altın, erzak ve ordu kapasiten olduğu sürece bekleme süresi olmadan anında birlik yetiştirirsin.',
-    priceUsd: '$1.00',
+    priceUsd: '$0.99',
     badge: 'ANINDA EĞİTİM',
   },
   {
@@ -56,7 +56,7 @@ export const STORE_PACKAGES: StorePackage[] = [
     title: '2. Ordu & Çift Kuşatma',
     subtitle: 'Aynı Anda 2 Cephede Savaş',
     desc: 'İkinci bağımsız sefer kolu açar; yeterli askerin varsa aynı anda iki farklı kaleye kuşatma düzenleyebilirsin.',
-    priceUsd: '$1.00',
+    priceUsd: '$0.99',
     badge: '2. ORDU',
   },
 ]
@@ -168,6 +168,15 @@ export function triggerNativeRestore(): PurchaseResult {
       'Restore works inside the installed store app (Google Play / App Store / Steam).'
     ),
   }
+}
+
+export function triggerNativeLoadPrices() {
+  try {
+    const w = window as any
+    if (w.webkit?.messageHandlers?.akinBilling) {
+      w.webkit.messageHandlers.akinBilling.postMessage({ action: 'prices' })
+    }
+  } catch {}
 }
 
 export function syncNoAdsToNative(noAds: boolean) {

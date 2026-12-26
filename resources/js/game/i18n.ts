@@ -1383,7 +1383,7 @@ const PHRASE_RULES: [RegExp, string][] = [
   [/Haritadan tamamen silindi/g, 'Completely eliminated from the map'],
   [/İstanbul’a hükmediyor!/g, 'Rules over İstanbul!'],
   [/Anadolu & Rumeli cephesinde aktif/g, 'Active on the Anatolian & Rumelian front'],
-  [/Tek seferlik kalıcı paketler \(her biri \$1\.00\)/g, 'One-time permanent packs ($1.00 each)'],
+  [/Tek seferlik kalıcı paketler(?: \(her biri \$[0-9.]+\))?/g, 'One-time permanent unlocks'],
   [/Satın Al ·/g, 'Buy ·'],
   [trRx('Baskın Altında'), '$1Under Raid'],
   [trRx('İSYAN'), '$1UPRISING'],

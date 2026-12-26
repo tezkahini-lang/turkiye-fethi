@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Trophy, Map as MapIcon, ScrollText, Swords, ShoppingBag, X, Crown, Shield, Check, RefreshCw, Flame, Users } from 'lucide-vue-next'
 import { REGIONS_7, computeRegionProgress, regionOfProvince, regionDefenseBonusPct } from '../game/regions7'
-import { STORE_PACKAGES, platformStoreLabel, type StoreSku, type Entitlements } from '../game/platformStore'
+import { STORE_PACKAGES, platformStoreLabel, triggerNativeLoadPrices, type StoreSku, type Entitlements } from '../game/platformStore'
 import { factions, groups, istanbulId } from '../game/realm20'
 import { computeGeneralScore } from '../game/scoring76'
 import { cloud, fetchOnlineRankingsBoard } from '../game/cloud22'
@@ -39,6 +39,14 @@ const onlineMe = ref<any | null>(null)
 const onlineTotal = ref(0)
 const loadingOnline = ref(false)
 const onlineLoaded = ref(false)
+const localizedPrices = ref<Record<string, string>>({})
+
+function handleNativePrices(event: Event) {
+  const detail = (event as CustomEvent).detail
+  if (detail && detail.prices && typeof detail.prices === 'object') {
+    localizedPrices.value = { ...localizedPrices.value, ...detail.prices }
+  }
+}
 
 const regionProgress = computed(() => computeRegionProgress(props.s.crowned || []))
 const totalRegionDef = computed(() => regionDefenseBonusPct(props.s.crowned || []))
@@ -224,7 +232,13 @@ async function refreshRankings() {
 }
 
 onMounted(() => {
+  window.addEventListener('akin-purchase-prices', handleNativePrices)
+  triggerNativeLoadPrices()
   void refreshRankings()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('akin-purchase-prices', handleNativePrices)
 })
 </script>
 
@@ -378,10 +392,10 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- TAB 5: CROSS-PLATFORM $1 STORE PACKAGES -->
+    <!-- TAB 5: CROSS-PLATFORM PERMANENT STORE PACKAGES -->
     <div v-else class="hub-body">
       <div class="shop-top">
-        <span><Crown :size="15"/> <b>{{ translateText(platformStoreLabel()) }}</b> · {{ L('Tek seferlik kalıcı paketler (her biri $1.00)', 'One-time permanent packs ($1.00 each)') }}</span>
+        <span><Crown :size="15"/> <b>{{ translateText(platformStoreLabel()) }}</b> · {{ L('Tek seferlik kalıcı paketler', 'One-time permanent unlocks') }}</span>
         <button type="button" class="restore-btn" @click="emit('restore')"><RefreshCw :size="13"/> {{ L('Satın Alımları Geri Yükle', 'Restore Purchases') }}</button>
       </div>
       <div class="shop-grid">
@@ -391,7 +405,7 @@ onMounted(() => {
           <small class="pkg-sub">{{ translateText(pkg.subtitle) }}</small>
           <p>{{ translateText(pkg.desc) }}</p>
           <button v-if="entitlements[pkg.key]" type="button" class="pkg-btn done" disabled><Check :size="15"/> {{ L('Etkinleştirildi', 'Activated') }}</button>
-          <button v-else type="button" class="pkg-btn buy" @click="emit('buy', pkg.sku)">{{ L('Satın Al', 'Buy') }} · {{ pkg.priceUsd }}</button>
+          <button v-else type="button" class="pkg-btn buy" @click="emit('buy', pkg.sku)">{{ L('Satın Al', 'Buy') }} · {{ localizedPrices[pkg.sku] || pkg.priceUsd }}</button>
         </article>
       </div>
     </div>

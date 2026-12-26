@@ -18,7 +18,10 @@ final class StoreKit2Bridge: NSObject, WKScriptMessageHandler {
         self.webView = webView
         super.init()
         updatesTask = listenForTransactions()
-        Task { await refreshEntitlements(silent: true) }
+        Task {
+            await refreshEntitlements(silent: true)
+            await loadPrices()
+        }
     }
 
     deinit {
@@ -35,8 +38,36 @@ final class StoreKit2Bridge: NSObject, WKScriptMessageHandler {
             }
         case "restore":
             Task { await restore() }
+        case "prices":
+            Task { await loadPrices() }
         default:
             break
+        }
+    }
+
+    private func loadPrices() async {
+        do {
+            let products = try await Product.products(for: Array(StoreKit2Bridge.productIds))
+            var map: [String: String] = [:]
+            for p in products {
+                map[p.id] = p.displayPrice
+            }
+            if !map.isEmpty {
+                emitPrices(["prices": map])
+            }
+        } catch {
+            // Leave fallback prices in place if App Store is unreachable.
+        }
+    }
+
+    private func emitPrices(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(
+                "window.dispatchEvent(new CustomEvent('akin-purchase-prices',{detail:\(json)}))",
+                completionHandler: nil
+            )
         }
     }
 
