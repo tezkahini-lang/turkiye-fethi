@@ -34,6 +34,8 @@ const selected = ref('')
 const troop = ref(0)
 const offset = ref(0)
 const current = ref(Date.now())
+const kickConfirmUid = ref('')
+const pendingGuildSet = computed(() => new Set<string>(Array.isArray(d.value?.pendingGuilds) ? d.value.pendingGuilds : []))
 const delCloudConfirm = ref(false)
 const blockedUsers = ref<string[]>((() => {
   try {
@@ -190,10 +192,23 @@ function act(op: string, x: any = {}) {
     }
     const reply = await action(op, x, props.s)
     if (op === 'chat') msg.value = ''
-    if (['create', 'join', 'leave'].includes(op)) {
+    if (op === 'create' || op === 'leave') {
       active.value = 'hall'
       invite.value = ''
       cloud.invite = ''
+    } else if (op === 'join') {
+      invite.value = ''
+      cloud.invite = ''
+      flash(L('Katılma isteği gönderildi! İttifak kurucusu onayladığında katılacaksın.', 'Join request sent! You will join once the alliance leader approves.'))
+    } else if (op === 'cancelJoin') {
+      flash(L('Katılma isteği iptal edildi.', 'Join request cancelled.'))
+    } else if (op === 'approve') {
+      flash(L('Oyuncu ittifaka kabul edildi!', 'Player approved into the alliance!'))
+    } else if (op === 'reject') {
+      flash(L('Başvuru reddedildi.', 'Join request rejected.'))
+    } else if (op === 'kick') {
+      kickConfirmUid.value = ''
+      flash(L('Oyuncu ittifaktan çıkarıldı.', 'Member removed from alliance.'))
     }
     if (op === 'strike') playSfx('salvo')
     else if (op === 'gift') flash(L('Müttefik desteği yola çıktı!', 'Reinforcements dispatched to your ally!'))
@@ -448,7 +463,8 @@ onUnmounted(() => {
                   <b>{{ t.name }}</b>
                   <small>{{ t.count }}/30 {{ L('üye', 'members') }} · {{ L('Hisar Sv.', 'Fortress Lv.') }}{{ t.hall }}</small>
                 </div>
-                <button class="gold" :disabled="busy || t.count >= 30" @click="act('join', { team: t.id })">{{ t.count >= 30 ? L('Dolu', 'Full') : L('Katıl', 'Join') }}</button>
+                <button v-if="pendingGuildSet.has(t.id)" class="danger-btn" :disabled="busy" @click="act('cancelJoin', { team: t.id })">{{ L('İsteği İptal Et', 'Cancel') }}</button>
+                <button v-else class="gold" :disabled="busy || t.count >= 30" @click="act('join', { team: t.id })">{{ t.count >= 30 ? L('Dolu', 'Full') : L('Katıl', 'Join') }}</button>
               </div>
               <p v-if="!filteredTeams.length" class="muted-p">
                 {{ L('Henüz açık ittifak yok — soldan ilk ittifakı sen kur ve arkadaşlarını davet et!', 'No open alliances found yet — create the first one on the left and invite your friends!') }}
@@ -478,6 +494,21 @@ onUnmounted(() => {
               <button :disabled="busy || g.fund >= 12" @click="act('donate')"><Coins :size="14"/> {{ L('Hisara Bağışla', 'Donate') }} ({{ g.fund }}/{{ g.hall * 3 }})</button>
               <button v-if="leader" class="gold" :disabled="busy || g.fund < g.hall * 3" @click="act('raise')"><Hammer :size="14"/> {{ L('Hisarı Yükselt', 'Upgrade Fortress') }}</button>
             </div>
+            <!-- Leader Approval Queue -->
+            <div v-if="leader && (g.pending || []).length" class="pending-box">
+              <small class="pending-title">{{ L(`Bekleyen Katılma İstekleri (${g.pending.length})`, `Pending Join Requests (${g.pending.length})`) }}</small>
+              <div class="member" v-for="ap in g.pending" :key="ap.uid">
+                <UserRound :size="15"/>
+                <div>
+                  <b>{{ ap.name }}</b>
+                  <small>{{ L('Onay bekliyor', 'Awaiting approval') }}</small>
+                </div>
+                <div class="duo-mini">
+                  <button class="mint" :disabled="busy || g.people.length >= 30" @click="act('approve', { to: ap.uid })">{{ L('Onayla', 'Approve') }}</button>
+                  <button class="danger-btn" :disabled="busy" @click="act('reject', { to: ap.uid })">{{ L('Reddet', 'Reject') }}</button>
+                </div>
+              </div>
+            </div>
             <div class="members-compact">
               <div class="member" v-for="m in g.people" :key="m.uid">
                 <component :is="m.uid === g.leader ? Crown : UserRound" :size="15"/>
@@ -485,7 +516,13 @@ onUnmounted(() => {
                   <b>{{ m.name }} <small v-if="m.uid === g.leader" class="role-chip">{{ L('Lider', 'Leader') }}</small></b>
                   <small>{{ m.given }} {{ L('bağış', 'donations') }}{{ m.call > clock ? ' · ' + L('Yardım istedi!', 'Needs aid!') : '' }}</small>
                 </div>
-                <button v-if="m.uid !== cloud.uid" @click="selected = m.uid; openTab('war')" :title="L('Destek Gönder', 'Send Support')"><Gift :size="15"/></button>
+                <div class="duo-mini" v-if="m.uid !== cloud.uid">
+                  <button @click="selected = m.uid; openTab('war')" :title="L('Destek Gönder', 'Send Support')"><Gift :size="14"/></button>
+                  <template v-if="leader">
+                    <button v-if="kickConfirmUid === m.uid" class="danger-solid" :disabled="busy" @click="act('kick', { to: m.uid })">{{ L('Emin misin?', 'Confirm') }}</button>
+                    <button v-else class="danger-btn" :disabled="busy" @click="kickConfirmUid = m.uid" :title="L('İttifaktan At', 'Kick Member')">{{ L('At', 'Kick') }}</button>
+                  </template>
+                </div>
               </div>
             </div>
             <details>
@@ -695,6 +732,10 @@ onUnmounted(() => {
 .palace22 button.danger-solid{background:#b52b39;border-color:#ff8f99;color:#fff}
 .del-box{margin-top:6px;padding:8px;border-radius:9px;background:#231318;border:1px solid #a8404b}
 .del-box p{color:#ffe2e6;font-size:11.5px;margin:0 0 6px}
+.pending-box{margin:6px 0;padding:7px;border-radius:10px;background:rgba(242,196,104,.1);border:1px solid rgba(242,196,104,.45)}
+.pending-title{color:#ffe29b !important;font-weight:800;margin-bottom:4px}
+.duo-mini{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.palace22 .duo-mini button{min-height:27px;padding:3px 7px;font-size:11px}
 .palace22 code{display:block;background:#061622;color:#ffda8e;margin:6px auto;padding:8px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .error22{position:sticky;top:0;z-index:4;color:white;padding:8px 10px;border-radius:9px;background:#783c2e;margin-bottom:6px;font-size:12px;font-weight:700}
 @media(max-width:640px){.howto-strip,.two-col,.hall-split{grid-template-columns:1fr}}

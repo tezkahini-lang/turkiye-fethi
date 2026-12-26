@@ -513,10 +513,26 @@ export default {
         )
 
       if (op === 'view') {
-        const teams = await rows(
-          "SELECT id,name,json_extract(body,'$.hall') hall,json_array_length(body,'$.people') count FROM guilds22 ORDER BY name LIMIT 150"
-        )
-        const result: any = { uid, name, now, teams, team: p.guild, week }
+        const [teams, pendingRows] = await Promise.all([
+          rows(
+            "SELECT id,name,json_extract(body,'$.hall') hall,json_array_length(body,'$.people') count,COALESCE(json_array_length(body,'$.pending'),0) pendingCount FROM guilds22 ORDER BY name LIMIT 150"
+          ),
+          p.guild
+            ? Promise.resolve([])
+            : rows(
+                "SELECT id FROM guilds22 WHERE json_type(body,'$.pending')='array' AND EXISTS (SELECT 1 FROM json_each(body,'$.pending') WHERE json_extract(value,'$.uid')=?)",
+                uid
+              ),
+        ])
+        const result: any = {
+          uid,
+          name,
+          now,
+          teams,
+          pendingGuilds: pendingRows.map((r: any) => r.id),
+          team: p.guild,
+          week,
+        }
         if (g) {
           const z = g.boss.week === week ? g.boss : fresh(week)
           const standing = Object.keys(z.damage)
@@ -525,6 +541,7 @@ export default {
           const { boss, parcels, ...info } = g
           result.g = {
             ...info,
+            pending: Array.isArray(g.pending) ? g.pending : [],
             parcels: parcels.filter((t: any) => t.to === uid || t.by === uid),
           }
           result.siege = {
@@ -655,7 +672,7 @@ export default {
         if (!['solo', 'group', 'rank'].includes(k) || !scores.prizes[k])
           return bad('Ödül koşulları eksik.')
         prize(k, scores.prizes[k])
-      } else if (op === 'create' || op === 'join') {
+      } else if (op === 'create' || op === 'join' || op === 'cancelJoin') {
         if (p.guild) return bad('Önce mevcut ittifakından ayrıl.')
         if (op === 'create') {
           const label = clean(x.name)
@@ -669,30 +686,93 @@ export default {
             leader: uid,
             hall: 1,
             fund: 0,
-            people: [],
+            people: [{ uid, name, given: 0, call: 0 }],
+            pending: [],
             feed: [],
             boss: fresh(week),
             parcels: [],
           }
-        } else {
-          row = await one('SELECT * FROM guilds22 WHERE id=?', String(x.team))
+          post(name + ' birliği kurdu.')
+        } else if (op === 'join') {
+          row = await one('SELECT * FROM guilds22 WHERE id=?', String(x.team || '').trim().toLowerCase())
           if (!row) return bad('İttifak bulunamadı.')
           g = JSON.parse(row.body)
-          p.guild = row.id
+          if (!Array.isArray(g.pending)) g.pending = []
           if (g.people.length >= 30) return bad('İttifak dolu.')
+          if (g.people.some((m: any) => m.uid === uid)) return bad('Zaten bu ittifaktasın.')
+          if (g.pending.some((m: any) => m.uid === uid)) return bad('Katılma isteğin zaten onay bekliyor.')
+          if (g.pending.length >= 30) return bad('Bu ittifakın başvuru listesi dolu.')
+          g.pending.push({ uid, name, at: now })
+          post(name + ' ittifaka katılma isteği gönderdi.')
+        } else {
+          row = await one('SELECT * FROM guilds22 WHERE id=?', String(x.team || '').trim().toLowerCase())
+          if (!row) return bad('İttifak bulunamadı.')
+          g = JSON.parse(row.body)
+          g.pending = (Array.isArray(g.pending) ? g.pending : []).filter((m: any) => m.uid !== uid)
         }
-        g.people.push({ uid, name, given: 0, call: 0 })
-        post(name + ' birliğe katıldı.')
       } else {
         const member = g?.people.find((m: any) => m.uid === uid)
         if (!member || p.guild !== x.team) return bad('İttifak değişti, listeyi yenile.')
         if (g.boss.week !== week) g.boss = fresh(week)
+        if (!Array.isArray(g.pending)) g.pending = []
         const z = g.boss
         const leader = g.leader === uid
-        if (['raise', 'lead', 'offer', 'accept', 'dismiss'].includes(op) && !leader)
+        if (['raise', 'lead', 'offer', 'accept', 'dismiss', 'approve', 'reject', 'kick'].includes(op) && !leader)
           return bad('Bu yetki ittifak liderinde.')
         const recipient = g.people.find((m: any) => m.uid === x.to && m.uid !== uid)
         switch (op) {
+          case 'approve': {
+            const targetUid = String(x.to || '')
+            const applicant = g.pending.find((m: any) => m.uid === targetUid)
+            if (!applicant) return bad('Başvuru bulunamadı veya iptal edildi.')
+            if (g.people.length >= 30) return bad('İttifak dolu.')
+            const targetPlayer = await one('SELECT uid,name,guild,ver FROM players22 WHERE uid=?', targetUid)
+            if (!targetPlayer) {
+              g.pending = g.pending.filter((m: any) => m.uid !== targetUid)
+              return bad('Bu komutan profili artık bulunmuyor.')
+            }
+            if (targetPlayer.guild) {
+              g.pending = g.pending.filter((m: any) => m.uid !== targetUid)
+              return bad('Oyuncu başka bir ittifaka zaten katılmış.')
+            }
+            g.pending = g.pending.filter((m: any) => m.uid !== targetUid)
+            g.people.push({ uid: targetPlayer.uid, name: targetPlayer.name, given: 0, call: 0 })
+            ops.push(
+              sql(
+                'UPDATE players22 SET guild=?,ver=CASE WHEN ver=? THEN ver+1 ELSE NULL END WHERE uid=?',
+                g.id,
+                targetPlayer.ver,
+                targetPlayer.uid
+              )
+            )
+            post(targetPlayer.name + ' birliğe kabul edildi.')
+            break
+          }
+          case 'reject': {
+            const targetUid = String(x.to || '')
+            const applicant = g.pending.find((m: any) => m.uid === targetUid)
+            if (!applicant) return bad('Başvuru bulunamadı.')
+            g.pending = g.pending.filter((m: any) => m.uid !== targetUid)
+            post(applicant.name + ' başvurusu reddedildi.')
+            break
+          }
+          case 'kick': {
+            if (!recipient) return bad('Üye bulunamadı.')
+            const targetPlayer = await one('SELECT uid,name,guild,ver FROM players22 WHERE uid=?', recipient.uid)
+            g.people = g.people.filter((m: any) => m.uid !== recipient.uid)
+            g.parcels = (g.parcels || []).filter((pr: any) => pr.to !== recipient.uid)
+            if (targetPlayer) {
+              ops.push(
+                sql(
+                  'UPDATE players22 SET guild=NULL,ver=CASE WHEN ver=? THEN ver+1 ELSE NULL END WHERE uid=?',
+                  targetPlayer.ver,
+                  targetPlayer.uid
+                )
+              )
+            }
+            post(recipient.name + ' ittifaktan çıkarıldı.')
+            break
+          }
           case 'leave':
             if (g.parcels.some((v: any) => v.to === uid))
               return bad('Önce sana gönderilen yardımları teslim al.')

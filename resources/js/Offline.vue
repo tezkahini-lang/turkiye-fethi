@@ -106,7 +106,7 @@ const orders=['Hücum','Kuleleri sustur','Kalkan düzeni','Topçu barajı','Hila
 type Board=InstanceType<typeof Battlefield>['$props']['board'] & {level?:number,sortie?:boolean,defending?:boolean}
 type War={defended46?:boolean,unattended?:boolean,id:number,round:number,start:number,next:number,status:'active'|'won'|'lost',board:Board,order:number,usedOrders:number[],orderHistory:number[],lastCombo?:string,bounty:boolean,volley?:number,bot?:number,ambushed?:boolean,istanbulStage?:string}
 type March={ship46?:number,coastal46?:boolean,port46?:number,seaRoute45?:boolean,seaDone45?:boolean,sea45?:Sea45,halt45?:number,fast45?:boolean,ambushChecked?:boolean,ambushed?:boolean,istanbulStage?:string,id:number,from:number,sent:number,end:number,bounty:boolean,boost:boolean,troops:number[]}
-type Job={site:string,start:number,end:number,temp?:boolean,video44?:boolean}
+type Job={site:string,start:number,end:number,temp?:boolean,video44?:boolean,speedAds?:number,origDur?:number}
 type Training={type:number,end:number,slot:number,duration:number}
 type ModalKind=''|'build'|'army'|'treasury'|'divan'|'istanbul'|'quiz'|'targets'|'ranks'|'help'|'privacy'|'changelog'
 
@@ -2669,11 +2669,13 @@ const rewardAvailable91=computed(()=>!!native?.reward||!!s.entitlements.noAds)
 const goldAdsLeft91=computed(()=>GOLD_DAILY_LIMIT91-rewardLimits91(s,now.value).gold)
 const goldRewardLabel91=computed(()=>L(`${s.entitlements.noAds?'Al':'İzle'} · +500 Altın (${goldAdsLeft91.value}/10)`,`${s.entitlements.noAds?'Claim':'Watch'} · +500 Gold (${goldAdsLeft91.value}/10)`))
 const rewardVerb91=computed(()=>s.entitlements.noAds?L('Al','Claim'):L('İzle','Watch'))
+const BUILD_SPEED_AD_MAX = 10
+function buildSpeedAdsUsed(job:any){ return Number.isInteger(job?.speedAds) ? job.speedAds : (job?.video44 ? 1 : 0) }
 let adTimeout=0
 function reward(kind:string,k=''){
  if(adBusy.value)return
  if(kind==='speed'){
-  const job=s.jobs.find(j=>j.site===k&&!j.video44&&j.end>Date.now())
+  const job=s.jobs.find(j=>j.site===k&&buildSpeedAdsUsed(j)<BUILD_SPEED_AD_MAX&&j.end>Date.now())
   if(!job)return
   k=job.site+'-'+job.start
  }
@@ -2738,10 +2740,16 @@ window.addEventListener('akin-reward',(e)=>{
   adBusy.value=''
   if(!consumeReward91(s,result,!!s.entitlements.noAds))return tell('Bugünkü ödül sınırına ulaştın. Yarın tekrar alabilirsin.')
   if(result==='speed'){
-   const job=s.jobs.find(j=>j.site+'-'+j.start===fastJob.value&&!j.video44)
-   if(!job)return tell('İnşaat zaten tamamlandı')
-   job.video44=true;job.end=Math.max(Date.now(),job.end-Math.ceil((job.end-job.start)*.25))
-   tell('İnşaat süresi %25 kısaldı')
+   const job=s.jobs.find(j=>j.site+'-'+j.start===fastJob.value&&buildSpeedAdsUsed(j)<BUILD_SPEED_AD_MAX)
+   if(!job)return tell('İnşaat zaten tamamlandı veya hızlandırma sınırı doldu')
+   const used=buildSpeedAdsUsed(job)
+   const origDur=Math.max(1000,Number(job.origDur)||(job.end-job.start))
+   job.origDur=origDur
+   const nextUsed=used+1
+   job.speedAds=nextUsed
+   job.video44=nextUsed>=BUILD_SPEED_AD_MAX
+   job.end=Math.max(Date.now(),job.end-Math.ceil(origDur*0.10))
+   tell(`İnşaat süresi %10 kısaldı (${nextUsed}/${BUILD_SPEED_AD_MAX})`)
   }else if(result==='march'){
    const trip=s.march
    if(!trip||trip.id+'-'+trip.sent!==fastJob.value)return tell('Bu sefer zaten sona erdi.')
@@ -3216,7 +3224,7 @@ document.addEventListener('click',(e)=>{
               <span v-for="(v,i) in price" :key="i" :class="{poor:v>s.bag[i]}"><component :is="materials[i]" :size="14"/> {{materialMeta[i].name.split(' ')[0]}}: {{v}}</span>
             </div>
             <div class="win-foot">
-              <button v-if="rewardAvailable91&&s.jobs.some(j=>j.site===site&&!j.video44)" class="mint full" :disabled="!!adBusy" @click="reward('speed',site)"><Play :size="14"/> {{rewardVerb91}} · İnşaat süresi −%25</button>
+              <button v-if="rewardAvailable91&&s.jobs.some(j=>j.site===site&&((Number(j.speedAds)||(j.video44?1:0))<10))" class="mint full" :disabled="!!adBusy" @click="reward('speed',site)"><Play :size="14"/> {{rewardVerb91}} · İnşaat süresi −%10 ({{(Number(s.jobs.find(j=>j.site===site)?.speedAds)||(s.jobs.find(j=>j.site===site)?.video44?1:0))}}/10)</button>
               <button class="gold full" :disabled="!!blocked" @click="build">{{jobs[site]||blocked||(l[site]?'Yükselt':'İnşa Et')}}</button>
               <div class="ad-inline-row">
                 <button v-if="rewardAvailable91&&price[0]>s.bag[0]" class="gold" :disabled="!!adBusy||goldAdsLeft91<=0" @click="reward('gold')">
