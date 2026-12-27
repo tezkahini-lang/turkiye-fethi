@@ -1,12 +1,12 @@
 {
-  "versionName": "0.92",
-  "versionCode": 91,
-  "releaseDate": "2026-12-26",
+  "versionName": "0.93",
+  "versionCode": 92,
+  "releaseDate": "2026-12-27",
   "notes": [
-    "Tarih soruları 200 TR/200 EN oldu; X/200 doğru sayacı ve 1 yenileme eklendi.",
-    "İttifak başvurusu, kurucu onay/red ve üye atma sistemi eklendi.",
-    "Sıralamadan İttifak Merkezi'ne yönlendirme ve başlangıç rehberi iyileştirildi.",
-    "İsim filtresi düzeltildi; Gemi Sınıfları ekranı tek ekrana sığdırıldı.",
-    "İnşaat hızlandırma reklamı %10 (10 reklam) olarak dengelendi."
+    "Yapı yükseltme penceresi artık açık kalır; sandık açmada Hepsini Aç eklendi.",
+    "Bulut kaydı, 401 kurtarma, Apple silme ve otomatik savaş/pusu akışı iyileştirildi.",
+    "Ortak 10x500 kaynak ve 3 sandık limiti, üst bar Mağaza ve sefer bandı eklendi.",
+    "Birlik çeşitliliği, deniz boğaz engeli ve İstanbul strateji dengesi eklendi.",
+    "Elçisi ulaşan kaleler seferde öne alındı; sandık düşüşü %20 dengelendi."
   ]
 }

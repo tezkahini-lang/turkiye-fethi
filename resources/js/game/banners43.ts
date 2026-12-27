@@ -32,7 +32,10 @@ export function grant43(s:{crowned:number[],awarded43:number[],flag43:number,bag
  s.awarded43.push(id)
  if(!s.flag43)s.flag43=id
  s.bag[0]+=Math.min(b.gold,Math.max(0,cap-s.bag[0]))
- s.chests+=b.chests
- s.chestsEarned+=b.chests
+ // Exact -20% chest drop reduction across gameplay events
+ let drop=0
+ for(let i=0;i<b.chests;i++)if(Math.random()<0.80)drop++
+ s.chests+=drop
+ s.chestsEarned+=drop
  return true
 }

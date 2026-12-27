@@ -37,7 +37,7 @@ final class SoloRewards {
         if (!home.trustedGame()) return;
         if(noAds&&!"privacy".equals(kind)){home.adResult("closed");return;}
         if (current != null) { if (!"privacy".equals(kind) && "privacy".equals(current.kind)) home.adResult("unavailable"); return; }
-        if (!home.hasWindowFocus() || !("march".equals(kind) || "helper".equals(kind) || "speed".equals(kind) || "double".equals(kind) || "chest".equals(kind) || "gold".equals(kind) || "privacy".equals(kind))) {
+        if (!home.hasWindowFocus() || !("march".equals(kind) || "helper".equals(kind) || "speed".equals(kind) || "double".equals(kind) || "chest".equals(kind) || "gold".equals(kind) || "food".equals(kind) || "wood".equals(kind) || "stone".equals(kind) || "privacy".equals(kind))) {
             home.adResult("unavailable");
             return;
         }
@@ -123,6 +123,7 @@ final class SoloRewards {
                         showing = true;
                         ui.removeCallbacks(timeout);
                         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                            @Override public void onAdImpression() { if(active()) home.rewardShown93(); }
                             @Override public void onAdFailedToShowFullScreenContent(AdError error) { finish("unavailable"); }
                             @Override public void onAdDismissedFullScreenContent() {
                                 if (!active() || dismissed) return;

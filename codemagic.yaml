@@ -20,8 +20,15 @@ workflows:
         script: |
           set -euo pipefail
           npm ci || npm install
-          npm run build:app
+          if [[ -n "${IOS_ADMOB_APP_ID:-}" && -n "${IOS_ADMOB_REWARD_ID:-}" ]]; then
+            [[ "$IOS_ADMOB_APP_ID" =~ ^ca-app-pub-[0-9]{16}~[0-9]{10}$ && "$IOS_ADMOB_REWARD_ID" =~ ^ca-app-pub-[0-9]{16}/[0-9]{10}$ ]]
+            [[ "${IOS_ADMOB_APP_ID%~*}" == "${IOS_ADMOB_REWARD_ID%/*}" ]]
+            export VITE_IOS_REWARD="$IOS_ADMOB_REWARD_ID"
+            npm pkg set 'dependencies.@capacitor-community/admob=8.5.1'
+            node -e "const f=require('fs'),p='phone/main.ts'; f.writeFileSync(p, \"import './iosReward93.js'\\n\"+f.readFileSync(p))"
+          fi
           npm install --no-save @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/ios@8.7.2
+          npm run build:app
 
       - name: Generate Capacitor iOS project & inject native Swift bridges
         script: |
@@ -136,6 +143,9 @@ workflows:
         script: |
           set -euo pipefail
           PLIST="ios/App/App/Info.plist"
+          if [[ -n "${IOS_ADMOB_APP_ID:-}" && -n "${IOS_ADMOB_REWARD_ID:-}" ]]; then
+            /usr/libexec/PlistBuddy -c "Add :GADApplicationIdentifier string $IOS_ADMOB_APP_ID" "$PLIST"
+          fi
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Türkiye Fethi" "$PLIST" || \
             /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Türkiye Fethi" "$PLIST"
           /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$PLIST" || \

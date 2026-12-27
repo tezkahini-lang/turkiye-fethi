@@ -105,14 +105,18 @@ final class BillingBridge implements PurchasesUpdatedListener {
         else message("Satın alma tamamlanmadı (" + result.getResponseCode() + ").");
     }
     private void deliver(List<Purchase> purchases, boolean complete, boolean notify) {
-        JSONArray owned = new JSONArray();
+        JSONArray owned = new JSONArray(), proofs = new JSONArray();
         if (purchases != null) for (Purchase purchase : purchases) {
             if (purchase.getPurchaseState() != Purchase.PurchaseState.PURCHASED) continue;
-            for (String sku : purchase.getProducts()) if (SKUS.contains(sku)) owned.put(sku);
+            for (String sku : purchase.getProducts()) if (SKUS.contains(sku)) {
+                owned.put(sku);
+                try { proofs.put(new JSONObject().put("sku",sku).put("proof",purchase.getPurchaseToken())); }
+                catch (org.json.JSONException ignored) {}
+            }
             if (!purchase.isAcknowledged()) acknowledge(purchase.getPurchaseToken(), 0);
         }
         try {
-            JSONObject payload = new JSONObject().put("skus", owned).put("verified", true).put("complete", complete).put("platform", "android");
+            JSONObject payload = new JSONObject().put("skus", owned).put("proofs",proofs).put("verified", true).put("complete", complete).put("platform", "android");
             if (notify) payload.put("message", owned.length() > 0 ? "Satın alımlar geri yüklendi." : "Aktif satın alım bulunamadı.");
             if (complete) ownership = payload.toString();
             String json = payload.toString(); home.runOnUiThread(() -> home.purchaseResult(json));

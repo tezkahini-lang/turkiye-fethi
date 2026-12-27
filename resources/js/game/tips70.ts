@@ -29,6 +29,8 @@ const GENERAL_TIPS_TR: string[] = [
   'İpucu: Sağdaki Meydan bölümünden çevrimiçi komutan sıralamalarını ve savaş tarihçeni inceleyebilirsin.',
   'İpucu: Merkez kalene tıklayarak içerideki nüfus, garnizon ve savunma durumunu anında gör.',
   'İpucu: Haritada yakınlaştırarak ilçe kalelerini inceleyebilir, tıklayarak doğrudan sefer başlatabilirsin.',
+  'İpucu: Ordu çeşitliliği gücü belirler! 5+ çeşit birlik +%30, 4 çeşit +%20, 3 çeşit +%10 bonus verir; 2 çeşit etkisiz, tek çeşit −%10 zayıflatır.',
+  'İpucu: Altın, Buğday, Odun veya Taş’a tıklayıp reklam izleyerek günde 10 kez +500 ek kaynak kazanabilirsin.',
 ]
 
 const GENERAL_TIPS_EN: string[] = [
@@ -48,6 +50,8 @@ const GENERAL_TIPS_EN: string[] = [
   'Tip: Open the Arena on the right to check online commander rankings, rival titles, and your war chronicle.',
   'Tip: Tap your central castle to inspect population, active garrison, and defensive strength.',
   'Tip: Zoom in on the map to inspect individual districts, rivers, and lakes, and launch campaigns directly.',
+  'Tip: Combined arms win sieges! 5+ unit types grant +30%, 4 give +20%, 3 give +10%, 2 are neutral, and a single unit type suffers −10% power.',
+  'Tip: Tap Gold, Wheat, Timber, or Stone to watch a rewarded ad for +500 extra resources up to 10 times daily.',
 ]
 
 let cursor = 0

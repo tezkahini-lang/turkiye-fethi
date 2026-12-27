@@ -3,7 +3,9 @@
 // docked ship, and maritime route point stays strictly in OPEN SEA WATER —
 // NEVER on land (except the special Istanbul Haliç sled route)!
 
-import { position, distance } from './realm20'
+import { all, position, distance } from './realm20'
+import { coast46 } from './ports46'
+import { L } from './i18n'
 import boundaries from '../../../public/atlas/il-sade.json'
 import { feature } from 'topojson-client'
 import type { Topology, GeometryCollection } from 'topojson-specification'
@@ -422,4 +424,174 @@ export function seaRouteKm(pts: SeaPt[], fromId?: number, toId?: number): number
     if (direct <= 125) return Math.max(10, Math.min(bySvg, Math.round(direct * 1.15)))
   }
   return Math.max(12, bySvg)
+}
+
+export type SeaBasin = SeaNode['sea']
+
+export const BASIN_LABEL = (b: SeaBasin) =>
+  b === 'black' ? L('Karadeniz', 'Black Sea')
+    : b === 'marmara' ? L('Marmara Denizi', 'Sea of Marmara')
+      : b === 'aegean' ? L('Ege Denizi', 'Aegean Sea')
+        : L('Akdeniz', 'Mediterranean Sea')
+
+export interface SeaCorridorInfo {
+  fromBasin: SeaBasin
+  toBasin: SeaBasin
+  routeLabel: string
+  crossesBosphorus: boolean
+  crossesDardanelles: boolean
+  bosphorusBlocked: boolean
+  dardanellesBlocked: boolean
+  blockingRivals: number[]
+  status: 'open' | 'contested' | 'blocked'
+  blocked: boolean
+  enemyMult: number
+  reason: string
+}
+
+// Coastal districts that physically command the two Turkish straits
+const BOSPHORUS_GUARD_NAMES = new Set(['Fatih', 'Beyoğlu', 'Beşiktaş', 'Sarıyer', 'Üsküdar', 'Beykoz', 'Kadıköy'])
+const DARDANELLES_GUARD_NAMES = new Set(['Çanakkale Merkez', 'Eceabat', 'Gelibolu', 'Lapseki'])
+const BOSPHORUS_GUARD_IDS = all.filter((d) => d.province_id === 34 && BOSPHORUS_GUARD_NAMES.has(d.name)).map((d) => d.id)
+const DARDANELLES_GUARD_IDS = all.filter((d) => d.province_id === 17 && DARDANELLES_GUARD_NAMES.has(d.name)).map((d) => d.id)
+const COAST_DISTRICTS = all.filter((d) => coast46.has(d.id))
+
+export function seaBasinOf(districtId: number): SeaBasin {
+  return nearestSeaNode(seaPortAnchor(districtId)).sea
+}
+
+// Evaluates maritime borders, Turkish strait control, and hostile coastal states along a sea route.
+export function checkSeaCorridor(
+  fromPortId: number,
+  targetId: number,
+  ownedIds: number[],
+  lands: number[][],
+  rivalNameFn?: (botIdx: number) => string,
+): SeaCorridorInfo {
+  const start = seaPortAnchor(fromPortId)
+  const end = seaPortAnchor(targetId)
+  const n1 = nearestSeaNode(start)
+  const n2 = nearestSeaNode(end)
+  const fromBasin = n1.sea
+  const toBasin = n2.sea
+  const routeLabel = `${BASIN_LABEL(fromBasin)} → ${BASIN_LABEL(toBasin)}`
+  const mid = dijkstra(n1.id, n2.id)
+
+  let crossesBosphorus = false
+  let crossesDardanelles = false
+  for (let i = 1; i < mid.length; i++) {
+    const a = mid[i - 1].id
+    const b = mid[i].id
+    if ((a === 'bs_bogaz_n' && b === 'mm_bogaz') || (a === 'mm_bogaz' && b === 'bs_bogaz_n')) {
+      crossesBosphorus = true
+    }
+    if (
+      ((a === 'mm_canakkale') && (b === 'eg_gokceada' || b === 'eg_bozcaada')) ||
+      ((b === 'mm_canakkale') && (a === 'eg_gokceada' || a === 'eg_bozcaada'))
+    ) {
+      crossesDardanelles = true
+    }
+  }
+  // Safety check in case start/end sit on opposite sides of a strait
+  if ((fromBasin === 'black') !== (toBasin === 'black')) crossesBosphorus = true
+  if ((fromBasin === 'med' || fromBasin === 'aegean') !== (toBasin === 'med' || toBasin === 'aegean') && (fromBasin !== 'black' && toBasin !== 'black')) {
+    crossesDardanelles = true
+  }
+  if ((fromBasin === 'black' && (toBasin === 'aegean' || toBasin === 'med')) || (toBasin === 'black' && (fromBasin === 'aegean' || fromBasin === 'med'))) {
+    crossesBosphorus = true
+    crossesDardanelles = true
+  }
+
+  const ownedSet = new Set(ownedIds)
+  // Build district -> rival bot map once per call (<=973 entries, instant)
+  const ownerBot = new Map<number, number>()
+  for (let bi = 0; bi < lands.length; bi++) {
+    const arr = lands[bi] || []
+    for (let k = 0; k < arr.length; k++) ownerBot.set(arr[k], bi)
+  }
+
+  // A strait is blocked if ANY rival state still holds a strait-guarding coastal district
+  // OR if the player holds none of the strait-guarding districts on that passage.
+  const bosphorusRivalHeld = BOSPHORUS_GUARD_IDS.some((id) => ownerBot.has(id))
+  const bosphorusPlayerHeld = BOSPHORUS_GUARD_IDS.some((id) => ownedSet.has(id))
+  const bosphorusBlocked = crossesBosphorus && (bosphorusRivalHeld || !bosphorusPlayerHeld)
+
+  const dardanellesRivalHeld = DARDANELLES_GUARD_IDS.some((id) => ownerBot.has(id))
+  const dardanellesPlayerHeld = DARDANELLES_GUARD_IDS.some((id) => ownedSet.has(id))
+  const dardanellesBlocked = crossesDardanelles && (dardanellesRivalHeld || !dardanellesPlayerHeld)
+
+  // Check maritime borders along intermediate waypoints (skip endpoints so direct neighbor raids remain open)
+  const rivalSet = new Set<number>()
+  for (let i = 1; i < mid.length - 1; i++) {
+    const node = mid[i]
+    let nearestDistId = 0
+    let nearestD = Infinity
+    for (let k = 0; k < COAST_DISTRICTS.length; k++) {
+      const cd = COAST_DISTRICTS[k]
+      if (cd.id === fromPortId || cd.id === targetId) continue
+      const p = seaPortAnchor(cd.id)
+      const d = Math.hypot(p.x - node.x, p.y - node.y)
+      if (d < nearestD) {
+        nearestD = d
+        nearestDistId = cd.id
+      }
+    }
+    if (nearestDistId && nearestD <= 32) {
+      const bot = ownerBot.get(nearestDistId)
+      if (bot !== undefined) rivalSet.add(bot)
+    }
+  }
+  const blockingRivals = [...rivalSet]
+  const rivalNames = blockingRivals.map((bi) => (rivalNameFn ? rivalNameFn(bi) : `#${bi + 1}`))
+
+  if (bosphorusBlocked) {
+    return {
+      fromBasin, toBasin, routeLabel, crossesBosphorus, crossesDardanelles,
+      bosphorusBlocked: true, dardanellesBlocked, blockingRivals,
+      status: 'blocked', blocked: true, enemyMult: 0,
+      reason: L(
+        'İstanbul Boğazı düşman kontrolünde! Karadeniz ↔ Akdeniz/Ege geçişi kapalı (%0).',
+        'The Bosphorus Strait is controlled by rivals! Black Sea ↔ Aegean/Mediterranean passage is blocked (0%).',
+      ),
+    }
+  }
+  if (dardanellesBlocked) {
+    return {
+      fromBasin, toBasin, routeLabel, crossesBosphorus, crossesDardanelles,
+      bosphorusBlocked: false, dardanellesBlocked: true, blockingRivals,
+      status: 'blocked', blocked: true, enemyMult: 0,
+      reason: L(
+        'Çanakkale Boğazı düşman kontrolünde! Marmara ↔ Ege/Akdeniz geçişi kapalı (%0).',
+        'The Dardanelles Strait is controlled by rivals! Marmara ↔ Aegean/Mediterranean passage is blocked (0%).',
+      ),
+    }
+  }
+  if (blockingRivals.length >= 2) {
+    return {
+      fromBasin, toBasin, routeLabel, crossesBosphorus, crossesDardanelles,
+      bosphorusBlocked: false, dardanellesBlocked: false, blockingRivals,
+      status: 'blocked', blocked: true, enemyMult: 0,
+      reason: L(
+        `Geçiş hattında ${blockingRivals.length} düşman devletin deniz sınırı var (${rivalNames.join(', ')}). Düşman sularından geçilemez (%0)!`,
+        `${blockingRivals.length} rival maritime borders block this sea corridor (${rivalNames.join(', ')}). Passage blocked (0%)!`,
+      ),
+    }
+  }
+  if (blockingRivals.length === 1) {
+    return {
+      fromBasin, toBasin, routeLabel, crossesBosphorus, crossesDardanelles,
+      bosphorusBlocked: false, dardanellesBlocked: false, blockingRivals,
+      status: 'contested', blocked: false, enemyMult: 1.35,
+      reason: L(
+        `Deniz hattı ${rivalNames[0]} kıyısından geçiyor — pusu ve güçlü filo direnci (+%35 düşman gücü)!`,
+        `Sea lane crosses ${rivalNames[0]} coastal waters — heavy interception risk (+35% enemy fleet)!`,
+      ),
+    }
+  }
+  return {
+    fromBasin, toBasin, routeLabel, crossesBosphorus, crossesDardanelles,
+    bosphorusBlocked: false, dardanellesBlocked: false, blockingRivals: [],
+    status: 'open', blocked: false, enemyMult: 1,
+    reason: L('Açık deniz hattı — dost / serbest geçiş.', 'Open sea corridor — clear passage.'),
+  }
 }

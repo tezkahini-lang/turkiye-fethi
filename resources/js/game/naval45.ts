@@ -112,9 +112,12 @@ export function fleetStatus(s: any, maxPortLevel: number): FleetStatus {
   }
 }
 
-export function seaStart45(level: number, keep: number, condition: number, style46 = 0, fleet?: FleetShip[]): Sea45 {
+export function seaStart45(level: number, keep: number, condition: number, style46 = 0, fleet?: FleetShip[], corridorEnemyMult = 1): Sea45 {
   const playerMax = shipMaxHpFor(style46, level)
-  const enemyMax = 88 + Math.min(85, keep)
+  const mult = Math.max(1, corridorEnemyMult || 1)
+  const enemyMax = Math.round((88 + Math.min(85, keep)) * mult)
+  const extraShip = mult >= 1.3 ? 1 : 0
+  const enemyCount = Math.min(6, 2 + Math.floor(keep / 22) + extraShip)
   const playerArr = fleet && fleet.length
     ? fleet.map((sh) => Math.max(1, sh.hp))
     : Array.from({ length: Math.max(1, level + 1) }, () => Math.max(1, Math.round((playerMax * condition) / 100)))
@@ -122,15 +125,62 @@ export function seaStart45(level: number, keep: number, condition: number, style
     style46,
     round: 0,
     player: playerArr,
-    enemy: Array.from({ length: Math.min(5, 2 + Math.floor(keep / 22)) }, () => enemyMax),
+    enemy: Array.from({ length: enemyCount }, () => enemyMax),
     playerMax: fleet && fleet.length ? fleet[0].maxHp : playerMax,
     enemyMax,
     status: 'active',
     next: Date.now() + 12000,
     order: 0,
     intent: 0,
-    log: [L('Düşman savaş filosu deniz hattımızı kesti!', 'An enemy war fleet intercepted our sea route!')],
+    log: [mult >= 1.3
+      ? L('Düşman deniz sınırındaki devriye filosu hattımızı kesti!', 'A rival maritime border fleet intercepted our ships!')
+      : L('Düşman savaş filosu deniz hattımızı kesti!', 'An enemy war fleet intercepted our sea route!')],
   }
+}
+
+export interface NavalOddsEstimate {
+  seaWinPct: number
+  estShipsLost: number
+  enemyShips: number
+  fleetCount: number
+}
+
+export function estimateNavalWinPct(
+  fleet: FleetShip[],
+  navyLevel: number,
+  shipStyle: number,
+  targetLevel: number,
+  corridorBlocked: boolean,
+  corridorEnemyMult = 1,
+): NavalOddsEstimate {
+  const fleetCount = fleet.filter((sh) => sh.hp > 0).length
+  const mult = Math.max(1, corridorEnemyMult || 1)
+  const enemyCount = Math.min(6, 2 + Math.floor(targetLevel / 22) + (mult >= 1.3 ? 1 : 0))
+  if (corridorBlocked || fleetCount <= 0) {
+    return { seaWinPct: 0, estShipsLost: fleetCount, enemyShips: enemyCount, fleetCount }
+  }
+  const sim = seaStart45(navyLevel, Math.max(1, targetLevel), 100, shipStyle, fleet, mult)
+  // Simulate balanced autonomous engagement matching offline sea auto-resolution
+  let guard = 0
+  while (sim.status === 'active' && guard < 18) {
+    const pickOrder = (sim.intent + 1) % 3 === 1 ? 1 : 1
+    seaRound45(sim, pickOrder)
+    guard++
+  }
+  const alive = sim.player.filter((h) => h > 0).length
+  const estShipsLost = Math.max(0, sim.player.length - alive)
+  const pHpLeft = sim.player.reduce((a, b) => a + Math.max(0, b), 0)
+  const pHpMax = Math.max(1, fleet.reduce((a, b) => a + Math.max(1, b.maxHp), 0))
+  const eHpLeft = sim.enemy.reduce((a, b) => a + Math.max(0, b), 0)
+  const eHpMax = Math.max(1, enemyCount * sim.enemyMax)
+  let seaWinPct: number
+  if (sim.status === 'won') {
+    seaWinPct = Math.round(Math.min(96, 62 + (pHpLeft / pHpMax) * 34))
+  } else {
+    const dmgRatio = Math.max(0, Math.min(1, (eHpMax - eHpLeft) / eHpMax))
+    seaWinPct = Math.round(Math.max(5, Math.min(48, 5 + dmgRatio * 43)))
+  }
+  return { seaWinPct, estShipsLost, enemyShips: enemyCount, fleetCount }
 }
 
 export function seaRound45(b: Sea45, order: number) {

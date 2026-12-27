@@ -7,7 +7,7 @@ export const here=!native&&!iosCloud
 const prefix='tf22-'
 let token=localStorage.getItem(prefix+'key')||''
 export let saveKey=here?'akin21-guest':'akin19'
-export const cloud=reactive({user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,switching:false,deleting:false,version:0,notice:'',waiting:false})
+export const cloud=reactive({storeVerification:{ios:false,android:false},remoteSummary:'',localSummary:'',invalid:false,pending:false,lastSync:0,user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,switching:false,deleting:false,version:0,notice:'',waiting:false})
 let counter=0
 const waiters=new Map<number,(answer:string)=>void>()
 ;(window as any).akinAnswer=(id:number,value:string)=>waiters.get(id)?.(value)
@@ -33,22 +33,45 @@ async function post(op:string,data:any={},key=token){
   }catch{throw Error(L('İnternet bağlantını kontrol et.','Check your internet connection.'))}
   finally{clearTimeout(timer)}
  }
- if(d._status===409&&key===token){cloud.conflict=true;cloud.error=true}
+ if(d._status===401&&key===token&&key&&op!=='deleteAccount'){
+  cloud.invalid=true;cloud.error=true;clearTimeout(timer);timer=0
+  cloud.message=L('Komutan anahtarı doğrulanamadı. Yerel kayıt korunuyor.','Commander key not recognized. Your local save is preserved.')
+  throw Error(cloud.message)
+ }
+ if(d._status===409&&key===token&&op!=='load'){
+  cloud.conflict=true;cloud.error=true
+  try{const snapshot=await post('load');if(snapshot.uid===cloud.uid)compare93(snapshot)}catch{}
+ }
  if(d.error||d._status>=400)throw Error(d.error||L('İşlem gerçekleşmedi.','Action could not be completed.'))
  return d
+}
+export async function checkStore93(platform:string,items:any[]){
+ if(!cloud.user||cloud.invalid||cloud.deleting||cloud.switching||!Array.isArray(items)||!items.length)return
+ if(platform==='android'?cloud.storeVerification.android:platform==='ios'&&cloud.storeVerification.ios)
+  return post('store93',{platform,items})
+}
+export function rewardRequest93(mode:'hold'|'finish'|'cancel',kind:string,ticket:string,day:number,used:number){
+ if(!token||cloud.invalid||cloud.switching||cloud.deleting||cloud.conflict)throw Error('Bulut hesabını doğrula.')
+ return post('reward93',{mode,kind,ticket,day,used})
 }
 export const secret=()=>token.match(/.{1,6}/g)?.join('-')||''
 function deviceCopy(uid:string,version:number,raw:string){
  localStorage.setItem(prefix+uid,raw);localStorage.setItem(prefix+uid+'-version',String(version))
 }
 export async function enter(name:string,key:string,game:any){
+ if(cloud.switching||cloud.deleting||cloud.busy||locked)throw Error(L('Hesap işlemi sürüyor.','Account operation in progress.'))
  const fresh=!key
  const access=fresh?Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''):key.replace(/[\s-]/g,'').toLowerCase()
  if(!/^[a-f0-9]{48}$/.test(access))throw Error(L('Kurtarma anahtarı 48 karakter olmalı.','Recovery key must be 48 characters.'))
  const d=await post(fresh?'register':'load',fresh?{name,state:{...game,bell:false}}:{},access)
+ if(cloud.invalid){
+  const raw=localStorage.getItem(saveKey)
+  if(raw)localStorage.setItem(saveKey+'-before-recovery',raw)
+ }
  if(!localStorage.getItem(prefix+d.uid+'-dirty'))deviceCopy(d.uid,d.version,JSON.stringify(d.state))
  localStorage.setItem(prefix+'me',JSON.stringify({uid:d.uid,name:d.name,team:d.team}))
  localStorage.setItem(prefix+'key',access)
+ cloud.switching=true;clearTimeout(timer)
  if(fresh)sessionStorage.setItem('new22','1')
  sessionStorage.setItem('hall22','1');location.reload()
 }
@@ -64,7 +87,7 @@ export async function linkAppleCloudAccount(displayName:string,recoveryKey:strin
  if(cloud.user)return {ok:token===access,created:false,user:cloud.user,error:token===access?undefined:L('Mevcut bulut hesabın korunuyor. Hesap değiştirmek için önce çıkış yap.','Your current cloud account is retained. Sign out before switching accounts.')}
  const previousKey=localStorage.getItem(prefix+'key'),previousMe=localStorage.getItem(prefix+'me')
  cloud.switching=true
- clearTimeout(timer)
+ clearTimeout(timer);timer=0
  let committed=false
  try{
   let d:any
@@ -100,8 +123,11 @@ export async function linkAppleCloudAccount(displayName:string,recoveryKey:strin
   return {ok:false,created:false,error:(e as Error).message}
  }finally{if(!committed)cloud.switching=false}
 }
-export function logout(){
- if(cloud.busy||localStorage.getItem(saveKey+'-dirty'))throw Error(L('Önce son kaydı eşitle.','Sync your latest save first.'))
+export async function logout(){
+ if(locked||cloud.switching||cloud.deleting)throw Error(L('İşlem sürüyor.','Operation in progress.'))
+ await sync()
+ if(cloud.busy||locked||cloud.invalid||cloud.conflict||cloud.switching||cloud.deleting)throw Error(L('Önce son kaydı eşitle.','Sync your latest save first.'))
+ cloud.switching=true;clearTimeout(timer);timer=0
  localStorage.removeItem(prefix+'key');localStorage.removeItem(prefix+'me')
  location.reload()
 }
@@ -117,15 +143,18 @@ export function clearLocalAccount(){
   localStorage.removeItem('tf-apple-user')
   localStorage.removeItem(saveKey+'-dirty')
  }catch{}
- cloud.user='';cloud.uid='';cloud.team='';cloud.version=0;cloud.conflict=false;cloud.error=false
+ cloud.invalid=false;cloud.pending=false;cloud.lastSync=0;cloud.user='';cloud.uid='';cloud.team='';cloud.version=0;cloud.conflict=false;cloud.error=false
  token=''
  saveKey=localKey
 }
-export async function deleteCloudAccount():Promise<{ok:boolean,deleted:boolean,error?:string}>{
+export async function deleteCloudAccount(expectedAppleKey?:string):Promise<{ok:boolean,deleted:boolean,error?:string}>{
  if(cloud.switching||cloud.deleting||locked)return {ok:false,deleted:false,error:L('Başka bir hesap işlemi sürüyor.','Another account operation is in progress.')}
  const activeKey=token||localStorage.getItem(prefix+'apple-key')||''
+ if(expectedAppleKey!==undefined&&(!expectedAppleKey||activeKey!==expectedAppleKey||cloud.invalid)){
+  return {ok:false,deleted:false,error:L('Apple ile bağlı komutan doğrulanamadı. Doğru hesaba tekrar giriş yap. Hiçbir kayıt silinmedi.','Sign into the matching Apple-linked commander. No save was deleted.')}
+ }
  cloud.deleting=true
- clearTimeout(timer)
+ clearTimeout(timer);timer=0
  try{
   if(sending)try{await sending}catch{}
   let deleted=false
@@ -139,12 +168,20 @@ export async function deleteCloudAccount():Promise<{ok:boolean,deleted:boolean,e
   return {ok:true,deleted}
  }catch(e){
   return {ok:false,deleted:false,error:(e as Error).message}
- }finally{cloud.deleting=false}
+ }finally{cloud.deleting=false;if(cloud.pending)scheduleSync()}
 }
 function profile(d:any){
+ cloud.storeVerification=d.storeVerification||{ios:false,android:false}
  cloud.user=d.name;cloud.uid=d.uid;cloud.team=d.team||'';cloud.version=d.version;saveKey=prefix+d.uid
 }
-export async function initCloud(){
+function summary93(v:any,at:number){
+ return [new Date(at||v?.last||Date.now()).toLocaleString(),L('Kale Sv.','Keep Lv.')+(v?.levels?.keep||1),String(v?.owned?.length||0)+L(' ilçe',' districts'),String(v?.chests||0)+L(' sandık',' chests')].join(' · ')
+}
+function compare93(d:any){
+ cloud.remoteSummary=summary93(d.state,d.updated)
+ try{const local=JSON.parse(localStorage.getItem(saveKey)||'{}');cloud.localSummary=summary93(local,local.last)}catch{}
+}
+export async function initCloud(offline?:Promise<null>){
  try{
   cloud.open=!!cloud.invite||!!sessionStorage.getItem('hall22')
   sessionStorage.removeItem('hall22')
@@ -170,17 +207,25 @@ export async function initCloud(){
  let info:any=null
  try{info=JSON.parse(localStorage.getItem(prefix+'me')||'null')}catch{}
  if(info)profile({...info,version:Number(localStorage.getItem(prefix+info.uid+'-version'))})
+ cloud.pending=!!localStorage.getItem(saveKey+'-dirty')
  if(info&&navigator.onLine===false){cloud.error=true;cloud.message=L('Çevrim dışı · Bu cihazda kayıtlı','Offline · Saved on this device');return}
  try{
-  const d=await post('load')
+  const d=await (offline&&info&&localStorage.getItem(saveKey)?Promise.race([post('load'),offline]):post('load'))
+  if(!d){cloud.error=true;cloud.message=L('Çevrim dışı · Bu cihazda kayıtlı','Offline · Saved on this device');return}
   const previous=cloud.version
+  if(info&&info.uid!==d.uid){cloud.invalid=true;cloud.error=true;cloud.message=L('Komutan profili eşleşmedi.','Commander mismatch.');return}
   profile(d)
+  cloud.lastSync=Number(d.updated)||0
   if(localStorage.getItem(saveKey+'-dirty')){
-   if(previous!==d.version){cloud.conflict=true;cloud.open=true;cloud.error=true}
+   if(previous!==d.version){
+    if(JSON.stringify(d.state)===localStorage.getItem(saveKey)){
+     setVersion(d.version);localStorage.removeItem(saveKey+'-dirty');cloud.pending=false
+    }else{compare93(d);cloud.conflict=true;cloud.open=true;cloud.error=true;cloud.message=L('İki kayıt farklı.','Two saves differ.');return}
+   }
    else remember(localStorage.getItem(saveKey)!)
   }else deviceCopy(d.uid,d.version,JSON.stringify(d.state))
-  cloud.message=L('Hesap eşitlendi','Account synced')
- }catch{cloud.error=true;cloud.message=L('Çevrim dışı · Bu cihazda kayıtlı','Offline · Saved on this device')}
+  cloud.message=cloud.pending?'':L('Hesap eşitlendi','Account synced')
+ }catch{if(cloud.invalid)return;cloud.error=true;cloud.message=L('Çevrim dışı · Bu cihazda kayıtlı','Offline · Saved on this device')}
 }
 let timer=0
 let sending:Promise<void>|null=null
@@ -188,33 +233,49 @@ let locked=false
 function noteError(e:unknown){cloud.message=(e as Error).message;cloud.error=true}
 export function remember(raw:string){
  localStorage.setItem(saveKey,raw)
- if(!token||!cloud.user||cloud.switching||cloud.deleting)return
+ if(!token||!cloud.user||cloud.switching)return
  localStorage.setItem(saveKey+'-dirty','1')
- clearTimeout(timer);timer=window.setTimeout(()=>sync().catch(noteError),550)
+ cloud.pending=true
+ scheduleSync()
+}
+function scheduleSync(delay=30000){
+ if(timer||cloud.invalid||cloud.conflict||cloud.switching||cloud.deleting)return
+ timer=window.setTimeout(()=>{timer=0;sync().catch(noteError)},delay)
 }
 function setVersion(n:number){cloud.version=n;localStorage.setItem(saveKey+'-version',String(n))}
 export async function sync(){
+ if(cloud.invalid)throw Error(cloud.message)
  if(!cloud.user||locked||cloud.switching||cloud.deleting)return
  if(sending)return sending
  if(cloud.conflict)throw Error(L('İki kayıt farklı. Kullanacağın kaydı seç.','Two saves differ. Choose which save to keep.'))
+ clearTimeout(timer);timer=0
+ if(!localStorage.getItem(saveKey+'-dirty')){cloud.pending=false;return}
  sending=(async()=>{
   cloud.busy=true
-  while(localStorage.getItem(saveKey+'-dirty')&&!cloud.switching&&!cloud.deleting){
+  if(localStorage.getItem(saveKey+'-dirty')&&!cloud.switching&&!cloud.deleting){
    const raw=localStorage.getItem(saveKey)!
    const r=await post('save',{state:JSON.parse(raw),version:cloud.version})
-   setVersion(r.version)
+   setVersion(r.version);cloud.lastSync=Number(r.updated)||Date.now()
    if(raw===localStorage.getItem(saveKey))localStorage.removeItem(saveKey+'-dirty')
   }
   cloud.message=L('Hesap eşitlendi','Account synced');cloud.error=false
  })()
- try{await sending}catch(e){noteError(e);throw e}finally{cloud.busy=false;sending=null}
+ try{await sending}catch(e){noteError(e);throw e}finally{
+  cloud.busy=false;sending=null
+  cloud.pending=!!localStorage.getItem(saveKey+'-dirty')
+  if(cloud.pending)scheduleSync()
+ }
 }
 export async function resolveSave(local:boolean){
  if(cloud.busy||locked)return
  const d=await post('load')
+ if(d.uid!==cloud.uid)throw Error(L('Komutan profili eşleşmedi.','Commander mismatch.'))
+ if(cloud.remoteSummary&&summary93(d.state,d.updated)!==cloud.remoteSummary){compare93(d);throw Error(L('Bulut kaydı değişti. Tekrar karşılaştır.','Cloud save changed. Compare again.'))}
+ if(local)localStorage.setItem(saveKey+'-previous-cloud',JSON.stringify(d.state))
  if(!local){
   localStorage.setItem(saveKey+'-previous',localStorage.getItem(saveKey)||'')
-  localStorage.removeItem(saveKey+'-dirty');location.reload();return
+  deviceCopy(d.uid,d.version,JSON.stringify(d.state))
+  cloud.switching=true;localStorage.removeItem(saveKey+'-dirty');location.reload();return
  }
  setVersion(d.version);cloud.conflict=false
  remember(localStorage.getItem(saveKey)!);await sync()
@@ -268,6 +329,7 @@ export async function fetchOnlineRankings(): Promise<any[]> {
 
 export async function action(op:string,data:any={},s?:any){
  if(cloud.switching||cloud.deleting)throw Error(L('Hesap işlemi sürüyor.','An account operation is in progress.'))
+ if(cloud.invalid)throw Error(cloud.message)
  if(!cloud.user)throw Error(L('Komutan profili gerekli.','Commander profile required.'))
  if(op==='friends'||op==='view'||op==='ping'||op==='hit'||op==='start'){
   const d=await post(op,data)
@@ -293,10 +355,10 @@ export async function action(op:string,data:any={},s?:any){
    remember(JSON.stringify(s))
   }
   return r
- }finally{locked=false}
+ }finally{locked=false;if(cloud.pending)scheduleSync()}
 }
 export async function alerts(){
- if(document.hidden||!cloud.team)return
+ if(document.hidden||cloud.invalid||!cloud.team)return
  try{
   const r=await action('ping')
   cloud.waiting=!!r.waiting

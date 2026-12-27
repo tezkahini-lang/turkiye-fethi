@@ -24,5 +24,22 @@ function mount(){
   showBootError(e instanceof Error?e.message:String(e))
  }
 }
-const guard=window.setTimeout(mount,2200)
-initCloud().catch(()=>{}).finally(()=>{clearTimeout(guard);mount()})
+// Never mount a stale campaign while the authenticated save is still loading.
+const guard=localStorage.getItem('tf22-key') ? 0 : window.setTimeout(mount,2200)
+let offlineTimer=0
+const offline=new Promise<null>(resolve=>{
+ try{
+  const uid=JSON.parse(localStorage.getItem('tf22-me')||'null')?.uid
+  if(!uid||!localStorage.getItem('tf22-key')||!localStorage.getItem('tf22-'+uid))return
+  offlineTimer=window.setTimeout(()=>{
+   const app=document.getElementById('app')
+   if(!app||mounted)return
+   const button=document.createElement('button')
+   button.textContent='Bulut bekleniyor · Yerel kayıtla devam et'
+   button.style.cssText='position:fixed;top:45%;left:50%;transform:translateX(-50%);background:#edca82;color:#152538;padding:16px;border-radius:12px'
+   button.onclick=()=>resolve(null)
+   app.appendChild(button)
+  },3500)
+ }catch{}
+})
+initCloud(offline).catch(()=>{}).finally(()=>{clearTimeout(offlineTimer);clearTimeout(guard);mount()})

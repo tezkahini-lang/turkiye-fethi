@@ -145,7 +145,6 @@ async function act(action='sync',params:Record<string,unknown>={}){
   }else if(action==='relocate'){
    celebrate('Ana kale taşınıyor!',next.notice||'Taşıma başladı.',{sfx:'horn',burst:'spark',tone:'sky'})
   }else if(action==='build'){
-   popoverOpen.value=false
    playSfx('build')
    pushToast('İnşaat başladı',current.value.name+' için usta göreve başladı.','sky')
   }else if(action==='trade'){

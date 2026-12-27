@@ -22,6 +22,7 @@ const deleteConfirm = ref(false)
 const deleting = ref(false)
 let linking = false
 
+let confirmedAppleKey=''
 function persistAppleUser(u: { userId?: string; name?: string; email?: string; recoveryKey?: string }) {
   try {
     const payload = {
@@ -63,6 +64,7 @@ function update(raw: unknown) {
     if (typeof v.email === 'string') email.value = v.email
     if (typeof v.userId === 'string') userId.value = v.userId
     if (typeof v.message === 'string') message.value = v.message
+    if(isApple)confirmedAppleKey=v.status==='connected'&&typeof v.recoveryKey==='string'?v.recoveryKey.toLowerCase():''
     if (isApple && v.status === 'connected') {
       persistAppleUser({ userId: v.userId, name: v.name, email: v.email, recoveryKey: v.recoveryKey })
       window.dispatchEvent(new CustomEvent('akin-apple-connected', { detail: { userId: userId.value, name: name.value, email: email.value } }))
@@ -165,7 +167,7 @@ function signOutApple() {
 async function confirmDeleteApple() {
   if(deleting.value)return
   deleting.value=true
-  const res = await deleteCloudAccount()
+  const res = await deleteCloudAccount(confirmedAppleKey)
   if(!res.ok){
     deleting.value=false
     message.value=res.error||L('Hesap silinemedi. Bağlantını kontrol edip tekrar dene; anahtarın korundu.', 'Could not delete account. Check your connection and retry; your key is retained.')
@@ -252,7 +254,7 @@ onUnmounted(() => {
     </div>
 
     <div v-if="deleteConfirm" class="del-confirm" role="alertdialog" :aria-label="L('Hesap silme onayı', 'Delete account confirmation')">
-      <p>{{ L('Apple hesap bağlantını ve bu cihazdaki bulut profili oturumunu silmek istiyor musun? (Yerel oyun verisi sıfırlanmadan önce bulut bağlantısı kaldırılır.)', 'Remove your Apple ID link and delete your account session from this device? Cloud sync credentials will be wiped.') }}</p>
+      <p>{{ L('Apple ile bağlı bulut hesabını ve sunucudaki seferini kalıcı olarak silmek istiyor musun? Yerel seferin bu cihazda kalır.', 'Permanently delete the Apple-linked cloud account and its server save? Your local campaign will remain on this device.') }}</p>
       <div class="del-btns">
         <button type="button" class="mini-out" @click="deleteConfirm = false"><X :size="13" /> {{ L('Vazgeç', 'Cancel') }}</button>
         <button type="button" class="mini-del-solid" :disabled="deleting" @click="confirmDeleteApple"><Trash2 :size="13" /> {{ deleting ? L('Siliniyor…','Deleting…') : L('Kalıcı Sil', 'Delete Account') }}</button>

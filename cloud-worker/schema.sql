@@ -95,3 +95,10 @@ CREATE TABLE IF NOT EXISTS reports22 (
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS reports22_created_idx ON reports22 (created DESC);
+
+CREATE TABLE IF NOT EXISTS reward93 (
+ uid TEXT NOT NULL, day INTEGER NOT NULL, bucket TEXT NOT NULL,
+ ticket TEXT NOT NULL, kind TEXT NOT NULL, expires INTEGER NOT NULL,
+ paid INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(uid,day,bucket,ticket)
+);
+CREATE INDEX IF NOT EXISTS reward93_cleanup ON reward93(day);

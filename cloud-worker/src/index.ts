@@ -1,8 +1,11 @@
+import {verify93} from './stores93'
 // Türkiye Fethi · Akın — Permanent Standalone Cloudflare Worker + D1 API
 // Replaces temporary staging host with your permanent custom domain or *.workers.dev URL.
 
 export interface Env {
   DB: D1Database
+  PLAY_SERVICE_ACCOUNT?: string
+  APPLE_STORE_CREDENTIALS?: string
 }
 
 const CORS: Record<string, string> = {
@@ -16,7 +19,7 @@ const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: CORS })
 const bad = (message: string) => reply({ error: message }, 422)
 const conflict = () =>
-  reply({ error: 'Kayıt başka cihazda değişti. Eşitleme panelini aç.' }, 409)
+  reply({ code:'SAVE_CONFLICT', error: 'Kayıt başka cihazda değişti. Eşitleme panelini aç.' }, 409)
 const hex = (n: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) =>
     b.toString(16).padStart(2, '0')
@@ -260,7 +263,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return reply({ ok: true, service: 'turkiye-fethi-cloud', now: Date.now() })
+      return reply({ ok: true, service: 'turkiye-fethi-cloud', rewardLedger: 1, now: Date.now() })
     }
 
     if (url.pathname === '/api/akin/rankings' && req.method === 'GET') {
@@ -295,7 +298,7 @@ export default {
     }
 
     if (typeof x.key !== 'string' || !/^[0-9a-f]{48}$/.test(x.key)) {
-      return reply({ error: 'Komutan anahtarını kontrol et.' }, 401)
+      return reply({ code:'INVALID_KEY', error: 'Komutan anahtarını kontrol et.' }, 401)
     }
 
     const digest = await crypto.subtle.digest(
@@ -326,6 +329,7 @@ export default {
         if (!p) return reply({ ok: true, deleted: false })
         const batch: D1PreparedStatement[] = [
           sql('DELETE FROM saves WHERE owner=?', owner),
+          sql('DELETE FROM reward93 WHERE uid=?', p.uid),
           sql('DELETE FROM players22 WHERE owner=?', owner),
           sql('DELETE FROM tourney22 WHERE uid=?', p.uid),
           sql('DELETE FROM prizes22 WHERE uid=?', p.uid),
@@ -376,8 +380,38 @@ export default {
         p = { uid, name, guild: null, ver: 1 }
       }
 
-      if (!p) return reply({ error: 'Bu anahtara ait bir komutan bulunamadı.' }, 401)
+      if (!p) return reply({ code:'COMMANDER_MISSING', error: 'Bu anahtara ait bir komutan bulunamadı.' }, 401)
       const { uid, name } = p
+
+      if(op==='store93')return reply(await verify93(env,x.platform,x.items))
+      if (op === 'reward93') {
+        const kind=String(x.kind), ticket=String(x.ticket), mode=String(x.mode)
+        if(!['gold','food','wood','stone','chest'].includes(kind)||!/^[a-f0-9]{32}$/.test(ticket)||!['hold','finish','cancel'].includes(mode))return bad('Geçersiz ödül isteği.')
+        const today=Math.floor((now+10800000)/86400000)
+        const day=mode==='hold'?today:Number(x.day)
+        if(!Number.isInteger(day)||day>today||day<today-7)return bad('Ödül süresi doldu.')
+        const bucket=kind==='chest'?'chest':'resource',limit=bucket==='chest'?3:10
+        const key=[uid,day,bucket,ticket,kind]
+        if(mode==='hold'){
+          // A single SQLite statement serializes competing reservations, even on two devices.
+          const prior=Math.max(0,Math.min(limit,Math.trunc(Number(x.used)||0)))
+          await sql(`INSERT OR IGNORE INTO reward93(uid,day,bucket,ticket,kind,expires)
+            SELECT ?,?,?,?,?,? WHERE
+            (SELECT count(*) FROM reward93 WHERE uid=? AND day=? AND bucket=? AND (paid=1 OR expires>?)) < ?
+            AND (SELECT count(*) FROM reward93 WHERE uid=? AND day=? AND bucket=? AND paid=0 AND expires>?) < ?`,
+            ...key,now+300000,uid,day,bucket,now,limit,uid,day,bucket,now,limit-prior).run()
+          if(Math.random()<0.02)await sql('DELETE FROM reward93 WHERE day<?',today-7).run()
+        }else if(mode==='cancel'){
+          await sql('DELETE FROM reward93 WHERE uid=? AND day=? AND bucket=? AND ticket=? AND kind=? AND paid=0',...key).run()
+          return reply({ok:true})
+        }else{
+          await sql('UPDATE reward93 SET paid=1 WHERE uid=? AND day=? AND bucket=? AND ticket=? AND kind=? AND paid=0 AND expires>?',...key,now).run()
+        }
+        const row=await one('SELECT paid,expires FROM reward93 WHERE uid=? AND day=? AND bucket=? AND ticket=? AND kind=?',...key)
+        const counts=await one('SELECT count(*) AS used FROM reward93 WHERE uid=? AND day=? AND bucket=? AND paid=1',uid,day,bucket)
+        const ok=!!row&&(mode==='hold'?(!row.paid&&row.expires>now):!!row.paid)
+        return reply({ok,day,used:counts.used,ticket})
+      }
 
       if (op === 'save') {
         if (!valid(x.state) || !Number.isSafeInteger(x.version))
@@ -408,6 +442,7 @@ export default {
           uid,
           name,
           team: p.guild,
+          storeVerification:{ios:!!env.APPLE_STORE_CREDENTIALS,android:!!env.PLAY_SERVICE_ACCOUNT},
           state: JSON.parse(saved.state),
           version: saved.version,
           updated: saved.updated,

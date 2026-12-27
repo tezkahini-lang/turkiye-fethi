@@ -147,7 +147,7 @@ function flash(v: string) {
 }
 
 async function view() {
-  if (!cloud.user) return
+  if (!cloud.user || cloud.invalid) return
   const id = ++seq
   activeFetch = true
   try {
@@ -225,6 +225,11 @@ function act(op: string, x: any = {}) {
   })
 }
 
+function registerFromLocal(){
+  if(!confirm(L('Bu cihazdaki seferle ayrı bir bulut profili açılsın mı? Eski ittifak üyeliğin aktarılmaz. Eski hesabın silinmez.', 'Create a separate cloud profile using this campaign? Your former alliance membership will not transfer. Your old account will remain.')))return
+  return task(()=>enter(name.value.trim(), '', props.s))
+}
+function retryConnection(){ location.reload() }
 function connect() {
   return task(async () => {
     await enter(name.value.trim(), signing.value ? recovery.value.trim() : '', props.s)
@@ -281,7 +286,7 @@ onMounted(() => {
     if (!document.hidden) current.value = Date.now()
   }, 500)
   refreshTimer = window.setInterval(() => {
-    if (!cloud.user || document.hidden || busy.value || activeFetch || active.value === 'profile') return
+    if (!cloud.user || cloud.invalid || document.hidden || busy.value || activeFetch || active.value === 'profile') return
     view()
   }, 9000)
 })
@@ -325,7 +330,21 @@ onUnmounted(() => {
     <!-- ============================================================ -->
     <!-- TAB 1: CREATE / JOIN ALLIANCE (OR MY ALLIANCE & LIVE CHAT)    -->
     <!-- ============================================================ -->
-    <template v-if="active === 'hall'">
+    <section v-if="cloud.invalid" class="box">
+      <PlayGamesAccount v-if="active === 'profile'" :state="s"/>
+      <h3>{{ L('Komutan bağlantısını yenile', 'Reconnect your commander') }}</h3>
+      <p>{{ L('Yerel seferin korunuyor. Önce tekrar dene. Sorun sürerse eski cihazındaki 48 karakterli yedek giriş kodunu kullan. İttifak davet kodu burada geçmez.', 'Your local campaign is safe. Retry or use the 48-character recovery key from your previous device, not an alliance code.') }}</p>
+      <button class="wide" @click="retryConnection">{{ L('Tekrar bağlan', 'Reconnect') }}</button>
+      <input type="password" autocomplete="off" v-model.trim="recovery" :placeholder="L('Yedek giriş kodu','Recovery key')"/>
+      <button class="mint wide" :disabled="busy || !recovery" @click="task(() => enter('', recovery, s))">{{ L('Kayıtlı hesabımı aç', 'Restore account') }}</button>
+      <details>
+        <summary>{{ L('Eski koda erişemiyorum','I cannot access my previous key') }}</summary>
+        <p>{{ L('Önce eski cihazından giriş kodunu almayı dene. Yeni profil eski ittifak üyeliğini taşımaz.', 'Try to recover the code from your previous device first. A new profile cannot transfer alliance membership.') }}</p>
+        <input v-model.trim="name" maxlength="24" :placeholder="L('Komutan adı','Commander name')"/>
+        <button class="wide" :disabled="busy || name.length<3" @click="registerFromLocal">{{ L('Yerel seferle ayrı profil aç','Create separate profile from local campaign') }}</button>
+      </details>
+    </section>
+    <template v-else-if="active === 'hall'">
       <!-- CASE A: NOT CONNECTED TO ONLINE SERVER YET -> CRYSTAL CLEAR EXPLANATION + 1-STEP JOIN -->
       <template v-if="!cloud.user">
         <div class="howto-strip">
@@ -639,11 +658,14 @@ onUnmounted(() => {
           <template v-if="cloud.conflict">
             <p>{{ L('Bu cihaz ve bulut sunucusunda iki farklı kayıt var. Hangisi kalsın?', 'There are two different saves on this device and the cloud. Which one should be kept?') }}</p>
             <div class="duo">
-              <button @click="task(() => resolveSave(false))">{{ L('Buluttaki Kayıt', 'Keep Cloud Save') }}</button>
-              <button @click="task(() => resolveSave(true))">{{ L('Bu Cihazdaki', 'Keep This Device') }}</button>
+              <button @click="task(() => resolveSave(false))">{{ L('Buluttaki Kayıt', 'Keep Cloud Save') }}<br/><small>{{cloud.remoteSummary}}</small></button>
+              <button @click="task(() => resolveSave(true))">{{ L('Bu Cihazdaki', 'Keep This Device') }}<br/><small>{{cloud.localSummary}}</small></button>
             </div>
           </template>
-          <button v-else class="mint wide" @click="task(sync)" :disabled="busy || cloud.busy"><RefreshCw :size="15"/> {{ L('İlerlemeyi Şimdi Buluta Yedekle', 'Back Up Progress to Cloud Now') }}</button>
+          <p v-else-if="cloud.busy">{{ L('Buluta kaydediliyor…','Backing up…') }}</p>
+          <button v-else-if="cloud.error && cloud.pending" class="mint wide" @click="task(sync)" :disabled="busy"><RefreshCw :size="15"/> {{ L('Yedeklemeyi tekrar dene','Retry backup') }}</button>
+          <p v-else-if="cloud.pending">{{ L('Değişiklikler otomatik yedeklenecek.', 'Changes will be backed up automatically.') }}</p>
+          <small v-if="cloud.lastSync">{{ L('Son bulut kaydı','Last cloud save') }} · {{ new Date(cloud.lastSync).toLocaleString() }}</small>
           <button class="wide" @click="show = !show"><component :is="show ? EyeOff : Eye" :size="15"/> {{ show ? L('Yedek Giriş Kodunu Gizle', 'Hide Recovery Code') : L('Yedek Giriş Kodunu Göster', 'Show Recovery Code') }}</button>
           <aside v-if="show">
             <strong>{{ L('Yeni telefona geçerken hesabını aktarmak için bu kodu sakla:', 'Save this code to transfer your progress to a new device:') }}</strong>

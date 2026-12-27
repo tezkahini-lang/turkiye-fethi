@@ -7,10 +7,12 @@ import { L } from '../game/i18n'
 const props = defineProps<{
   rewards: [number, number, number, number]
   remaining: number
+  batchCount?: number
 }>()
 
 const emit = defineEmits<{
   again: []
+  openAll: []
   close: []
 }>()
 
@@ -75,7 +77,7 @@ onBeforeUnmount(() => {
 
     <div class="chest-eyebrow">
       <Sparkles :size="14"/>
-      <span>{{ phase === 'shake' ? L('SAVAŞ SANDIĞI AÇILIYOR…','OPENING WAR CHEST…') : phase === 'burst' ? L('KİLİT KIRILDI!','LOCK BROKEN!') : L('GANİMET HAZİNENE EKLENDİ!','LOOT ADDED TO TREASURY!') }}</span>
+      <span>{{ phase === 'shake' ? L('SAVAŞ SANDIĞI AÇILIYOR…','OPENING WAR CHEST…') : phase === 'burst' ? L('KİLİT KIRILDI!','LOCK BROKEN!') : (props.batchCount && props.batchCount > 1 ? L(`${props.batchCount} SANDIK AÇILDI · HAZİNENE EKLENDİ!`,`${props.batchCount} CHESTS OPENED · ADDED TO TREASURY!`) : L('GANİMET HAZİNENE EKLENDİ!','LOOT ADDED TO TREASURY!')) }}</span>
     </div>
 
     <!-- Animated Ornate Ottoman Treasure Chest + Rays + Sparks -->
@@ -162,7 +164,10 @@ onBeforeUnmount(() => {
       <button v-if="remaining > 0" type="button" class="btn-gold" @click.stop="emit('again')">
         <Gift :size="15"/> {{ L('Bir Sandık Daha Aç','Open Another Chest') }} (×{{ remaining }})
       </button>
-      <button type="button" class="btn-mint" @click.stop="emit('close')">
+      <button v-if="remaining > 0" type="button" class="btn-mint" @click.stop="emit('openAll')">
+        <Sparkles :size="15"/> {{ L('Hepsini Aç','Open All') }} (×{{ remaining }})
+      </button>
+      <button v-else type="button" class="btn-mint" @click.stop="emit('close')">
         {{ L('Tamam','OK') }}
       </button>
     </div>

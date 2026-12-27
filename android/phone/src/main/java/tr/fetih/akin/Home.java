@@ -272,6 +272,9 @@ public final class Home extends Activity {
     boolean trustedGame() {
         return !isFinishing() && !isDestroyed() && game != null && URL.equals(game.getUrl());
     }
+    void rewardShown93() {
+        if (trustedGame()) game.evaluateJavascript("window.dispatchEvent(new Event('akin-video-shown'))", null);
+    }
     void adResult(String result) {
         if (!trustedGame()) return;
         if (!resumed) { pendingResult = result; return; }

@@ -66,6 +66,8 @@ export interface IstanbulMilestone {
   minKeep: number
   minProvinces: number
   minMen?: number
+  minShips?: number
+  minDiversity?: number
   cost: [number, number, number, number] // gold, food, wood, stone
 }
 
@@ -86,10 +88,11 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 2,
     kind: 'prep',
     title: '2. En Son Seviye Donanma Görevi',
-    subtitle: 'Liman Sv. 3’ü kur, Bombardıman Gemisi planını aç ve filonu %100 hasarsız hâle getir',
+    subtitle: 'Liman Sv. 3’ü kur, Bombardıman Gemisi planını aç ve en az 4 hasarsız gemiyle filonu tamamla',
     effect: 'Haliç çıkarma ve deniz bombardımanı kilidi açılır',
     minKeep: 72,
     minProvinces: 72,
+    minShips: 4,
     cost: [380, 240, 420, 320],
   },
   {
@@ -97,10 +100,11 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 3,
     kind: 'prep',
     title: '3. Gemileri Karadan Haliç’e İndirme',
-    subtitle: 'Beyoğlu/Pera sırtlarından yağlı kızaklarla donanmayı karadan Haliç sularına indir',
+    subtitle: 'Beyoğlu/Pera sırtlarından yağlı kızaklarla en az 4 gemilik donanmayı karadan Haliç sularına indir',
     effect: 'Karadan kızak rotası açılır · İstanbul sur direnci −%15',
     minKeep: 76,
     minProvinces: 76,
+    minShips: 4,
     cost: [460, 300, 480, 340],
   },
   {
@@ -108,11 +112,12 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 4,
     kind: 'battle',
     title: '4. Şahi Topları & Dış Surların Yıkılması',
-    subtitle: 'Edirne’de dev Şahi toplarını döktür ve Theodosius Dış Surları’nı 1. büyük kuşatmada yık',
+    subtitle: 'Edirne’de dev Şahi toplarını döktür; en az 3 farklı birlik çeşidiyle Theodosius Dış Surları’nı yık',
     effect: 'Büyük Şahi Topu açılır (+%40 hasar) · Dış surlar çöker',
     minKeep: 79,
     minProvinces: 79,
     minMen: 150000,
+    minDiversity: 3,
     cost: [520, 300, 380, 440],
   },
   {
@@ -120,11 +125,12 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 5,
     kind: 'battle',
     title: '5. 1. İç Kalenin (Orta Sur) Fethi',
-    subtitle: 'Çevre İstanbul ilçelerini güvende tut, karşı baskınları kır ve 1. İç Kale hattını ele geçir',
+    subtitle: 'Çevre İstanbul ilçelerini güvende tut; en az 4 birlik çeşidiyle 1. İç Kale hattını ele geçir',
     effect: 'Orta sur hattı aşılır · Topkapı gediği açılır',
     minKeep: 80,
     minProvinces: 80,
     minMen: 220000,
+    minDiversity: 4,
     cost: [560, 360, 400, 420],
   },
   {
@@ -132,11 +138,13 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 6,
     kind: 'battle',
     title: '6. 2. İç Kalenin (Haliç / Blakhernai) Fethi',
-    subtitle: 'Haliç’teki donanma desteği ve kara ordusuyla 2. İç Kale tabyalarını düşür',
+    subtitle: '5+ gemilik Haliç donanması ve 5 çeşit dengeli orduyla 2. İç Kale tabyalarını düşür',
     effect: 'Son iç kalede dev gedikler açılır · Fatih yolu hazır',
     minKeep: 80,
     minProvinces: 80,
     minMen: 260000,
+    minShips: 5,
+    minDiversity: 5,
     cost: [620, 420, 440, 460],
   },
   {
@@ -144,11 +152,13 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 7,
     kind: 'battle',
     title: '7. Gedikler Açılmış Son İç Kale — Kostantiniyye Fethi',
-    subtitle: '300.000+ kişilik dev orduyla gediklerden gir ve Fatih Kalesi’ne Hanlık sancağını dik!',
-    effect: '81. Fetih tamamlanır · FATİH unvanı ve büyük zafer!',
+    subtitle: '300.000+ kişilik 5 çeşit dengeli ordu ve 5+ gemilik filoyla gir; zafer son stratejine bağlıdır!',
+    effect: '81. Fetih tamamlanır · Oran gösterilmez, zafer son taktiğe bağlı!',
     minKeep: 80,
     minProvinces: 80,
     minMen: 300000,
+    minShips: 5,
+    minDiversity: 5,
     cost: [700, 500, 500, 500],
   },
 ]

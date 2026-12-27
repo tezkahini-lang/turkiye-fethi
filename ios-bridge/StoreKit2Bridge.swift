@@ -105,7 +105,7 @@ final class StoreKit2Bridge: NSObject, WKScriptMessageHandler {
             case .success(let verification):
                 if case .verified(let transaction) = verification {
                     await transaction.finish()
-                    emit(["sku": transaction.productID, "message": "Satın alma tamamlandı!"])
+                    emit(["verified": true, "platform": "ios", "sku": transaction.productID, "message": "Satın alma tamamlandı!"])
                     await refreshEntitlements(silent: true)
                 } else {
                     emit(["message": "Satın alma doğrulanamadı."])
@@ -133,14 +133,16 @@ final class StoreKit2Bridge: NSObject, WKScriptMessageHandler {
 
     private func refreshEntitlements(silent: Bool) async {
         var owned: [String] = []
+        var proofs: [[String:String]] = []
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
                StoreKit2Bridge.productIds.contains(transaction.productID),
                transaction.revocationDate == nil {
                 owned.append(transaction.productID)
+                proofs.append(["sku":transaction.productID,"proof":String(transaction.id)])
             }
         }
-        emit(["skus": owned, "verified": true, "complete": true, "platform": "ios",
+        emit(["skus": owned, "proofs":proofs, "verified": true, "complete": true, "platform": "ios",
               "message": silent ? "" : (owned.isEmpty ? "Geri yüklenecek satın alma bulunamadı." : "Satın alımlar geri yüklendi.")])
     }
 
