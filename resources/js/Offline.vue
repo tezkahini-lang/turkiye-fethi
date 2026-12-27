@@ -176,7 +176,7 @@ const quizFails=ref(0)
 const quizLockedSession=ref(false)
 
 const zeroTroops=()=>Array(ARMY_ROSTER.length).fill(0) as number[]
-const starterLevels=()=>({keep:1,farm:1,house:1,quarry:1,mill:0,mint:0,market:0,wind:0,mine:0,barn:0,fence:0} as Record<string,number>)
+const starterLevels=()=>({keep:0,farm:0,house:0,quarry:0,mill:0,mint:0,market:0,wind:0,mine:0,barn:0,fence:0} as Record<string,number>)
 const MARMARA_RING=new Set([41,59,54,77,16,39,22,17,10,11])
 const MAX_ACTIVE_ENVOYS=5
 const ENVOY_DURATION_MS=24*3600*1000
@@ -376,7 +376,7 @@ function finishSetup(payload:{hanlik:string,districtId:number}){
  s.world=newRealm([payload.districtId],s.last)
  s.crowned=[]
  s.tourDone=false
- focus.value=0;target.value=0
+ focus.value=0;target.value=0;site.value='keep'
  tell(L(s.hanlik+' '+district(payload.districtId).name+' kalesinde kuruldu! 50’şer başlangıç malzemesi eklendi.', s.hanlik+' founded in '+district(payload.districtId).name+'! 50 of each starter resource granted.'))
  window.setTimeout(()=>{if(!modal.value&&!hubOpen.value&&!intro.value&&!startScreen.value)tourOpen.value=true},420)
 }
@@ -533,8 +533,8 @@ function alignBuildings(){
 alignBuildings()
 const total=(a:number[])=>a.reduce((a,b)=>a+b,0)
 const army=computed(()=>total(s.troops))
-// Expedition army capacity scales up at EVERY castle level!
-const armyCapacity91=computed(()=>8+(l.keep-1)*2+l.house)
+// Expedition army capacity scales up at EVERY castle level! (keep=0 still holds all 9 starter troops)
+const armyCapacity91=computed(()=>Math.max(9,8+(l.keep-1)*2)+l.house)
 const capacity=computed(()=>armyCapacity91.value*(s.entitlements.secondArmy?2:1))
 const deployedCount91=computed(()=>total(s.march?.troops||[])+total(s.march2?.troops||[])+(s.war?.status==='active'&&!s.war.board.defending?s.war.board.soldiers.length:0))
 function expeditionTroops91(){
@@ -545,7 +545,7 @@ function expeditionTroops91(){
 const population=computed(()=>18+l.house*8+total(Object.values(l)))
 const rank=computed(()=>getRank(s.owned.length))
 const baseWorkers=computed(()=>2+Number(l.house>=3)+Number(l.house>=7)+rank.value.current.workerBonus)
-const maxAdWorkers=computed(()=>l.keep)
+const maxAdWorkers=computed(()=>Math.max(1,l.keep))
 const workers=computed(()=>baseWorkers.value+s.adWorkers)
 const edict=computed(()=>s.edictUntil>now.value?s.edict:0)
 function reconcileTroops(){
@@ -669,18 +669,46 @@ function spanTime(ms:number){
  return [m>=1440?Math.floor(m/1440)+' gün':'',m>=60&&m%1440>=60?Math.floor(m%1440/60)+' sa':'',m%60?m%60+' dk':''].filter(Boolean).join(' ')
 }
 const lockedSites=computed(()=>Object.fromEntries(Object.keys(sites).map(k=>[k,l[k]===0&&l.keep<(siteMinKeep[k]||1)])))
-// Reconcile Keep upgrade permits so downgrades or province crowns NEVER lock upgrades!
-const keepPermits=computed(()=>Math.max(s.permits,Math.max(0,Math.min(81,1+s.crowned.length)-l.keep-Number(s.jobs.some(j=>j.site==='keep')))))
+// Reconcile Keep upgrade permits so 1st conquered province unlocks Lv. 0→1 and 81st (İstanbul) unlocks Lv. 81!
+const keepPermits=computed(()=>Math.max(s.permits,Math.max(0,Math.min(81,s.crowned.length)-l.keep-Number(s.jobs.some(j=>j.site==='keep')))))
 function syncPermits(){
  const keepBuilding=Number(s.jobs.some(j=>j.site==='keep'))
- const earnedCap=Math.min(81,1+s.crowned.length)
+ const earnedCap=Math.min(81,s.crowned.length)
  const needed=Math.max(0,earnedCap-l.keep-keepBuilding)
  if(s.permits<needed)s.permits=needed
 }
 function syncScore(){
  s.points=computeGeneralScore(s)
 }
-const blocked=computed(()=>jobs.value[site.value]?'İş sürüyor':lockedSites.value[site.value]?'İç Kale Sv. '+siteMinKeep[site.value]+' gerekli':l[site.value]>=81?'Son seviye':site.value==='keep'&&keepPermits.value<=0?'İl fethet':site.value!=='keep'&&l[site.value]>=l.keep?'İç Kale Sv. '+(l.keep+1)+' gerekli':s.jobs.length>=workers.value?'İşçiler meşgul':'')
+const blocked=computed(()=>jobs.value[site.value]?'İş sürüyor':lockedSites.value[site.value]?'İç Kale Sv. '+siteMinKeep[site.value]+' gerekli':l[site.value]>=81?'Son seviye':site.value==='keep'&&keepPermits.value<=0?(l.keep===0?'İlk ili fethet':'İl fethet'):site.value!=='keep'&&l[site.value]>=l.keep?'İç Kale Sv. '+(l.keep+1)+' gerekli':s.jobs.length>=workers.value?'İşçiler meşgul':'')
+const nextBuildSuggestion=computed(()=>{
+ if(l.keep===0){
+  if(keepPermits.value>0){
+   return {siteId:'keep',action:'focus' as const,text:L('Öneri: İç Kale’yi Sv. 0 → 1 yükselt! Ardından Tarla, Konak ve Taş Ocağı açılır.','Suggestion: Upgrade Keep Lv. 0 → 1 first to unlock Farm, House, and Quarry!')}
+  }
+  return {siteId:'keep',action:'targets' as const,text:L('Öneri: İlk ilini fethederek İç Kale Sv. 0 → 1 yükseltme hakkını aç!','Suggestion: Conquer your 1st province to unlock the Keep Lv. 0 → 1 upgrade!')}
+ }
+ if(keepPermits.value>0&&!jobs.value.keep){
+  return {siteId:'keep',action:'focus' as const,text:L(`Öneri: İç Kale’yi Sv. ${l.keep} → ${l.keep+1} yükselt (${keepPermits.value} hak hazır).`,`Suggestion: Upgrade Keep Lv. ${l.keep} → ${l.keep+1} (${keepPermits.value} permit ready).`)}
+ }
+ const candidates=Object.keys(sites).filter(k=>k!=='keep'&&!lockedSites.value[k]&&!jobs.value[k]&&l[k]<l.keep).sort((a,b)=>l[a]-l[b])
+ if(candidates.length){
+  const best=candidates[0]
+  return {siteId:best,action:'focus' as const,text:L(`Öneri: ${sites[best][0]} yapısını Sv. ${l[best]} → ${l[best]+1} yükselt.`,`Suggestion: Upgrade ${translateText(sites[best][0])} Lv. ${l[best]} → ${l[best]+1}.`)}
+ }
+ return null
+})
+const panelGuideHidden=ref<Record<string,boolean>>({})
+const panelGuideText:Record<string,[string,string]>={
+ build:['Yapı Yükseltme: Sol listeden yapı seçip yükselt. İç Kale Sv. 0→1 ilk fetihle açılır; pencere yükseltmeden sonra açık kalır (× ile kapatılır).','Building Upgrades: Pick any building on the left to upgrade. Keep Lv. 0→1 unlocks on your 1st province; window stays open until you press ×.'],
+ army:['Kışla: Birlik eğit ve komutan seç. 5+ farklı birlik çeşidi +%30 güç verir; tek çeşit −%10 zayıf kalır.','Barracks: Train troops and pick a commander. 5+ unit types give +30% power; single type suffers −10%.'],
+ targets:['Sefer: Elçisi ulaşmış kaleler ilk sırada görünür. Önce Elçi gönder, sonra Kuşat diyerek brifingi aç.','Expeditions: Castles with envoys appear first. Send an Envoy first, then tap Siege to review and launch.'],
+ quiz:['Tarih Meydanı: Doğru cevap sıradaki seferde +%15 güç ve düşman pususundan korunma verir (X/200 doğru sayacı).','History Arena: Correct answers grant +15% power and ambush immunity for your next march (X/200 tracker).'],
+ treasury:['Hazine: Sandıkları tek tek veya Hepsini Aç ile aç, izci gönder ve günlük görev ödüllerini topla.','Treasury: Open chests individually or with Open All, send scouts, and claim daily quest rewards.'],
+ divan:['Divan: Ferman ilan et (Siper/Talim/Menzil), geçici işçi ekle ve kazandığın madalyaları al.','Divan: Issue imperial decrees, add temporary workers, and collect earned medals.'],
+ istanbul:['İstanbul (81. İl): 80 il sonrası 7 aşamayı tamamla. 5/5 sınıf ve 5+ hasarsız gemi gerekir; zafer son stratejine bağlıdır!','İstanbul (81st Province): Finish all 7 stages after 80 provinces. Requires 5/5 classes and 5+ intact ships; victory depends on final strategy!'],
+}
+function hidePanelGuide(k:string){panelGuideHidden.value={...panelGuideHidden.value,[k]:true}}
 // Preserve existing storage capacities; gold support is now capped separately.
 const bagCaps=computed(()=>[
  1000+l.keep*110+l.mint*180+l.market*100+l.barn*160,
@@ -3519,7 +3547,7 @@ document.addEventListener('click',(e)=>{
 
     <!-- IN-GAME SIDE LAUNCHERS (RIGHT EDGE — SHARED/COMPETITIVE ITEMS GROUPED IN MEYDAN!) -->
     <aside class="edge-dock right">
-      <button type="button" class="dock-tile meydan-tile" :class="{active:hubOpen}" @click="openHub('ranks')" title="Sıralamalar, 7 Bölge Fatihi, Savaş Kayıtları, Rakipler ve Mağaza">
+      <button type="button" data-tour="meydan" class="dock-tile meydan-tile" :class="{active:hubOpen}" @click="openHub('ranks')" title="Sıralamalar, 7 Bölge Fatihi, Savaş Kayıtları, Rakipler ve Mağaza">
         <Trophy :size="22"/>
         <span>Meydan</span>
         <em>Sıra · Mağaza</em>
@@ -3534,7 +3562,7 @@ document.addEventListener('click',(e)=>{
         <span>Hazine</span>
         <i v-if="hasTreasuryAlert" class="dot"/>
       </button>
-      <button type="button" class="dock-tile" :class="{active:modal==='divan'}" @click="infoTip=null;openModal('divan')" title="Fermanlar, madalyalar ve sistem ayarları">
+      <button type="button" data-tour="divan" class="dock-tile" :class="{active:modal==='divan'}" @click="infoTip=null;openModal('divan')" title="Fermanlar, madalyalar ve sistem ayarları">
         <Landmark :size="22"/>
         <span>Divan</span>
         <em>Ferman</em>
@@ -3548,6 +3576,15 @@ document.addEventListener('click',(e)=>{
           <h3><Hammer :size="17"/> {{sites[site][0]}} · Sv. {{l[site]}} / 81</h3>
           <span class="win-tag">{{sites[site][1]}}</span>
           <button type="button" class="win-x" @click="modal=''"><X :size="16"/></button>
+        </div>
+        <div v-if="!panelGuideHidden.build" class="win-guide-strip">
+          <span><Sparkles :size="12"/> {{L(panelGuideText.build[0],panelGuideText.build[1])}}</span>
+          <button type="button" class="wg-x" @click="hidePanelGuide('build')"><X :size="12"/></button>
+        </div>
+        <div v-if="nextBuildSuggestion" class="build-suggest-bar">
+          <span><Hammer :size="12"/> {{nextBuildSuggestion.text}}</span>
+          <button v-if="nextBuildSuggestion.action==='targets'" type="button" class="mint" @click="modal='';pickRegion(0);switchStage('map');modal='targets'">{{L('Sefer Aç →','Open Map →')}}</button>
+          <button v-else-if="site!==nextBuildSuggestion.siteId" type="button" class="gold" @click="site=nextBuildSuggestion.siteId">{{L('Seç →','Select →')}}</button>
         </div>
         <div class="build-split">
           <div class="build-list">
@@ -3604,6 +3641,10 @@ document.addEventListener('click',(e)=>{
           <h3><Swords :size="17"/> {{L('Kışla','Barracks')}} {{L('Sv.','Lv.')}} {{l.keep}} · {{army}}/{{capacity}} {{translateText(armyScale.unitLabel)}} ({{formatMen(totalMenInCastle)}} {{L('nefer','troops')}})</h3>
           <span class="win-tag">Güç +%{{power+(s.boost?15:0)}}{{s.boost?' (✦ Tarih +%15)':''}} · Kritik %{{rank.current.critBonus}} · Zırh %{{armor}}</span>
           <button type="button" class="win-x" @click="autoMenuOpen=false;modal=''"><X :size="16"/></button>
+        </div>
+        <div v-if="!panelGuideHidden.army" class="win-guide-strip">
+          <span><Sparkles :size="12"/> {{L(panelGuideText.army[0],panelGuideText.army[1])}}</span>
+          <button type="button" class="wg-x" @click="hidePanelGuide('army')"><X :size="12"/></button>
         </div>
         <Army20
           :types="types" :troops="s.troops" :reserve="s.reserve42" @rotate="rotateTroop"
@@ -3689,6 +3730,10 @@ document.addEventListener('click',(e)=>{
           <span class="win-tag" :class="{poor:envoyLimitReached}">📜 {{L(`Elçi: ${activeEnvoyIds.length}/${MAX_ACTIVE_ENVOYS} · 24 sa`,`Envoys: ${activeEnvoyIds.length}/${MAX_ACTIVE_ENVOYS} · 24h`)}}</span>
           <button type="button" class="win-x" @click="modal=''"><X :size="18"/></button>
         </div>
+        <div v-if="!panelGuideHidden.targets" class="win-guide-strip">
+          <span><Sparkles :size="12"/> {{L(panelGuideText.targets[0],panelGuideText.targets[1])}}</span>
+          <button type="button" class="wg-x" @click="hidePanelGuide('targets')"><X :size="12"/></button>
+        </div>
         <div class="win-rail">
           <button :class="{on:targetTab93==='ready'}" @click="targetTab93='ready'">📜 {{L('Elçi ulaşanlar','Ready')}} ({{ready93.length}})</button>
           <button :class="{on:targetTab93==='road'}" @click="targetTab93='road'">🐎 {{L('Yolda','En route')}} ({{road93.length}}) {{s.envoyTrip?left(s.envoyTrip.end):''}}</button>
@@ -3754,6 +3799,10 @@ document.addEventListener('click',(e)=>{
           <h3><Crown :size="19"/> İstanbul’un Fethi — 7 Aşamalı Büyük Kuşatma ({{fatihDoneCount}}/7)</h3>
           <button type="button" class="win-x" @click="modal=''"><X :size="18"/></button>
         </div>
+        <div v-if="!panelGuideHidden.istanbul" class="win-guide-strip">
+          <span><Sparkles :size="12"/> {{L(panelGuideText.istanbul[0],panelGuideText.istanbul[1])}}</span>
+          <button type="button" class="wg-x" @click="hidePanelGuide('istanbul')"><X :size="12"/></button>
+        </div>
         <p class="win-sub">İlerleme: <b>{{plan.completed}}/80 il</b> · Mevcut Ordu: <b>{{formatMen(totalMenInCastle)}} / {{formatMen(ISTANBUL_REQUIRED_MEN)}} nefer</b> · Çeşitlilik: <b>{{troopDiversityFromCounts(s.troops).kinds}}/5 sınıf</b> · Donanma: <b>{{myFleet.count}} gemi (%{{myFleet.hullPct}})</b> · İç İsyanlar: <b>{{s.uprising.defeated}}/{{UPRISING_REQUIRED_COUNT}}</b>{{s.uprising.finished?' ✓ Tamamlandı':''}}</p>
         <p class="win-sub ist-opt-note"><Sparkles :size="12"/> {{L('Önerilen Denge: 5/5 sınıf (Piyade · Süvari · Tüfekli · Lağımcı · Topçu) ve ≥5 hasarsız gemi. Tüm görevler bitse bile İstanbul fethinde oran gösterilmez — zafer tamamen son stratejine bağlıdır!','Optimal Balance: 5/5 classes (Infantry · Cavalry · Musket · Sapper · Cannon) and ≥5 intact ships. Even when all tasks are done, İstanbul shows no win odds — victory depends solely on your final strategy!')}}</p>
         <div v-if="s.uprising.active.length" class="ist-uprising-bar">
@@ -3802,6 +3851,10 @@ document.addEventListener('click',(e)=>{
           <span class="win-tag">{{L('Doğru:','Correct:')}} {{quizCorrectCount}}/{{QUIZ_BANK_SIZE}} · {{L('Tur','Rnd')}} {{(s.quizCycle||0)+1}}/2</span>
           <span class="win-tag">{{L('Hak:','Lives:')}} {{Math.max(0,3-quizFails)}}/3</span>
           <button type="button" class="win-x" @click="closeQuiz()"><X :size="18"/></button>
+        </div>
+        <div v-if="!panelGuideHidden.quiz" class="win-guide-strip">
+          <span><Sparkles :size="12"/> {{L(panelGuideText.quiz[0],panelGuideText.quiz[1])}}</span>
+          <button type="button" class="wg-x" @click="hidePanelGuide('quiz')"><X :size="12"/></button>
         </div>
         <div v-if="s.boost&&!quizResult" class="quiz-done">
           <Sparkles :size="22"/>
@@ -3859,6 +3912,10 @@ document.addEventListener('click',(e)=>{
           </div>
           <button type="button" class="win-x" @click="modal=''"><X :size="18"/></button>
         </div>
+        <div v-if="!panelGuideHidden.treasury" class="win-guide-strip">
+          <span><Sparkles :size="12"/> {{L(panelGuideText.treasury[0],panelGuideText.treasury[1])}}</span>
+          <button type="button" class="wg-x" @click="hidePanelGuide('treasury')"><X :size="12"/></button>
+        </div>
         <Treasury22 @victory="claimVictory47" :state="s" :now="now" :ready="ready" :scout-target="scoutTargetName" :scout-available="!scoutReason" :scout-reason="scoutReason" :scout-left="scoutRemaining" :scout-quota="scoutQuota" @open="openChest" @scout="scout" @claim="claim" @start="embark" @collect="recover"/>
       </div>
     </div>
@@ -3869,6 +3926,10 @@ document.addEventListener('click',(e)=>{
         <div class="win-head">
           <h3><Landmark :size="18"/> Divan · {{rank.current.title}} ({{s.xp}} XP)</h3>
           <button type="button" class="win-x" @click="modal=''"><X :size="18"/></button>
+        </div>
+        <div v-if="!panelGuideHidden.divan" class="win-guide-strip">
+          <span><Sparkles :size="12"/> {{L(panelGuideText.divan[0],panelGuideText.divan[1])}}</span>
+          <button type="button" class="wg-x" @click="hidePanelGuide('divan')"><X :size="12"/></button>
         </div>
         <div class="divan-grid">
           <section class="win-box">
@@ -4504,6 +4565,13 @@ button:active{transform:scale(.97)}button:disabled{opacity:.52;cursor:default}
 .nb-stats b{color:#ffe49c}
 .ist-opt-note{display:flex;align-items:center;gap:5px;color:#ffe4a0 !important;background:rgba(92,58,18,.38);border:1px solid rgba(255,212,115,.4);border-radius:8px;padding:4px 8px;margin-top:-2px}
 .ist-mystery-bar i{width:100% !important;background:repeating-linear-gradient(45deg,#c98a32,#c98a32 8px,#6b4214 8px,#6b4214 16px) !important;opacity:.82}
+.win-guide-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;border-radius:8px;background:rgba(16,66,74,.65);border:1px solid rgba(120,239,198,.32);font-size:11px;line-height:1.3;color:#d6f5ec;flex-shrink:0}
+.win-guide-strip span{display:flex;align-items:center;gap:5px;min-width:0}
+.win-guide-strip svg,.build-suggest-bar svg{flex-shrink:0}
+.wg-x{padding:2px 4px;min-height:20px;border-radius:6px;background:rgba(0,0,0,.3);border-color:rgba(255,255,255,.2);color:#d6f5ec;flex-shrink:0}
+.build-suggest-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:9px;background:rgba(92,58,18,.52);border:1px solid rgba(255,212,115,.55);font-size:11.5px;color:#ffe9b8;flex-shrink:0}
+.build-suggest-bar span{display:flex;align-items:center;gap:5px;min-width:0}
+.build-suggest-bar button{padding:3px 9px;min-height:24px;font-size:11px;white-space:nowrap;flex-shrink:0}
 
 /* INSTANT TAP-TO-EXPLAIN INFO POPOVER */
 .info-popover{position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:65;display:flex;align-items:flex-start;gap:10px;max-width:min(520px,92vw);padding:9px 13px;border-radius:13px;background:rgba(9,33,41,.97);border:1px solid #f4c875;box-shadow:0 12px 32px rgba(0,0,0,.65);cursor:pointer;color:#fff2d4}

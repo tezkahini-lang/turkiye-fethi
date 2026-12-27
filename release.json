@@ -1,12 +1,11 @@
 {
-  "versionName": "0.93",
-  "versionCode": 92,
+  "versionName": "0.94",
+  "versionCode": 93,
   "releaseDate": "2026-12-27",
   "notes": [
-    "Yapı yükseltme penceresi artık açık kalır; sandık açmada Hepsini Aç eklendi.",
-    "Bulut kaydı, 401 kurtarma, Apple silme ve otomatik savaş/pusu akışı iyileştirildi.",
-    "Ortak 10x500 kaynak ve 3 sandık limiti, üst bar Mağaza ve sefer bandı eklendi.",
-    "Birlik çeşitliliği, deniz boğaz engeli ve İstanbul strateji dengesi eklendi.",
-    "Elçisi ulaşan kaleler seferde öne alındı; sandık düşüşü %20 dengelendi."
+    "Oyun artık İç Kale Sv. 0 ile başlar; ilk il fethi Sv. 0→1 açar (81. il: İstanbul).",
+    "Yapı penceresinde sıradaki yükseltme önerisi ve 0→1 yönlendirmesi eklendi.",
+    "Açılış rehberi genişletildi: yükseltme, savaş ve tüm yan butonlar adım adım tanıtılır.",
+    "Sol/sağ butonlardan açılan her pencereye kısa rehber şeridi eklendi."
   ]
 }

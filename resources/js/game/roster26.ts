@@ -41,7 +41,7 @@ export const ARMY_ROSTER: TroopClass[] = [
     cost: 25,
     food: 20,
     sec: 30,
-    minKeep: 1,
+    minKeep: 0,
     minOwned: 1,
     unlockLabel: 'Başlangıç birliği',
     stopX: 91,
