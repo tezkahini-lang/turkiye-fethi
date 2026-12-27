@@ -53,7 +53,7 @@ export const RAID_INTERVAL_MS=3600000
 export const RAID_JOIN_WINDOW_MS=5*60*1000
 export type Raid={bot:number,id:number,end:number,strength:number,sourceName?:string,startedAt?:number}
 export type Realm={lands:number[][],next:number,turn:number,attackAt:number,raid:Raid|null,log:string[],botIdleCapScore?:number,lastActiveAt?:number}
-export type PlayerActivity={active:boolean,playerScore:number,lastActiveAt:number}
+export type PlayerActivity={active:boolean,playerScore:number,lastActiveAt:number,firstProvinceConquered?:boolean}
 export function nextHourMark(ms:number){
  // Align attacks to the hour.
  return (Math.floor(ms/RAID_INTERVAL_MS)+1)*RAID_INTERVAL_MS
@@ -179,6 +179,8 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
   // Always align next raid check strictly to the next hour
   r.attackAt=nextHourMark(now)
   if(!owned.length||owned.length>=all.length)return
+  // Non-aggression pact: rival bot states & frontier raiders do NOT attack until the player conquers their 1st province!
+  if(activity?.firstProvinceConquered===false)return
   const slot=Math.floor(scheduledAt/RAID_INTERVAL_MS)
 
   const closeTargets:{bot:number,targetId:number,landCount:number,hasIst:boolean}[]=[]

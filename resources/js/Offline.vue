@@ -492,7 +492,7 @@ function reminders(){
   np.daily?s.scout:0,
   np.daily?date.getTime():0,
   np.march?(s.march?.end||s.march2?.end||0):0,
-  np.raids?s.world.attackAt:0,
+  np.raids&&s.firstCrowned.length>0?s.world.attackAt:0,
   ...Object.keys(sites).map(k=>np.build?(s.jobs.find(j=>j.site===k)?.end||0):0),
   ...Array.from({length:16},(_,i)=>np.train?(s.training.find(t=>t.slot===i)?.end||0):0),
   np.daily?s.expedition.end:0,
@@ -576,6 +576,7 @@ function rotateTroop(i:number){
 }
 const activeCommander=computed(()=>COMMANDER_CLASSES[s.commander]||COMMANDER_CLASSES[0])
 const unlockedUnits=computed(()=>types.map((_,i)=>isTroopUnlocked(i,l.keep,s.owned.length,!!s.fatih.sahi)))
+const unlockedClassCount=computed(()=>unlockedUnits.value.filter(Boolean).length)
 // Strict barracks/army check: if player has NO musketeers or cannons trained, enemy defense/raiders don't use them either!
 const playerHasMusket=computed(()=>(s.troops[2]+s.troops[7])>0||((s.march?.troops[2]||0)+(s.march?.troops[7]||0))>0||(s.war?.board.soldiers.some(u=>u.type===2||u.type===7)??false))
 const playerHasCannon=computed(()=>(s.troops[4]+s.troops[9])>0||((s.march?.troops[4]||0)+(s.march?.troops[9]||0))>0||(s.war?.board.soldiers.some(u=>u.type===4||u.type===9)??false))
@@ -1013,11 +1014,17 @@ function crowns(){
  for(const g of progress.value)if(g.have===g.ids.length&&!s.crowned.includes(g.id)){
   s.crowned.push(g.id)
   if(!s.firstCrowned.includes(g.id)){
+   const wasFirstEver=s.firstCrowned.length===0
    s.firstCrowned.push(g.id)
    s.permits+=Number(l.keep+s.permits+Number(s.jobs.some(j=>j.site==='keep'))<81)
    s.xp+=60
    grant43(s,g.id,bagCaps.value[0])
-   eventLog(s.world,g.name+' ili tamamen fethedildi · +1 İç Kale hakkı · +60 XP')
+   if(wasFirstEver){
+    s.world.attackAt=nextHourMark(now.value)
+    eventLog(s.world,g.name+' ili fethedildi · Saldırmazlık anlaşması sona erdi, düşman baskınları artık açık!')
+   }else{
+    eventLog(s.world,g.name+' ili tamamen fethedildi · +1 İç Kale hakkı · +60 XP')
+   }
   }else{
    s.xp+=20
    loot([20,15,15,10])
@@ -1421,7 +1428,7 @@ const siegeBrief=computed(()=>{
   const units=ordered.flatMap(type=>Array.from({length:unitCounts[type]||0},()=>({type,hp:types[type].hp,x:0})))
   const startCount=units.length
   if(!startCount)return {won:false,survRatio:0,dmgRatio:0,chance:5}
-  const divMult=troopDiversityFromCounts(unitCounts).mult
+  const divMult=troopDiversityFromCounts(unitCounts,unlockedClassCount.value).mult
   const hp=layers.hp.slice()
   let fence=layers.outerWall
   let wall2=layers.innerWall
@@ -1513,7 +1520,7 @@ const siegeBrief=computed(()=>{
  const isIstanbul=id===istanbulId
  const expSoldiers=expedition.flatMap((cnt,type)=>Array.from({length:cnt||0},()=>({type})))
  const istFit=isIstanbul?evaluateIstanbulArmyFit(expSoldiers,types,myFleet.value.count,myFleet.value.ready,5):null
- const diversity=troopDiversityFromCounts(expedition)
+ const diversity=troopDiversityFromCounts(expedition,unlockedClassCount.value)
  const sim=simulate(expedition,0)
  const isSeaPlan=seaPlan46.value||isSeaOnly(id)||isSeaOnly(s.capital||s.owned[0]||home)
  let navalInfo:null|{
@@ -1583,7 +1590,7 @@ const siegeBrief=computed(()=>{
  }else{
   advice=`Tehlike büyük! Mevcut ${expeditionCount} ${unitLbl} bu kaleye yetmez, ordumuz dağılabilir. Önce Kışla’dan ${needMore} ${unitLbl} daha eğitip (${expeditionCount+needMore}/${expeditionCap}) kaleni güçlendirmeni öneririm.`
  }
- if(!isIstanbul&&!navalInfo?.blocked&&subLeft===0&&diversity.kinds===1){
+ if(!isIstanbul&&!navalInfo?.blocked&&subLeft===0&&diversity.pct<0){
   advice+=L(' (Tek çeşit birlik −%10 güç verir; farklı sınıflar ekleyerek +%30’a kadar bonus alabilirsin.)',' (Single unit type suffers −10% power; mix classes for up to +30% bonus.)')
  }
  return {id,name:d.name,prov:province(d.province_id)||'',level:c.level,fortTier:layers.tier,totalHp,keep:layers.hp[0],towers:layers.hp.slice(1).reduce((a,b)=>a+b,0),towerCount:layers.hp.length-1,fence:layers.outerWall,wall2:layers.innerWall,subLeft,ringMult:c.ringMult,sec:r.sec,km:r.km,troopRows,armyCount:expeditionCount,totalMenNow,unitLbl,isFull,needMore,chance,estLost,lossPct,tier,advice,diversity,navalInfo,isIstanbul,istFit}
@@ -2059,7 +2066,7 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
  const oilScale=def?(defEval?.oilMult??1):1
  const hasRangedAlive=b.soldiers.some(u=>u.hp>0&&(types[u.type]?.archetype==='cannon'||types[u.type]?.archetype==='musket'))
  const hasSapperAlive=b.soldiers.some(u=>u.hp>0&&types[u.type]?.archetype==='sapper')
- const attDivMult=!def?troopDiversityFromSoldiers(b.soldiers).mult:1
+ const attDivMult=!def?troopDiversityFromSoldiers(b.soldiers,unlockedClassCount.value).mult:1
  const isIstBattle=!def&&a.id===istanbulId
  const istFitMult=isIstBattle?evaluateIstanbulArmyFit(b.soldiers,types,myFleet.value.count,myFleet.value.ready,5).mult:1
  const istStratMult=isIstBattle?(manual?(atkEval?.verdict==='counter'?1.25:1.05):0.78)*(new Set(a.orderHistory).size>=3?1.15:1):1
@@ -2554,6 +2561,7 @@ function tick(){
    active:isActivelyPlaying,
    playerScore:playerScoreNow,
    lastActiveAt:lastAct,
+   firstProvinceConquered:s.firstCrowned.length>0,
   })
   if(isActivelyPlaying&&(!lastAct||now.value-lastAct<=180000)){
    s.world.lastActiveAt=now.value
@@ -3852,7 +3860,7 @@ document.addEventListener('click',(e)=>{
           <span><Sparkles :size="12"/> {{L(panelGuideText.istanbul[0],panelGuideText.istanbul[1])}}</span>
           <button type="button" class="wg-x" @click="hidePanelGuide('istanbul')"><X :size="12"/></button>
         </div>
-        <p class="win-sub">İlerleme: <b>{{plan.completed}}/80 il</b> · Mevcut Ordu: <b>{{formatMen(totalMenInCastle)}} / {{formatMen(ISTANBUL_REQUIRED_MEN)}} nefer</b> · Çeşitlilik: <b>{{troopDiversityFromCounts(s.troops).kinds}}/5 sınıf</b> · Donanma: <b>{{myFleet.count}} gemi (%{{myFleet.hullPct}})</b> · İç İsyanlar: <b>{{s.uprising.defeated}}/{{UPRISING_REQUIRED_COUNT}}</b>{{s.uprising.finished?' ✓ Tamamlandı':''}}</p>
+        <p class="win-sub">{{L('İlerleme:','Progress:')}} <b>{{plan.completed}}/80 {{L('il','prov.')}}</b> · {{L('Mevcut Ordu:','Army:')}} <b>{{formatMen(totalMenInCastle)}} / {{formatMen(ISTANBUL_REQUIRED_MEN)}} {{L('nefer','troops')}}</b> · {{L('Çeşitlilik:','Diversity:')}} <b>{{troopDiversityFromCounts(s.troops).kinds}}/5 {{L('sınıf','classes')}}</b> · {{L('Donanma:','Fleet:')}} <b>{{myFleet.count}} {{L('gemi','ships')}} (%{{myFleet.hullPct}})</b> · {{L('İç İsyanlar:','Uprisings:')}} <b>{{s.uprising.defeated}}/{{UPRISING_REQUIRED_COUNT}}</b>{{s.uprising.finished?L(' ✓ Tamamlandı',' ✓ Done'):''}}</p>
         <p class="win-sub ist-opt-note"><Sparkles :size="12"/> {{L('Önerilen Denge: 5/5 sınıf (Piyade · Süvari · Tüfekli · Lağımcı · Topçu) ve ≥5 hasarsız gemi. Tüm görevler bitse bile İstanbul fethinde oran gösterilmez — zafer tamamen son stratejine bağlıdır!','Optimal Balance: 5/5 classes (Infantry · Cavalry · Musket · Sapper · Cannon) and ≥5 intact ships. Even when all tasks are done, İstanbul shows no win odds — victory depends solely on your final strategy!')}}</p>
         <div v-if="s.uprising.active.length" class="ist-uprising-bar">
           <Flame :size="15"/> <span>Aktif İsyan: <b>{{s.uprising.active[0].name}}</b> ({{s.uprising.active[0].provinceName}})</span>
@@ -3873,7 +3881,7 @@ document.addEventListener('click',(e)=>{
             </div>
             <span class="ist-eff"><Sparkles :size="12"/> {{st.effect}}</span>
             <div v-if="!s.fatih[st.id]" class="ist-req">
-              <small>{{st.minProvinces}} il · Kale Sv.{{st.minKeep}}{{st.minShips?' · ≥'+st.minShips+' hasarsız gemi':''}}{{st.minDiversity?' · ≥'+st.minDiversity+' çeşit birlik':''}}{{st.minMen?' · ≥'+formatMen(st.minMen)+' nefer':''}}</small>
+              <small>{{st.minProvinces}} {{L('il','prov.')}} · {{L('Kale Sv.','Keep Lv.')}}{{st.minKeep}}{{st.minShips?L(` · ≥${st.minShips} hasarsız gemi`,` · ≥${st.minShips} intact ships`):''}}{{st.minDiversity?L(` · ≥${st.minDiversity} çeşit birlik`,` · ≥${st.minDiversity} unit types`):''}}{{st.minMen?` · ≥${formatMen(st.minMen)} ${L('nefer','troops')}`:''}}</small>
               <small v-if="istStageBlocker(st)" class="poor">{{istStageBlocker(st)}}</small>
               <div class="win-costs mini">
                 <span v-for="(v,i) in st.cost" :key="i" :class="{poor:s.bag[i]<v}"><component :is="materials[i]" :size="12"/>{{v}}</span>
@@ -4253,7 +4261,7 @@ document.addEventListener('click',(e)=>{
           <div class="cs-card"><small>TOPLAM SAVUNMA</small><b>{{defense}} (+%{{regionDefPct}} Bölge Bonusu)</b></div>
           <div class="cs-card"><small>FETİH DURUMU</small><b>{{s.owned.length}}/973 İlçe · {{s.crowned.length}}/81 İl</b></div>
           <div class="cs-card"><small>DONANMA FİLOSU</small><b>{{myFleet.count}} Gemi (%{{myFleet.hullPct}} Dayanım)</b></div>
-          <div class="cs-card"><small>{{L('3 SAATLİK BASKIN NÖBETİ','3-HOUR RAID WATCH')}}</small><b>{{s.world.raid ? L('⚔️ ŞU AN BASKIN VAR!','⚔️ UNDER ATTACK NOW!') : new Date(s.world.attackAt).toLocaleTimeString(L('tr-TR','en-US'),{hour:'2-digit',minute:'2-digit'}) + ' (' + left(s.world.attackAt) + ')'}}</b></div>
+          <div class="cs-card"><small>{{L('BASKIN NÖBETİ','RAID WATCH')}}</small><b>{{s.firstCrowned.length===0 ? L('🛡️ Saldırmazlık Anlaşması (İlk il fethine kadar)','🛡️ Non-Aggression Pact (Until 1st province)') : s.world.raid ? L('⚔️ ŞU AN BASKIN VAR!','⚔️ UNDER ATTACK NOW!') : new Date(s.world.attackAt).toLocaleTimeString(L('tr-TR','en-US'),{hour:'2-digit',minute:'2-digit'}) + ' (' + left(s.world.attackAt) + ')'}}</b></div>
         </div>
         <div class="win-foot row-foot">
           <button class="mint" @click="capitalInfoOpen=false;openModal('ranks')"><MapPin :size="14"/> Başkent Taşı / Rütbe</button>

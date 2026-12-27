@@ -1,12 +1,10 @@
 {
-  "versionName": "0.96",
-  "versionCode": 95,
+  "versionName": "0.97",
+  "versionCode": 96,
   "releaseDate": "2026-12-27",
   "notes": [
-    "Başlangıç kale savunma canı düzeltildi (Sv.0: 1.200+).",
-    "Balıkesir ve Çanakkale’de Sv.0 liman kurulumu açıldı; ilk il hakkı mükerrer verilmez.",
-    "Zorunlu kayıp tabanı %25 yapıldı; büyükşehir ve İstanbul kuşatmaları 8 dalgaya çıktı.",
-    "Reklam ödülleri kale seviyesine göre dengelendi; iki cihaz ortak sınırı sıkılaştırıldı.",
-    "Bulut çakışma sürüm kontrolü ve ittifak depo kapasiteleri eşitlendi."
+    "İlk il fethedilene kadar bot devletlerle saldırmazlık anlaşması eklendi.",
+    "Tek çeşit birlik -%10 cezası 2. asker sınıfı açılana kadar etkisiz hâle getirildi.",
+    "İstanbul sekmesi görev açıklamaları ve şart etiketlerinin İngilizce çevirileri tamamlandı."
   ]
 }

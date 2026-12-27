@@ -16,23 +16,23 @@ export interface ArmyDiversity {
   tone: 'high' | 'mid' | 'neutral' | 'low'
 }
 
-export function troopDiversityFromCounts(counts: number[]): ArmyDiversity {
+export function troopDiversityFromCounts(counts: number[], unlockedKinds = 2): ArmyDiversity {
   let kinds = 0
   for (let i = 0; i < counts.length; i++) {
     if ((counts[i] || 0) > 0) kinds++
   }
-  return buildDiversity(kinds)
+  return buildDiversity(kinds, unlockedKinds)
 }
 
-export function troopDiversityFromSoldiers(soldiers: { type: number }[]): ArmyDiversity {
+export function troopDiversityFromSoldiers(soldiers: { type: number }[], unlockedKinds = 2): ArmyDiversity {
   const seen = new Set<number>()
   for (let i = 0; i < soldiers.length; i++) {
     seen.add(soldiers[i].type)
   }
-  return buildDiversity(seen.size)
+  return buildDiversity(seen.size, unlockedKinds)
 }
 
-function buildDiversity(kinds: number): ArmyDiversity {
+function buildDiversity(kinds: number, unlockedKinds = 2): ArmyDiversity {
   if (kinds <= 0) {
     return { kinds: 0, pct: 0, mult: 1, label: L('Birlik yok', 'No troops'), tone: 'neutral' }
   }
@@ -47,6 +47,10 @@ function buildDiversity(kinds: number): ArmyDiversity {
   }
   if (kinds === 2) {
     return { kinds, pct: 0, mult: 1, label: L('2 çeşit birlik · etki yok', '2 unit types · neutral'), tone: 'neutral' }
+  }
+  // Do NOT penalize single-unit armies before a 2nd troop class is unlocked!
+  if (unlockedKinds < 2) {
+    return { kinds: 1, pct: 0, mult: 1, label: L('1 çeşit birlik · etki yok (2. sınıf kilitli)', '1 unit type · neutral (2nd class locked)'), tone: 'neutral' }
   }
   return { kinds: 1, pct: -10, mult: 0.9, label: L('Tek çeşit birlik · −%10 güç', 'Single unit type · −10% power'), tone: 'low' }
 }
