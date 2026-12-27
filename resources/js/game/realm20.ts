@@ -49,13 +49,13 @@ export const factions=[
  {name:'Mor Hilal',color:'#d29aff',base:41},
  {name:'Kehribar',color:'#ffb934',base:6},
 ]
-export const RAID_INTERVAL_MS=3*3600000
+export const RAID_INTERVAL_MS=3600000
 export const RAID_JOIN_WINDOW_MS=5*60*1000
 export type Raid={bot:number,id:number,end:number,strength:number,sourceName?:string,startedAt?:number}
 export type Realm={lands:number[][],next:number,turn:number,attackAt:number,raid:Raid|null,log:string[],botIdleCapScore?:number,lastActiveAt?:number}
 export type PlayerActivity={active:boolean,playerScore:number,lastActiveAt:number}
 export function nextHourMark(ms:number){
- // Align strictly to exact 3-hour clock marks (00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00)
+ // Align attacks to the hour.
  return (Math.floor(ms/RAID_INTERVAL_MS)+1)*RAID_INTERVAL_MS
 }
 export const nextRaidMark=nextHourMark
@@ -168,7 +168,7 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
  }
  if(turns)r.next=now+180000
 
- // 3-hour raid system (strictly every 3 hours at 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00):
+ // Hourly raid window.
  // Player has exactly 5 minutes from the scheduled attack time to join manually.
  // If the player opens the game after those 5 minutes have elapsed, Offline.vue auto-resolves
  // the raid immediately according to actual castle defenses and stationed garrison strength.
@@ -176,7 +176,7 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
  // Priority 2: Game-driven local frontier raiders ("Sınır Akıncıları") from an adjacent unconquered district when no bot is nearby yet!
  if(!r.raid&&now>=r.attackAt){
   const scheduledAt=r.attackAt
-  // Always align next raid check strictly to the next 3-hour clock mark
+  // Always align next raid check strictly to the next hour
   r.attackAt=nextHourMark(now)
   if(!owned.length||owned.length>=all.length)return
   const slot=Math.floor(scheduledAt/RAID_INTERVAL_MS)
@@ -238,7 +238,7 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
    strength:Math.max(4,Math.min(145,5+Math.floor(level*1.35)+Math.min(level,Math.floor(owned.length/22)))),
    sourceName,
   }
-  eventLog(r,(sourceName?sourceName+' ':'')+'Sınır Akıncıları → '+district(targetId).name+' 3 saatlik kuşatması!')
+  eventLog(r,(sourceName?sourceName+' ':'')+'Sınır Akıncıları → '+district(targetId).name+' saat başı kuşatması!')
  }
 }
 

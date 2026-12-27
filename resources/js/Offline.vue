@@ -15,7 +15,7 @@ import {ARMY_ROSTER,COMMANDER_CLASSES,WEATHER_SEQUENCE,WEATHER_META,isTroopUnloc
 import {victoryGoals47} from './game/victory47'
 import {stars46} from './game/stars46'
 import Harbor46 from './Harbor46.vue'
-import {coast46,ships46,portCost46,portKeep46,portTime46,provincePortDistrict} from './game/ports46'
+import {coast46,ships46,portCost46,portKeep46,portTime46,provincePortDistrict,ISLAND_LOCKED_START_PROVINCES} from './game/ports46'
 import SeaBattle45 from './SeaBattle45.vue'
 import {seaStart45,seaRound45,estimateNavalWinPct,hull45,ensureFleet,fleetStatus,applySeaOutcomeToFleet,shipMaxHpFor,type Sea45,type FleetShip} from './game/naval45'
 import CityCampaign44 from './CityCampaign44.vue'
@@ -35,7 +35,7 @@ import {getArmyScale,headcountOf,formatMen,formatForce,ISTANBUL_REQUIRED_MEN} fr
 import {completedRegions,regionDefenseBonusPct} from './game/regions7'
 import {computeSeaRoute,seaRouteKm,checkSeaCorridor,type SeaCorridorInfo} from './game/seaRoutes'
 import {defaultEntitlements,triggerNativePurchase,triggerNativeRestore,syncNoAdsToNative,maybeShowInterstitial,checkNativePurchases,STORE_PACKAGES,type StoreSku,type Entitlements} from './game/platformStore'
-import {GOLD_REWARD91,RESOURCE_REWARD91,GOLD_DAILY_LIMIT91,RESOURCE_DAILY_LIMIT91,FREE_CHEST_DAILY_LIMIT91,rewardLimits91,normalizeRewards91,consumeReward91,spent93,scopeRewards93,rewardDay91,type ResourceAdKind} from './game/rewards91'
+import {GOLD_REWARD91,RESOURCE_REWARD91,GOLD_DAILY_LIMIT91,RESOURCE_DAILY_LIMIT91,FREE_CHEST_DAILY_LIMIT91,rewardLimits91,normalizeRewards91,consumeReward91,spent93,scopeRewards93,rewardDay91,resourceRewardForKeep96,type ResourceAdKind} from './game/rewards91'
 import {troopDiversityFromCounts,troopDiversityFromSoldiers,evaluateIstanbulArmyFit} from './game/armyDiversity'
 import {pickNextTip} from './game/tips70'
 import {buildCastleLayers} from './game/fortTiers72'
@@ -104,9 +104,9 @@ function openResourceInfo(i:number){
 const types=ARMY_ROSTER
 const orders=['Hücum','Kuleleri sustur','Kalkan düzeni','Topçu barajı','Hilal baskını']
 
-type Board=InstanceType<typeof Battlefield>['$props']['board'] & {level?:number,sortie?:boolean,defending?:boolean}
+type Board=InstanceType<typeof Battlefield>['$props']['board'] & {level?:number,sortie?:boolean,defending?:boolean,max_rounds?:number}
 type War={defended46?:boolean,unattended?:boolean,id:number,round:number,start:number,next:number,status:'active'|'won'|'lost',board:Board,order:number,usedOrders:number[],orderHistory:number[],lastCombo?:string,bounty:boolean,volley?:number,bot?:number,ambushed?:boolean,istanbulStage?:string}
-type March={ship46?:number,coastal46?:boolean,port46?:number,seaRoute45?:boolean,seaDone45?:boolean,sea45?:Sea45,halt45?:number,fast45?:boolean,ambushChecked?:boolean,ambushed?:boolean,istanbulStage?:string,id:number,from:number,sent:number,end:number,bounty:boolean,boost:boolean,troops:number[]}
+type March={queue95?:boolean,ship46?:number,coastal46?:boolean,port46?:number,seaRoute45?:boolean,seaDone45?:boolean,sea45?:Sea45,halt45?:number,fast45?:boolean,ambushChecked?:boolean,ambushed?:boolean,istanbulStage?:string,id:number,from:number,sent:number,end:number,bounty:boolean,boost:boolean,troops:number[]}
 type Job={site:string,start:number,end:number,temp?:boolean,video44?:boolean,speedAds?:number,origDur?:number}
 type Training={type:number,end:number,slot:number,duration:number}
 type ModalKind=''|'build'|'army'|'treasury'|'divan'|'istanbul'|'quiz'|'targets'|'ranks'|'help'|'privacy'|'changelog'
@@ -203,7 +203,7 @@ const defaults={
  fatih:{rumeli:false,donanma:false,halic:false,dis_sur:false,ic_kale_1:false,ic_kale_2:false,fatih_son:false,lagimci:false,sahi:false} as Record<string,boolean>,
  uprising:createUprisingState() as UprisingState,
  fatihFinaleSeen:false,
- war:null as War|null,jobs:[] as Job[],training:[] as Training[],march:null as March|null,permits:0,crowned:[] as number[],helper:0,ads:0,edict:0,edictUntil:0,
+ war:null as War|null,jobs:[] as Job[],training:[] as Training[],march:null as March|null,permits:0,crowned:[] as number[],firstCrowned:[] as number[],helper:0,ads:0,edict:0,edictUntil:0,
  world:newRealm([home],now.value)
 }
 
@@ -232,7 +232,7 @@ function migrate(v:any){
  state.fatihFinaleSeen=Boolean(v?.fatihFinaleSeen)
  if(!Array.isArray(state.warHistory))state.warHistory=[]
  if(!Array.isArray(state.regionsAwarded))state.regionsAwarded=[]
- if(state.march2&&Array.isArray(state.march2.troops))state.march2.troops=Array.from({length:ARMY_ROSTER.length},(_,i)=>Number(state.march2!.troops[i])||0)
+ if(state.march2&&Array.isArray(state.march2.troops)){state.march2.queue95=true;state.march2.troops=Array.from({length:ARMY_ROSTER.length},(_,i)=>Number(state.march2!.troops[i])||0)}
  else state.march2=null
  state.projects44={...(v.projects44||{})}
  state.auto44=Boolean(v?.auto44)
@@ -240,6 +240,7 @@ function migrate(v:any){
  state.record44={defended:0,tactics:0,quizRight:0,navalWins:0,bestStreak:0,islandsWon:0,ambushSurvived:0,maxMen:0,diplomaticWins:0,...(v.record44||{})}
  if(!Array.isArray(state.medals44))state.medals44=[]
  if(!Array.isArray(state.awarded43))state.awarded43=[]
+ state.firstCrowned=[...new Set([...(Array.isArray(v?.firstCrowned)?v.firstCrowned:[]),...(Array.isArray(state.crowned)?state.crowned:[]),...(Array.isArray(state.awarded43)?state.awarded43:[])])]
  if(!state.crowned.includes(state.flag43))state.flag43=0
  if(!state.origin42)state.origin42=district(state.owned[0])?.province_id||1
  if(isExisting&&v.founded===undefined)state.founded=true
@@ -310,7 +311,7 @@ function migrate(v:any){
    delete (state as any).job;delete (state as any).end
  }
  if(state.commander===4&&state.levels.keep<60)state.commander=0
- if(!state.world.raid&&(state.world.attackAt%10800000!==0||state.world.attackAt>Date.now()+10800000))state.world.attackAt=(Math.floor(Date.now()/10800000)+1)*10800000
+ if(!state.world.raid&&(state.world.attackAt%3600000!==0||state.world.attackAt>Date.now()+3600000))state.world.attackAt=(Math.floor(Date.now()/3600000)+1)*3600000
  state.appVersion=releaseMeta.versionName
  state.appBuild=releaseMeta.versionCode
  return state
@@ -358,7 +359,7 @@ function finishSetup(payload:{hanlik:string,districtId:number}){
  s.owned=[payload.districtId]
  s.bag=[50,50,50,50]
  s.troops=zeroTroops();s.troops[0]=9;s.auto44=true;s.autoUnit44=0
- s.levels=starterLevels()
+ Object.assign(l,starterLevels())
  s.commander=0
  s.adWorkers=0
  s.askedQuiz=[]
@@ -428,9 +429,9 @@ function discover(){
  if(now.value<s.cache)return
  s.cache=Date.now()+3*3600000
  const c=grantChests(1)
- loot([12,9,8,6]);s.xp+=20
+ const paid=loot([12,9,8,6]);s.xp+=20
  playSfx(c?'chest':'coin')
- tell(c?'Gizli hazine · +1 sandık · +20 XP':'Gizli hazine · +45🪙 +40🌾 +30🪵 +20🪨 (Sandık kotası: '+s.chestsEarned+'/'+s.owned.length+')')
+ tell('Gizli hazine · '+(c?'+1 sandık · ':'')+'+20 XP · +'+paid.join(' / +'))
 }
 const expeditionDay=()=>Math.floor((Date.now()+10800000)/86400000)
 function embark(route:number){
@@ -444,12 +445,12 @@ function recover(){
  const x=s.expedition
  if(!x.end||Date.now()<x.end)return
  const want=[1,2,4][x.route]
- const got=grantChests(want)
+ const got=grantChests(want,true)
  const goldSub=(want-got)*45
  if(goldSub>0)gain([goldSub,Math.round(goldSub*.7),Math.round(goldSub*.6),Math.round(goldSub*.5)])
  s.xp+=want*15;x.end=0;x.day=expeditionDay()
  playSfx(got?'chest':'coin')
- tell(got?'Kayıp Sancak · +'+got+' sandık'+(goldSub?' +'+goldSub+'🪙':''):'Kayıp Sancak · +'+goldSub+'🪙 (Sandık kotası dolu · Yeni ilçe fethet!)')
+ tell(got?'Kayıp Sancak · +'+got+' sandık'+(goldSub?' +'+goldSub+'🪙':''):'Kayıp Sancak · +'+goldSub+'🪙')
  reminders()
 }
 
@@ -462,17 +463,17 @@ function recover(){
   const uint=(x:number)=>Number.isSafeInteger(x)&&numeric(x)
   const ids=(a:number[])=>Array.isArray(a)&&a.length<=973&&a.every(id=>district(id))
   const r=v.world
-  if(!v.expedition||![v.expedition.route,v.expedition.end,v.expedition.day,v.istanbul,v.cache].every(uint)||v.expedition.route>2||!ids(v.owned)||v.owned[0]!==home||!Array.isArray(r.lands)||r.lands.length!==4||!r.lands.every(ids)||
+  if(!v.expedition||![v.expedition.route,v.expedition.end,v.expedition.day,v.istanbul,v.cache].every(uint)||v.expedition.route>2||!ids(v.owned)||!v.owned.length||!v.owned.includes(v.capital)||!Array.isArray(r.lands)||r.lands.length!==4||!r.lands.every(ids)||
     new Set([...v.owned,...r.lands.flat()]).size!==v.owned.length+r.lands.flat().length||
     !Array.isArray(r.log)||!r.log.every(x=>typeof x==='string')||
     (r.raid&&(!v.owned.includes(r.raid.id)||(r.raid.bot!==-1&&!factions[r.raid.bot])||!uint(r.raid.strength)||r.raid.strength>145||!uint(r.raid.end)))||
-    !Object.keys(sites).every(k=>uint(v.levels[k])&&v.levels[k]<=81)||!v.levels.keep||
+    !Object.keys(sites).every(k=>uint(v.levels[k])&&v.levels[k]<=81)||
     ![v.bag,v.troops,v.daily,v.bank].every(a=>Array.isArray(a)&&a.length===(a===v.daily?3:a===v.troops?types.length:4)&&a.every(numeric))||
-    !v.troops.every(uint)||v.troops.reduce((a,b)=>a+b,0)>249||
+    !v.troops.every(uint)||v.troops.reduce((a,b)=>a+b,0)>504||
     ![r.turn,r.next,r.attackAt,v.helper,v.permits,v.edict,v.edictUntil,v.ads,v.week,v.weekly,v.wins,v.last,v.scout,v.points,v.day,v.chain,v.chests,v.quiz].every(uint)||
     !Array.isArray(v.crowned)||!v.crowned.every(x=>province(x))||
-    !Array.isArray(v.jobs)||v.jobs.length>5||!v.jobs.every(j=>Object.keys(sites).includes(j.site)&&uint(j.start)&&uint(j.end))||
-    !Array.isArray(v.training)||v.training.length>249||!v.training.every(t=>uint(t.type)&&t.type<types.length&&uint(t.slot)&&t.slot<249&&uint(t.end))||
+    !Array.isArray(v.jobs)||v.jobs.length>Object.keys(sites).length||!v.jobs.every(j=>Object.keys(sites).includes(j.site)&&uint(j.start)&&uint(j.end))||
+    !Array.isArray(v.training)||v.training.length>504||!v.training.every(t=>uint(t.type)&&t.type<types.length&&uint(t.slot)&&t.slot<504&&uint(t.end))||
     ![v.claimed,v.bonus,v.boost].every(k=>typeof k==='boolean'))throw Error()
   const save=Object.fromEntries(Object.keys(defaults).map(k=>[k,v[k as keyof typeof defaults]]))
   localStorage.setItem(key+'-before-restore',JSON.stringify(s))
@@ -534,7 +535,7 @@ alignBuildings()
 const total=(a:number[])=>a.reduce((a,b)=>a+b,0)
 const army=computed(()=>total(s.troops))
 // Expedition army capacity scales up at EVERY castle level! (keep=0 still holds all 9 starter troops)
-const armyCapacity91=computed(()=>Math.max(9,8+(l.keep-1)*2)+l.house)
+const armyCapacity91=computed(()=>9+2*l.keep+l.house)
 const capacity=computed(()=>armyCapacity91.value*(s.entitlements.secondArmy?2:1))
 const deployedCount91=computed(()=>total(s.march?.troops||[])+total(s.march2?.troops||[])+(s.war?.status==='active'&&!s.war.board.defending?s.war.board.soldiers.length:0))
 function expeditionTroops91(){
@@ -642,13 +643,22 @@ function win43(a:War){
 const power=computed(()=>
  Math.min(160,2*l.house)+
  Math.min(180,Math.floor(s.points/60)*2)+
- 4*(l.keep-1)+
+ 4*Math.max(0,l.keep-1)+
  rank.value.current.powerBonus+
  activeCommander.value.allPowerBonus+
  (s.fatih.rumeli?8:0)+Math.round(boost43(0)*100)
 )
-const armor=computed(()=>Math.min(52,Math.round(l.fence*.94+(l.keep-1)*0.45+activeCommander.value.armorBonus)))
-function structure(k:string,n=l[k]){return !n?0:k==='keep'?1200+n*280:(k==='fence'?160:65)*n}
+const armor=computed(()=>Math.min(52,Math.round(l.fence*.94+Math.max(0,l.keep-1)*0.45+activeCommander.value.armorBonus)))
+// Base Keep defense HP table — strictly positive even at Keep Lv. 0 (0→1200, 1→1600, 2→2100, 5→3500, 10→6000)
+function keepBaseDefenseHp(keepLv:number):number{
+ const k=Math.max(0,Math.trunc(Number(keepLv)||0))
+ if(k===0)return 1200
+ if(k===1)return 1600
+ if(k===2)return 2100
+ if(k<=5)return Math.round(2100+(k-2)*(1400/3))
+ return 1000+k*500
+}
+function structure(k:string,n=l[k]){return k==='keep'?keepBaseDefenseHp(n):(!n?0:(k==='fence'?160:65)*n)}
 const deployment=computed(()=>s.march?.troops||zeroTroops())
 const defense=computed(()=>total(Object.keys(sites).map(k=>structure(k))))
 const jobs=computed(()=>Object.fromEntries(s.jobs.map(j=>[j.site,left(j.end)])))
@@ -668,12 +678,12 @@ function spanTime(ms:number){
  const m=Math.ceil(ms/60000)
  return [m>=1440?Math.floor(m/1440)+' gün':'',m>=60&&m%1440>=60?Math.floor(m%1440/60)+' sa':'',m%60?m%60+' dk':''].filter(Boolean).join(' ')
 }
-const lockedSites=computed(()=>Object.fromEntries(Object.keys(sites).map(k=>[k,l[k]===0&&l.keep<(siteMinKeep[k]||1)])))
-// Reconcile Keep upgrade permits so 1st conquered province unlocks Lv. 0→1 and 81st (İstanbul) unlocks Lv. 81!
-const keepPermits=computed(()=>Math.max(s.permits,Math.max(0,Math.min(81,s.crowned.length)-l.keep-Number(s.jobs.some(j=>j.site==='keep')))))
+const lockedSites=computed(()=>Object.fromEntries(Object.keys(sites).map(k=>[k,k!=='keep'&&l[k]===0&&l.keep<(siteMinKeep[k]||1)])))
+// Reconcile Keep upgrade permits strictly from FIRST-EVER conquered provinces (no duplicate permits from re-conquest!)
+const keepPermits=computed(()=>Math.max(s.permits,Math.max(0,Math.min(81,s.firstCrowned.length)-l.keep-Number(s.jobs.some(j=>j.site==='keep')))))
 function syncPermits(){
  const keepBuilding=Number(s.jobs.some(j=>j.site==='keep'))
- const earnedCap=Math.min(81,s.crowned.length)
+ const earnedCap=Math.min(81,s.firstCrowned.length)
  const needed=Math.max(0,earnedCap-l.keep-keepBuilding)
  if(s.permits<needed)s.permits=needed
 }
@@ -782,7 +792,7 @@ autoDeposit()
 function loot(items:number[]){
   return items.map((v,i)=>{
     const actual=Math.min(Math.max(0,Math.floor(v)),Math.max(0,bagCaps.value[i]-s.bag[i]))
-    s.bag[i]=Math.min(bagCaps.value[i],s.bag[i]+actual)
+    if(actual>0)s.bag[i]+=actual
     return actual
   })
 }
@@ -919,14 +929,20 @@ function scout(){
   if(sid&&!s.scoutedIds.includes(sid))s.scoutedIds.push(sid)
   s.scout=0;s.scoutTargetId=0
   const got=grantChests(1);if(!got)gain([45,35,30,25]);s.daily[1]++;s.xp+=15;playSfx(got?'chest':'coin')
-  tell(got?sName+' keşfinden 1 sandık + 15 XP geldi':sName+' keşfinden ganimet geldi (Sandık kotası '+s.chestsEarned+'/'+s.owned.length+')')
+  tell(got?sName+' keşfinden 1 sandık + 15 XP geldi':sName+' keşfinden ganimet geldi')
   reminders()
  }
+}
+function chestPayout95(){
+ const reward=[8+Math.floor(Math.random()*8),10,7,6]
+ const paid=loot(reward)
+ reward.forEach((amount,i)=>{s.delivery93[i]+=amount-paid[i]})
+ return paid
 }
 function openChest(){
  if(!s.chests)return
  if(s.bag.every((v,i)=>v>=bagCaps.value[i]))return tell('Depolar dolu · Sandığın saklandı, önce harca veya depo yükselt!')
- const paid=loot([8+Math.floor(Math.random()*8),10,7,6])
+ const paid=chestPayout95()
  s.chests--
  chestAnim.value={id:Date.now()+Math.random(),rewards:[paid[0]||0,paid[1]||0,paid[2]||0,paid[3]||0],batchCount:1}
  playSfx('select')
@@ -938,7 +954,7 @@ function openAllChests(){
  const totalPaid:[number,number,number,number]=[0,0,0,0]
  let opened=0
  while(s.chests>0&&!s.bag.every((v,i)=>v>=bagCaps.value[i])){
-  const paid=loot([8+Math.floor(Math.random()*8),10,7,6])
+  const paid=chestPayout95()
   totalPaid[0]+=paid[0]||0
   totalPaid[1]+=paid[1]||0
   totalPaid[2]+=paid[2]||0
@@ -959,7 +975,7 @@ function claimVictory47(type:number){
   if(type===0){if(s.victory47.bank>0)s.victory47.bank--;if(s.wins>=goal.max)s.victory47.series++}
   else if(type===1)s.victory47.weekly++
   else s.victory47.mission++
-  const got=grantChests(goal.amount)
+  const got=grantChests(goal.amount,true)
   if(!got)gain([45,35,30,25])
   playSfx(got?'chest':'coin');tell((type===0?'Serhat serisi':goal.name)+(got?' · +'+got+' sandık':' · malzeme ödülü')+' · Yeni hedef açıldı')
 }
@@ -967,7 +983,7 @@ function claim(){
  if(ready.value){
   s.claimed=true
   const want=2+Number(s.chain%7===0)
-  const got=grantChests(want)
+  const got=grantChests(want,true)
   if(got<want)gain([(want-got)*40,(want-got)*30,(want-got)*25,(want-got)*20])
   s.xp+=30;playSfx(got?'chest':'coin')
   tell(got?'Günlük +'+got+' sandık + 30 XP eklendi':'Günlük malzeme ödülü + 30 XP (Yeni sandık için ilçe fethet!)')
@@ -995,16 +1011,25 @@ function crowns(){
  if(!s.founded)return
  for(const id of s.crowned)grant43(s,id,bagCaps.value[0])
  for(const g of progress.value)if(g.have===g.ids.length&&!s.crowned.includes(g.id)){
-  s.crowned.push(g.id);s.permits+=Number(l.keep+s.permits+Number(s.jobs.some(j=>j.site==='keep'))<81);s.xp+=60
-  grant43(s,g.id,bagCaps.value[0])
-  eventLog(s.world,g.name+' ili tamamen fethedildi · +60 XP')
+  s.crowned.push(g.id)
+  if(!s.firstCrowned.includes(g.id)){
+   s.firstCrowned.push(g.id)
+   s.permits+=Number(l.keep+s.permits+Number(s.jobs.some(j=>j.site==='keep'))<81)
+   s.xp+=60
+   grant43(s,g.id,bagCaps.value[0])
+   eventLog(s.world,g.name+' ili tamamen fethedildi · +1 İç Kale hakkı · +60 XP')
+  }else{
+   s.xp+=20
+   loot([20,15,15,10])
+   eventLog(s.world,g.name+' ili yeniden kurtarıldı · +20 XP')
+  }
  }
  // Award 7 Geographical Regions ("Bölge Fatihi") title, rewards, and permanent +8% defense bonus!
  for(const reg of completedRegions(s.crowned)){
   if(!s.regionsAwarded.includes(reg.id)){
    s.regionsAwarded.push(reg.id)
    loot([reg.rewardGold,0,0,0])
-   const gotRegChests=grantChests(reg.rewardChests)
+   const gotRegChests=grantChests(reg.rewardChests,true)
    s.xp+=150
    eventLog(s.world,'★ '+reg.title+' unvanı kazanıldı! (+%'+reg.defenseBonusPct+' Kalıcı Kale Savunması)')
    if(!s.war){
@@ -1021,7 +1046,7 @@ function crowns(){
 }
 const frontIds=computed(()=>front.value.map(d=>d.id))
 // Commit to one province at a time, using the most recent eligible envoy after conquest.
-const scoutQuota=computed(()=>Math.min(5,1+Math.floor((l.keep-1)/2)))
+const scoutQuota=computed(()=>Math.min(5,1+Math.ceil(l.keep/2)))
 const scoutRemaining=computed(()=>Math.max(0,scoutQuota.value-s.daily[1]))
 const scoutArea=computed(()=>{
  if(plan.value.closed)return s.origin42
@@ -1076,11 +1101,11 @@ function provinceSupport(id:number){
  if(!provinceCenterIds.has(id))return 1.0
  const rem=unconqueredSubs(id)
  // Unweakened Province Center (İl Merkezi) gets MASSIVE reinforcements from every unconquered district!
- return rem>0?4.0+rem*1.5:l.keep===1?1.12:1.3
+ return rem>0?4.0+rem*1.5:l.keep<=1?1.12:1.3
 }
 function ringResistance(provinceId:number){
  if(provinceId===34)return Math.max(1.25,4.0-conquestPct.value*3.0)
- if(MARMARA_RING.has(provinceId))return 1+Math.min(.35,(l.keep-1)*.035)*(1-conquestPct.value)
+ if(MARMARA_RING.has(provinceId))return 1+Math.min(.35,Math.max(0,l.keep-1)*.035)*(1-conquestPct.value)
  return 1.0
 }
 function castle(id:number){
@@ -1098,7 +1123,7 @@ function castle(id:number){
  const reinforcement=rival===undefined?1:1.1+Math.min(.18,s.world.lands[rival].length*.001)
  const mult=(1+(stars46(pid)-4)*.025)*ringMult*provMult*halicCut*late*capital*reinforcement*(kind==='field'?1.07:kind==='fatih'?1.025:1.14)
  // Even a large first province can be taken by the starting garrison.
- const safety=l.keep===1?Math.min(1,(kind==='field'?1580:1940)/((f.keep+2*f.tower+f.fence)*mult)):1
+ const safety=l.keep<=1?Math.min(1,(kind==='field'?1580:1940)/((f.keep+2*f.tower+f.fence)*mult)):1
  return {
   ...f,
   ringMult:Number(ringMult.toFixed(2)),
@@ -1409,7 +1434,8 @@ const siegeBrief=computed(()=>{
   const depth=startCount>24?Math.max(.25,Math.sqrt(24/startCount)):1
   const effArm=1-armor.value/100
 
-  for(let round=1;round<=6;round++){
+  const simMaxRounds=(id===istanbulId||(cities44.includes(d.province_id)&&provinceCenterSet.has(id)))?8:6
+  for(let round=1;round<=simMaxRounds;round++){
    const hasStructs=fence>0||wall2>0||hp.slice(1).some(h=>h>0)
    const o=hasStructs?1:0
    let wallShock=false
@@ -1471,14 +1497,14 @@ const siegeBrief=computed(()=>{
   const dmgRatio=Math.max(0,Math.min(1,(totalHp-remHp)/Math.max(1,totalHp)))
   const rawAlive=units.filter(u=>u.hp>0).length
   const won=hp[0]<=0
-  // Minimum 30% attacker casualty law on every siege (final gate breach attrition)
-  const minDead=startCount>1?Math.min(startCount-1,Math.ceil(startCount*0.30)):0
-  const estLost=won?Math.max(startCount-rawAlive,minDead):Math.max(startCount-rawAlive,Math.ceil(startCount*0.70))
+  // Minimum 25% attacker casualty law on every siege (updated from 30% per v0.96 spec)
+  const minDead=startCount>1?Math.min(startCount-1,Math.ceil(startCount*0.25)):0
+  const estLost=won?Math.max(startCount-rawAlive,minDead):Math.max(startCount-rawAlive,Math.ceil(startCount*0.75))
   const alive=Math.max(won?1:0,startCount-estLost)
   const survRatio=alive/startCount
   const lossPct=Math.round((estLost/startCount)*100)
   let ch=won
-   ? Math.round(Math.min(96,58+(Math.min(0.70,survRatio)/0.70)*38))
+   ? Math.round(Math.min(96,58+(Math.min(0.75,survRatio)/0.75)*38))
    : Math.round(Math.max(5,Math.min(52,5+dmgRatio*47)))
   if(subLeft>0)ch=Math.min(ch,12)
   return {won,survRatio,dmgRatio,chance:ch,estLost,lossPct}
@@ -1672,7 +1698,7 @@ function confirmAttack(){
   return
  }
  if(!s.march)s.march=marchObj
- else s.march2=marchObj
+ else {marchObj.queue95=true;s.march2=marchObj}
  reminders()
  if(useSea){
   playSfx('ship_depart')
@@ -1773,15 +1799,19 @@ function buildRaidUnits(strength:number):number[]{
  return units
 }
 
+function buildPlayerDefenseLayers(id:number){
+ const {level,keep,tower,fence}=fort(id,l.keep,s.owned.length)
+ const bonus=Math.max(0,defense.value-structure('keep'))
+ const extraFort=Math.max(0,keep-960-120*level)
+ const baseKeep=Math.max(1200,Math.round((keepBaseDefenseHp(l.keep)+Math.floor(bonus*.58)+extraFort)*(1+boost43(1))))
+ const baseTower=Math.max(0,tower+Math.floor(bonus*.12))
+ const baseWall=Math.max(0,fence+Math.floor(.18*bonus)+135+l.fence*35)
+ return {level,layers:buildCastleLayers(baseKeep,baseTower,baseWall,level,theater(id))}
+}
 const raidThreat=computed(()=>{
  const raid=s.world.raid
  if(!raid)return null
- const {level,keep,tower,fence}=fort(raid.id,l.keep,s.owned.length)
- const bonus=defense.value-structure('keep')
- const baseKeep=Math.round(((keep+Math.floor(bonus*.58+structure('keep')-960-120*level))*1.24+240)*(1+boost43(1)))
- const baseTower=tower+Math.floor(bonus*.12)
- const baseWall=fence+Math.floor(.18*bonus)+135+l.fence*35
- const layers=buildCastleLayers(baseKeep,baseTower,baseWall,level,theater(raid.id))
+ const {layers}=buildPlayerDefenseLayers(raid.id)
  const units=buildRaidUnits(raid.strength)
  const enemyWinAuto=estimateDefenseEnemyWinPct(raid.id,units,layers.hp,layers.outerWall,false,6,layers.innerWall)
  const enemyWinActive=estimateDefenseEnemyWinPct(raid.id,units,layers.hp,layers.outerWall,true,6,layers.innerWall)
@@ -1794,13 +1824,12 @@ const raidThreat=computed(()=>{
 
 function battle(id:number,units:number[],bot?:number,march?:March){
  const defending=bot!==undefined
- const {level,keep,tower,fence,sortie}=defending?fort(id,l.keep,s.owned.length):castle(id)
- const bonus=defending?defense.value-structure('keep'):0
- const baseKeep=defending?Math.round(((keep+Math.floor(bonus*.58+structure('keep')-960-120*level))*1.24+240)*(1+boost43(1))):keep
- const baseTower=tower+Math.floor(bonus*.12)
- const baseWall=fence+Math.floor(.18*bonus)+(defending?135+l.fence*35:0)
+ const defBuild=defending?buildPlayerDefenseLayers(id):null
+ const atkCastle=!defending?castle(id):null
+ const level=defending?defBuild!.level:atkCastle!.level
+ const sortie=defending?fort(id,l.keep,s.owned.length).sortie:atkCastle!.sortie
  const scen=theater(id)
- const layers=buildCastleLayers(baseKeep,baseTower,baseWall,level,scen,march?.istanbulStage)
+ const layers=defending?defBuild!.layers:buildCastleLayers(atkCastle!.keep,atkCastle!.tower,atkCastle!.fence,level,scen,march?.istanbulStage)
  const max=layers.hp.slice()
  const wall=layers.outerWall
  const wall2=layers.innerWall
@@ -1811,8 +1840,9 @@ function battle(id:number,units:number[],bot?:number,march?:March){
  const hasStructs=wall>0||wall2>0||max.slice(1).some(h=>h>0)
  const firstPosture=defending?nextEnemyRaidIntent(1,id+s.world.turn):nextEnemyCastlePosture(1,id+s.owned.length,hasStructs)
  const initEnemyWinPct=defending?estimateDefenseEnemyWinPct(id,soldiers,max,wall,false,6,wall2):undefined
+ const initMaxRounds=(!defending&&(id===istanbulId||(cities44.includes(district(id).province_id)&&provinceCenterSet.has(id))))?8:6
  s.war={id,bot,round:0,start:now.value,next:now.value+6500,status:'active',order:1,usedOrders:[],orderHistory:[],lastCombo:'',bounty:!!march?.bounty,ambushed:!!march?.ambushed,istanbulStage:march?.istanbulStage,
- board:{tier:'akin20',naval46:march?.seaDone45?{kind:march.ship46||0,charges:2,queued:false,hull:s.hull45}:undefined,flag43:s.flag43,scenario:scen,level,sortie,defending,max,hp:max.slice(),soldiers,fence:wall,fence_max:wall,wall2,wall2_max:wall2,fort_tier:layers.tier.id,istanbul_stage:march?.istanbulStage,wall_shock:false,power:might,sky:sky.value,march:true,hits:[],shots:[],enemy_posture:firstPosture,tactic_feedback:null,enemy_win_pct:initEnemyWinPct,owner_present:false}}
+ board:{tier:'akin20',max_rounds:initMaxRounds,naval46:march?.seaDone45?{kind:march.ship46||0,charges:2,queued:false,hull:s.hull45}:undefined,flag43:s.flag43,scenario:scen,level,sortie,defending,max,hp:max.slice(),soldiers,fence:wall,fence_max:wall,wall2,wall2_max:wall2,fort_tier:layers.tier.id,istanbul_stage:march?.istanbulStage,wall_shock:false,power:might,sky:sky.value,march:true,hits:[],shots:[],enemy_posture:firstPosture,tactic_feedback:null,enemy_win_pct:initEnemyWinPct,owner_present:false}}
  battleAway46.value=false;modal.value='';ambushModal.value=null;turn.value=undefined;busy.value=false;intro.value=false;realm.value=false;playSfx('horn')
  if(defending)playVoice('koruyun',true)
  else playVoice((id+s.owned.length)%2===0?'allah':'hucum',true)
@@ -1838,12 +1868,7 @@ function resolveExpiredRaid(raid:{bot:number,id:number,end:number,strength:numbe
  const castleName=district(raid.id)?.name||''
  const provName=province(district(raid.id)?.province_id||0)||''
  const foeName=raid.bot>=0&&factions[raid.bot]?factions[raid.bot].name:L('Sınır Akıncıları','Frontier Raiders')
- const {level,keep,tower,fence}=fort(raid.id,l.keep,s.owned.length)
- const bonus=defense.value-structure('keep')
- const baseKeep=Math.round(((keep+Math.floor(bonus*.58+structure('keep')-960-120*level))*1.24+240)*(1+boost43(1)))
- const baseTower=tower+Math.floor(bonus*.12)
- const baseWall=fence+Math.floor(.18*bonus)+135+l.fence*35
- const layers=buildCastleLayers(baseKeep,baseTower,baseWall,level,theater(raid.id))
+ const {layers}=buildPlayerDefenseLayers(raid.id)
  const units=buildRaidUnits(raid.strength)
  const enemyWinPct=estimateDefenseEnemyWinPct(raid.id,units,layers.hp,layers.outerWall,false,6,layers.innerWall)
  const stationed=total(s.troops)
@@ -2113,19 +2138,21 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
   frames.push(copy(b))
   if(!b.hp[0]||!b.soldiers.some(u=>u.hp))break
  }
+ // Metropolitan cities & İstanbul get longer 8-wave battles for richer tactical depth
+ const maxRounds=(!def&&(a.id===istanbulId||(cities44.includes(district(a.id).province_id)&&provinceCenterSet.has(a.id))))?8:6
  // Prepare next wave's enemy tactical posture & live defense threat %
- if(b.hp[0]&&a.round<6&&b.soldiers.some(u=>u.hp)){
+ if(b.hp[0]&&a.round<maxRounds&&b.soldiers.some(u=>u.hp)){
   const hasStructsEnd=(b.fence||0)>0||(b.wall2||0)>0||b.hp.slice(1).some(h=>h>0)
   b.enemy_posture=def
    ? nextEnemyRaidIntent(a.round+1,a.id+s.world.turn)
    : nextEnemyCastlePosture(a.round+1,a.id+s.owned.length,hasStructsEnd)
   if(def){
-   b.enemy_win_pct=estimateDefenseEnemyWinPct(a.id,b.soldiers,b.hp,b.fence||0,manual,Math.max(1,6-a.round),b.wall2||0)
+   b.enemy_win_pct=estimateDefenseEnemyWinPct(a.id,b.soldiers,b.hp,b.fence||0,manual,Math.max(1,maxRounds-a.round),b.wall2||0)
   }
  }
  if(show){turn.value={before,frames};busy.value=true;busyAt46=Date.now();play.value++}
  a.next=now.value+10500
-  if(!b.hp[0]||a.round>=6||!b.soldiers.some(u=>u.hp)){
+  if(!b.hp[0]||a.round>=maxRounds||!b.soldiers.some(u=>u.hp)){
    // If player joined defense battle and stopped giving orders, resolve honestly based on remaining HP
    if(def&&!a.defended46&&a.unattended&&s.owned.length>1&&b.hp[0]>0){
     const pctLeft=b.hp[0]/Math.max(1,b.max[0])
@@ -2135,10 +2162,10 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
     }
    }
    a.status=(def?!!b.hp[0]:!b.hp[0])?'won':'lost'
-   // Guarantee realistic >=30% attacking force casualties on final breach/repel
+   // Guarantee realistic >=25% attacking force casualties on final breach/repel (updated from 30% per v0.96 spec)
    const startSquads=b.soldiers.length
    if(startSquads>1){
-    const minFallen=Math.min(startSquads-1,Math.ceil(startSquads*0.30))
+    const minFallen=Math.min(startSquads-1,Math.ceil(startSquads*0.25))
     let fallen=b.soldiers.filter(u=>!u.hp).length
     if(fallen<minFallen){
      for(let idx=0;idx<b.soldiers.length&&fallen<minFallen;idx++){
@@ -2432,8 +2459,17 @@ function rejectGoldBuyout(){
  tell(L('Teklif reddedildi! '+offer.targetName+' kalesine 24 saat içinde savaş açabilirsin!','Offer rejected! You have 24 hours to launch a siege on '+offer.targetName+'!'))
 }
 
+function launchWaiting95(m:March){
+ if(s.war||s.march?.sea45||document.hidden||startScreen.value||intro.value||!m.queue95||m.end>Date.now())return
+ if(s.march2===m){const first=s.march;s.march=m;s.march2=first}
+ if(s.march!==m)return
+ m.queue95=false
+ m.end=Date.now()
+ tick()
+}
 function tick(){
  now.value=Date.now()
+ if(s.war&&s.march&&!s.march.sea45&&s.march.end<=now.value)s.march.queue95=true
  if(s.delivery93.some(n=>n>0)){
   const received=loot(s.delivery93)
   received.forEach((n,i)=>{if(n)s.delivery93[i]-=n})
@@ -2632,6 +2668,10 @@ function autoResolveExpiredMarch(m:March){
   if(m&&!front.value.some(d=>d.id===m.id)){
    s.troops=s.troops.map((n,i)=>n+(m.troops[i]||0));s.boost ||= m.boost;s.march=null;reminders();tell('Kapalı hedeften ordun geri döndü.')
   }
+  else if(m&&m.end<=now.value&&m.queue95&&!m.sea45){
+   // The player chooses when to begin this siege, including after a reload.
+   if(s.world.raid&&s.world.raid.end<=now.value)repel(false)
+  }
   else if(m&&m.end<=now.value){
    // March arrived: resolve automatically without waiting for player input!
    const missed=document.hidden||startScreen.value||intro.value||now.value-m.end>5000
@@ -2671,6 +2711,7 @@ function autoResolveExpiredMarch(m:March){
   else if(s.march2){
    const m2=s.march2
    if(!front.value.some(d=>d.id===m2.id)){s.troops=s.troops.map((n,i)=>n+(m2.troops[i]||0));s.march2=null}
+   else if(m2.end<=now.value&&m2.queue95){ /* waiting for player */ }
    else if(m2.end<=now.value){
     const missed2=document.hidden||startScreen.value||intro.value||now.value-m2.end>5000
     s.march2=null
@@ -2703,7 +2744,7 @@ function autoResolveExpiredMarch(m:March){
   if(end>now.value)continue
   const id=Number(pid);delete s.projects44[id]
   if(id===0){s.fleet44=true;tell('Donanma teçhizatı hazır')}
-  else if(!s.prepared44.includes(id)){s.prepared44.push(id);const gotPrep=grantChests(1);s.xp+=25;tell(province(id)+' hazırlığı tamamlandı'+(gotPrep?' · +1 sandık':' · +25 XP'))}
+  else if(!s.prepared44.includes(id)){s.prepared44.push(id);const gotPrep=grantChests(1,true);s.xp+=25;tell(province(id)+' hazırlığı tamamlandı'+(gotPrep?' · +1 sandık':' · +25 XP'))}
  }
  for(const [key,port] of Object.entries(s.ports46)){
   if(!port.end||port.end>now.value||!s.owned.includes(Number(key)))continue
@@ -2794,6 +2835,7 @@ function fleetService45(upgrade:boolean){
  s.hull45=100;playSfx('build');tell(upgrade?'Filo güçlendi · '+(s.navy45+1)+' savaş gemisi':'Gemiler onarıldı · Dayanım %100')
 }
 const harborOpen46=ref(false)
+const starterPortExempt=computed(()=>ISLAND_LOCKED_START_PROVINCES.has(s.origin42))
 const activePorts46=computed(()=>s.owned.filter(id=>coast46.has(id)&&(s.ports46[id]?.level||0)>0))
 const maxPortLevel=computed(()=>Math.max(0,...activePorts46.value.map(id=>s.ports46[id]?.level||0)))
 const myFleet=computed(()=>fleetStatus(s,maxPortLevel.value))
@@ -2830,7 +2872,7 @@ function portBuild46(id:number){
  if(existing&&existing!==id){playSfx('error');return tell('Her kıyı ilinde yalnızca 1 liman kurulabilir ('+district(existing).name+').')}
  const port=s.ports46[id]||{level:0,end:0},next=port.level+1
  if(port.end||next>3)return
- if(l.keep<portKeep46(next))return tell('İç Kale Sv.'+portKeep46(next)+' gerekli')
+ if(l.keep<portKeep46(next,starterPortExempt.value))return tell('İç Kale Sv.'+portKeep46(next,starterPortExempt.value)+' gerekli')
  const cost=portCost46(next)
  if(cost.some((v,i)=>s.bag[i]<v))return tell('Liman malzemesi eksik')
  gain(cost.map(v=>-v));s.ports46[id]={level:port.level,end:Date.now()+portTime46(next)}
@@ -2884,7 +2926,7 @@ function medalClaim44(id:number){
  const m=MEDALS_44.find(item=>item.id===id)
  if(!m||s.medals44.includes(id)||m.progress(s,fatihDoneCount.value)<m.need)return
  s.medals44.push(id)
- const gotMed=grantChests(m.chests)
+ const gotMed=grantChests(m.chests,true)
  const addedGold=m.gold?loot([m.gold])[0]:0
  syncScore()
  playSfx('victory')
@@ -2947,10 +2989,11 @@ const resAdsLeft91=(kind:ResourceAdKind)=>{
  return Math.max(0,lim-spent93(rewardLimits91(s,now.value)))
 }
 const goldAdsLeft91=computed(()=>resAdsLeft91('gold'))
+const currentResourceReward96=computed(()=>resourceRewardForKeep96(l.keep))
 const resRewardLabel91=(i:number)=>{
  const kind=RES_AD_KINDS[i]
  const lim=kind==='gold'?GOLD_DAILY_LIMIT91:RESOURCE_DAILY_LIMIT91
- return L(`${s.entitlements.noAds?'Al':'İzle'} · +${RESOURCE_REWARD91} ${resAdLabelTr[i]} (${resAdsLeft91(kind)}/${lim})`,`${s.entitlements.noAds?'Claim':'Watch'} · +${RESOURCE_REWARD91} ${resAdLabelEn[i]} (${resAdsLeft91(kind)}/${lim})`)
+ return L(`${s.entitlements.noAds?'Al':'İzle'} · +${currentResourceReward96.value} ${resAdLabelTr[i]} (${resAdsLeft91(kind)}/${lim})`,`${s.entitlements.noAds?'Claim':'Watch'} · +${currentResourceReward96.value} ${resAdLabelEn[i]} (${resAdsLeft91(kind)}/${lim})`)
 }
 const goldRewardLabel91=computed(()=>resRewardLabel91(0))
 const unownedPackages=computed(()=>STORE_PACKAGES.filter(p=>!s.entitlements[p.key]).sort((a,b)=>(a.sku==='tf_instant_attack'?-1:b.sku==='tf_instant_attack'?1:0)))
@@ -2969,7 +3012,7 @@ type Receipt93={ticket:string,day:number,kind:string}
 let receipts93:Receipt93[]=[]
 try{
  const raw=JSON.parse(localStorage.getItem(receiptKey93)||'[]')
- if(Array.isArray(raw))receipts93=raw.filter(r=>r&&r.day>=rewardDay91()-1).slice(-26)
+ if(Array.isArray(raw))receipts93=raw.filter(r=>r&&r.day>=rewardDay91()-7).slice(-104)
 }catch{}
 let posting93=false
 function saveReceipts93(){try{localStorage.setItem(receiptKey93,JSON.stringify(receipts93))}catch{}}
@@ -2979,7 +3022,10 @@ async function finishReceipts93(){
  try{
   while(receipts93.length){
    const h=receipts93[0]
-   await rewardRequest93('finish',h.kind,h.ticket,h.day,0)
+   if(h.day>=rewardDay91()-7){
+    const ack=await rewardRequest93('finish',h.kind,h.ticket,h.day,0)
+    if(!ack.ok&&!ack.final)return
+   }
    receipts93.shift();saveReceipts93()
   }
  }catch{}finally{posting93=false}
@@ -3012,7 +3058,6 @@ async function reward(kind:string,k=''){
  if(resIdx>=0){
   const rKind=RES_AD_KINDS[resIdx]
   if(resAdsLeft91(rKind)<=0)return tell(L('Ortak 10 kaynak hakkın doldu. Türkiye saatiyle 00.00’da yenilenir.','All 10 shared resource rewards used. Resets at midnight in Türkiye.'))
-  if(bagCaps.value[resIdx]-s.bag[resIdx]<RESOURCE_REWARD91)return tell(L(`500 ${resAdLabelTr[resIdx].toLowerCase()} ödülü için önce depoda yer aç.`,`Make room in storage for the 500 ${resAdLabelEn[resIdx].toLowerCase()} reward.`))
  }
  if(kind==='chest'&&!chestLeft93.value)return tell('Bugünkü 3 sandığını aldın. Yarın yenilenir.')
  credited93=(kind==='speed'&&s.speedCredits93>0)||(kind==='march'&&s.travelCredits93>0)
@@ -3023,6 +3068,7 @@ async function reward(kind:string,k=''){
  if(!rewardAvailable91.value&&!credited93)return tell('Bu cihazda ödüllü video kullanılamıyor.')
  adBusy.value=kind;fastJob.value=k
  if(cloud.uid&&(resIdx>=0||kind==='chest')&&navigator.onLine!==false){
+  await finishReceipts93()
   const ticket=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
   try{
    const v=rewardLimits91(s)
@@ -3103,6 +3149,7 @@ window.addEventListener('akin-reward',(e)=>{
   }else if(result==='march'){
    const trip=[s.march,s.march2].find(t=>t&&t.id+'-'+t.sent===fastJob.value)
    if(!trip||trip.end<=Date.now()||s.war||(trip===s.march2&&s.march?.sea45)){s.travelCredits93++;return tell('Bu sefer bitti. Sonraki sefer hızlandırman ücretsiz.')}
+   trip.queue95=false
    trip.fast45=true
    now.value=Date.now()
    trip.end=now.value-1000
@@ -3130,9 +3177,9 @@ window.addEventListener('akin-reward',(e)=>{
    grantChests(1,true);tell((free93?'Destek':'Ödüllü reklam')+' · +1 sandık')
   }else if(RES_AD_KINDS.includes(result as ResourceAdKind)){
    const ri=RES_AD_KINDS.indexOf(result as ResourceAdKind)
-   const grantArr=[0,0,0,0];grantArr[ri]=RESOURCE_REWARD91
+   const grantArr=[0,0,0,0];grantArr[ri]=currentResourceReward96.value
    const added=loot(grantArr)[ri]
-   const due=RESOURCE_REWARD91-added
+   const due=currentResourceReward96.value-added
    s.delivery93[ri]+=due
    playSfx('coin');tell((free93?'Destek':'Ödüllü reklam')+' · +'+added+' '+resAdLabelTr[ri]+(due?' · Teslim bekliyor: '+due:''))
   }
@@ -3454,11 +3501,13 @@ document.addEventListener('click',(e)=>{
         </button>
         <div v-if="s.march" class="alert-pill march">
           <Flag :size="14"/> <b>{{district(s.march.id).name}}</b> · {{total(s.march.troops)}} {{armyScale.pluralLabel}} {{sailing45?'denizde':'yolda'}} · {{left(s.march.end)}}
+          <button v-if="s.march.queue95&&s.march.end<=now&&!s.march.sea45" class="gold" :disabled="!!s.war||!!s.march?.sea45||!!adBusy" @click="launchWaiting95(s.march)">{{L('Kuşatmayı başlat','Begin siege')}}</button>
           <button v-if="rewardAvailable91&&!s.entitlements.instantAttack&&s.march.end>now&&!s.march.sea45" class="gold" :disabled="!!adBusy" @click="reward('march')"><Play :size="13"/> {{s.travelCredits93?'Ücretsiz':rewardVerb91}} · Hemen ulaş</button>
           <button type="button" class="mini-x" :disabled="!!adBusy" @click="recall(false)">Geri Çağır</button>
         </div>
         <div v-if="s.march2" class="alert-pill march">
           <Flag :size="14"/> <b>2. Ordu → {{district(s.march2.id).name}}</b> · {{total(s.march2.troops)}} {{armyScale.pluralLabel}} · {{left(s.march2.end)}}
+          <button v-if="s.march2.queue95&&s.march2.end<=now&&!s.march2.sea45" class="gold" :disabled="!!s.war||!!s.march?.sea45||!!adBusy" @click="launchWaiting95(s.march2)">{{L('Kuşatmayı başlat','Begin siege')}}</button>
           <button v-if="rewardAvailable91&&!s.entitlements.instantAttack&&s.march2.end>now&&!s.march2.sea45&&!s.march?.sea45" class="gold" :disabled="!!adBusy" @click="reward('march','second')">{{s.travelCredits93?'Ücretsiz':rewardVerb91}} · Hemen ulaş</button>
           <button type="button" class="mini-x" :disabled="!!adBusy" @click="recall(true)">Geri Çağır</button>
         </div>
@@ -3906,8 +3955,8 @@ document.addEventListener('click',(e)=>{
         <div class="win-head">
           <h3><Gift :size="18"/> Hazine · Sandık × {{s.chests}}</h3>
           <div v-if="rewardAvailable91" class="treasury-ad-group">
-            <small style="grid-column:1/-1">Ortak kaynak hakkı {{goldAdsLeft91}}/10 <span v-if="s.delivery93.some(Boolean)">· Teslim bekliyor {{s.delivery93.join(' / ')}}</span></small>
-            <button v-for="i in [0,1,2,3]" :key="'tr_ad_'+i" type="button" class="gold ad-gold-btn" :disabled="!!adBusy||resAdsLeft91(RES_AD_KINDS[i])<=0" @click="reward(RES_AD_KINDS[i])"><component :is="materials[i]" :size="13"/> {{adBusy===RES_AD_KINDS[i]?'…':'+500 '+resAdName(i)}}</button>
+            <small style="grid-column:1/-1">Ortak kaynak hakkı {{goldAdsLeft91}}/10</small>
+            <button v-for="i in [0,1,2,3]" :key="'tr_ad_'+i" type="button" class="gold ad-gold-btn" :disabled="!!adBusy||resAdsLeft91(RES_AD_KINDS[i])<=0" @click="reward(RES_AD_KINDS[i])"><component :is="materials[i]" :size="13"/> {{adBusy===RES_AD_KINDS[i]?'…':'+'+currentResourceReward96+' '+resAdName(i)}}</button>
             <button type="button" class="mint ad-chest-btn" :disabled="!!adBusy||!chestLeft93" @click="reward('chest')"><Play :size="13"/> {{adBusy==='chest'?'Hazırlanıyor…':rewardVerb91+' · +1 sandık ('+chestLeft93+'/3)'}}</button>
           </div>
           <button type="button" class="win-x" @click="modal=''"><X :size="18"/></button>
@@ -3916,6 +3965,7 @@ document.addEventListener('click',(e)=>{
           <span><Sparkles :size="12"/> {{L(panelGuideText.treasury[0],panelGuideText.treasury[1])}}</span>
           <button type="button" class="wg-x" @click="hidePanelGuide('treasury')"><X :size="12"/></button>
         </div>
+        <small v-if="s.delivery93.some(Boolean)" style="color:#f4d490">{{L('Depoda yer açıldıkça teslim edilecek','Pending storage space')}} · {{s.delivery93.map((v,i)=>v?resAdName(i)+' +'+v:'').filter(Boolean).join(' · ')}}</small>
         <Treasury22 @victory="claimVictory47" :state="s" :now="now" :ready="ready" :scout-target="scoutTargetName" :scout-available="!scoutReason" :scout-reason="scoutReason" :scout-left="scoutRemaining" :scout-quota="scoutQuota" @open="openChest" @scout="scout" @claim="claim" @start="embark" @collect="recover"/>
       </div>
     </div>
@@ -3999,7 +4049,7 @@ document.addEventListener('click',(e)=>{
             <h4>İç Kale Sv. {{l.keep}}/81 · Başkent: {{district(s.capital||home)?.name}}</h4>
             <div class="win-meta">
               <span>Dayanım: {{structure('keep')}} {{l.keep<81?'→ '+structure('keep',l.keep+1):''}}</span>
-              <span>Güç: +%{{4*(l.keep-1)}}</span>
+              <span>Güç: +%{{4*Math.max(0,l.keep-1)}}</span>
               <span>Zırh: %{{armor}}</span>
               <span>Ordu: {{capacity}}</span>
               <span>İşçi: {{workers}}</span>
@@ -4263,7 +4313,7 @@ document.addEventListener('click',(e)=>{
     </div>
   </div>
 
-  <Harbor46 v-if="harborOpen46&&!w&&!s.march?.sea45" :s="s" :now="now" :keep="l.keep" @close="harborOpen46=false" @port="portBuild46" @design="shipDesign46" @select="shipSelect46" @repair="repairFleet70" @build-ship="buildShip70"/>
+  <Harbor46 v-if="harborOpen46&&!w&&!s.march?.sea45" :s="s" :now="now" :keep="l.keep" :starter-port-exempt="starterPortExempt" @close="harborOpen46=false" @port="portBuild46" @design="shipDesign46" @select="shipSelect46" @repair="repairFleet70" @build-ship="buildShip70"/>
   <CityCampaign44 v-if="cityOpen44&&!w" :s="s" :now="now" :available="cityAvailable44" :level="l.keep" @service="fleetService45" :focus="cityFocus44" @harbor="harborOpen46=true" @prepare="project44" @close="cityOpen44=false"/>
   <Medals44 v-if="medalsOpen44&&!w" :s="s" @claim="medalClaim44" @close="medalsOpen44=false"/>
   <CompetitionHub70 v-if="hubOpen&&!w" :s="s" :entitlements="s.entitlements" :initial-tab="hubTab" @close="hubOpen=false" @buy="handleBuyPackage" @restore="handleRestorePurchases" @open-alliance="hubOpen=false;realm=true"/>

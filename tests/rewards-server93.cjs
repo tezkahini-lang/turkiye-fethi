@@ -13,6 +13,8 @@ async function api(op,data={}){
 async function test(){
  const state={world:{},owned:[1],levels:{keep:2},bag:[0,2,3,4],troops:Array(10).fill(1),chests:80}
  assert.equal((await api('load')).code,'COMMANDER_MISSING')
+ assert.equal((await api('register',{name:'Test',state:{...state,levels:{keep:-1}}})).status,422)
+ state.levels.keep=0
  const reg=await api('register',{name:'Test',state})
  assert.equal(reg.version,1,JSON.stringify(reg))
  assert.equal((await api('store93',{platform:'android',items:[]})).available,false)
@@ -20,11 +22,14 @@ async function test(){
  assert.equal((await api('save',{state,version:1})).version,2)
  assert.equal((await api('save',{state,version:1})).version,2)
  assert.equal((await api('save',{state:{...state,chests:0},version:1})).status,409)
+ state.levels.keep=2
+ assert.equal((await api('save',{state,version:2})).version,3)
  const claim=(i,mode='hold',kind='gold',day)=>api('reward93',{mode,kind,ticket:String(i).padStart(32,'0'),day})
  const {day}=await claim(0)
  assert((await claim(0,'cancel','gold',day)).ok)
  for(let i=1;i<=9;i++){
   assert((await claim(i)).ok)
+  if(i===1)sql.exec('UPDATE reward93 SET expires=0')
   assert.equal((await claim(i,'finish','gold',day)).used,i)
   assert.equal((await claim(i,'finish','gold',day)).used,i)
  }

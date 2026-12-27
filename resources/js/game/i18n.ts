@@ -1178,7 +1178,7 @@ const PHRASE_RULES: [RegExp, string][] = [
   [/(\d+) kale kaldı\)/g, '$1 castles left)'],
   [/sınır kuşatması!/g, 'border siege!'],
   [/3 saatlik kuşatması!/g, '3-hour siege!'],
-  [/saat başı kuşatması!/g, '3-hour siege!'],
+  [/saat başı kuşatması!/g, 'hourly siege!'],
   [/göreve katıldı\./g, 'joined the crew.'],
   [/Fetih başına \+8 (\S+)/g, '+8 $1 per conquest'],
   [/(\S+) hasarı \+%12/g, '$1 damage +12%'],

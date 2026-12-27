@@ -3,6 +3,16 @@ export const RESOURCE_REWARD91=500
 export const GOLD_DAILY_LIMIT91=10
 export const RESOURCE_DAILY_LIMIT91=10
 export const FREE_CHEST_DAILY_LIMIT91=3
+export function resourceRewardForKeep96(keepLevel:number):number{
+ const k=Math.max(0,Math.trunc(Number(keepLevel)||0))
+ if(k<=2)return 150
+ if(k<=5)return 250
+ if(k<=10)return 350
+ if(k<=20)return 500
+ if(k<=40)return 750
+ if(k<=60)return 1000
+ return 1500
+}
 export type ResourceAdKind='gold'|'food'|'wood'|'stone'
 export const rewardDay91=(at=Date.now())=>Math.floor((at+3*3600000)/86400000)
 export type RewardLimits91={day:number,gold:number,food?:number,wood?:number,stone?:number,freeChest:number}

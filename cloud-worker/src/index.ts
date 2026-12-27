@@ -50,7 +50,7 @@ const valid = (s: any) =>
       new Set(s.owned).size === s.owned.length &&
       s.levels &&
       Number.isInteger(s.levels.keep) &&
-      s.levels.keep > 0 &&
+      s.levels.keep >= 0 && s.levels.keep <= 81 &&
       amounts(s.bag, 4) &&
       (amounts(s.troops, 4) || amounts(s.troops, 10)) &&
       Number.isSafeInteger(s.chests) &&
@@ -141,7 +141,7 @@ function computeRankingStats(st: any) {
   const istStages = ISTANBUL_STAGE_IDS.filter((id) => Boolean(fatih[id])).length
   const istanbul = Boolean(fatih.fatih_son)
   const uprisings = Math.max(0, Number(st?.uprising?.defeated) || 0)
-  const keepLevel = Math.max(1, Number(st?.levels?.keep) || 1)
+  const keepLevel = Math.max(0, Number(st?.levels?.keep ?? 1))
   const wins = Math.max(0, Number(st?.wins) || 0)
   const points =
     Math.max(0, ownedCount - 1) * 30 +
@@ -196,7 +196,7 @@ function mapRankingRow(r: any, rank: number) {
     provinces: Number(r.provinces) || 0,
     regionsCount: Number(r.regions) || 0,
     regions: {},
-    keepLevel: Number(r.keep_level) || 1,
+    keepLevel: Number(r.keep_level ?? 1),
     wins: Number(r.wins) || 0,
     istanbul: Boolean(r.istanbul),
     points: Number(r.points) || 0,
@@ -263,7 +263,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return reply({ ok: true, service: 'turkiye-fethi-cloud', rewardLedger: 1, now: Date.now() })
+      return reply({ ok: true, service: 'turkiye-fethi-cloud', version:'0.96', rewardLedger: 1, now: Date.now() })
     }
 
     if (url.pathname === '/api/akin/rankings' && req.method === 'GET') {
@@ -393,24 +393,33 @@ export default {
         const bucket=kind==='chest'?'chest':'resource',limit=bucket==='chest'?3:10
         const key=[uid,day,bucket,ticket,kind]
         if(mode==='hold'){
-          // A single SQLite statement serializes competing reservations, even on two devices.
+          // Persist any prior device-side claims as deterministic paid ledger rows so two devices can NEVER exceed the shared cap!
           const prior=Math.max(0,Math.min(limit,Math.trunc(Number(x.used)||0)))
+          const seedKind=bucket==='chest'?'chest':'gold'
+          for(let si=0;si<prior;si++){
+            const seedTicket=`legacy-${day}-${bucket}-${si}`.padEnd(32,'0').slice(0,32)
+            await sql('INSERT OR IGNORE INTO reward93(uid,day,bucket,ticket,kind,paid,expires) VALUES(?,?,?,?,?,1,0)',
+              uid,day,bucket,seedTicket,seedKind).run()
+          }
+          // A single SQLite statement serializes competing reservations across devices.
           await sql(`INSERT OR IGNORE INTO reward93(uid,day,bucket,ticket,kind,expires)
             SELECT ?,?,?,?,?,? WHERE
-            (SELECT count(*) FROM reward93 WHERE uid=? AND day=? AND bucket=? AND (paid=1 OR expires>?)) < ?
-            AND (SELECT count(*) FROM reward93 WHERE uid=? AND day=? AND bucket=? AND paid=0 AND expires>?) < ?`,
-            ...key,now+300000,uid,day,bucket,now,limit,uid,day,bucket,now,limit-prior).run()
+            (SELECT count(*) FROM reward93 WHERE uid=? AND day=? AND bucket=? AND (paid=1 OR expires>?)) < ?`,
+            ...key,now+300000,uid,day,bucket,now,limit).run()
           if(Math.random()<0.02)await sql('DELETE FROM reward93 WHERE day<?',today-7).run()
         }else if(mode==='cancel'){
           await sql('DELETE FROM reward93 WHERE uid=? AND day=? AND bucket=? AND ticket=? AND kind=? AND paid=0',...key).run()
           return reply({ok:true})
         }else{
-          await sql('UPDATE reward93 SET paid=1 WHERE uid=? AND day=? AND bucket=? AND ticket=? AND kind=? AND paid=0 AND expires>?',...key,now).run()
+          // Late confirmations may use an unclaimed slot, never displace another active reservation.
+          await sql(`UPDATE reward93 SET paid=1 WHERE uid=? AND day=? AND bucket=? AND ticket=? AND kind=? AND paid=0
+            AND (expires>? OR (SELECT count(*) FROM reward93 WHERE uid=? AND day=? AND bucket=? AND (paid=1 OR expires>?))<?)`,
+            ...key,now,uid,day,bucket,now,limit).run()
         }
         const row=await one('SELECT paid,expires FROM reward93 WHERE uid=? AND day=? AND bucket=? AND ticket=? AND kind=?',...key)
         const counts=await one('SELECT count(*) AS used FROM reward93 WHERE uid=? AND day=? AND bucket=? AND paid=1',uid,day,bucket)
         const ok=!!row&&(mode==='hold'?(!row.paid&&row.expires>now):!!row.paid)
-        return reply({ok,day,used:counts.used,ticket})
+        return reply({ok,day,used:counts.used,ticket,final:mode==='finish'&&(!row||counts.used>=limit)})
       }
 
       if (op === 'save') {
@@ -636,13 +645,15 @@ export default {
         touched = true
         for (let i = 0; i < 4; i++) {
           if (state.bag[i] + bag[i] < 0) throw Error('cost')
-          const l = state.levels
-          const limit =
-            280 +
-            l.keep * 90 +
-            160 * (l[['mint', 'farm', 'mill', 'quarry'][i]] || 0) +
-            [90, 160, 90, 160][i] * (l[['market', 'wind', 'market', 'mine'][i]] || 0) +
-            (i === 1 ? 180 : 140) * (l.barn || 0)
+          const l = state.levels || {}
+          // Exact match to client bagCaps formula in Offline.vue
+          const limits = [
+            1000 + (l.keep || 0) * 110 + (l.mint || 0) * 180 + (l.market || 0) * 100 + (l.barn || 0) * 160,
+            200 + (l.keep || 0) * 90 + (l.farm || 0) * 160 + (l.wind || 0) * 160 + (l.barn || 0) * 180,
+            200 + (l.keep || 0) * 90 + (l.mill || 0) * 160 + (l.market || 0) * 90 + (l.barn || 0) * 140,
+            200 + (l.keep || 0) * 90 + (l.quarry || 0) * 160 + (l.mine || 0) * 160 + (l.barn || 0) * 140,
+          ]
+          const limit = limits[i]
           const credit =
             bag[i] > 0 ? Math.min(bag[i], Math.max(0, limit - state.bag[i])) : bag[i]
           state.bag[i] += credit
@@ -914,8 +925,8 @@ export default {
               if (a.unit >= state.troops.length) return bad('Bu birim için oyunu güncelle.')
               if (
                 state.war ||
-                sum(state.troops) + sum(state.march?.troops || []) + state.training.length >=
-                  8 + 2 * (state.levels.keep - 1) + (state.levels.house || 0)
+                sum(state.troops) + sum(state.march?.troops || []) + sum(state.march2?.troops || []) + (state.training?.length || 0) >=
+                  (9 + 2 * state.levels.keep + (state.levels.house || 0)) * (state.entitlements?.secondArmy ? 2 : 1)
               )
                 return bad('Kışlada yer gerekli.')
               units[a.unit] = 1

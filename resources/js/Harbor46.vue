@@ -7,7 +7,7 @@ import { fleetStatus } from './game/naval45'
 import { L, translateText } from './game/i18n'
 import Ship45 from './Ship45.vue'
 
-const p = defineProps<{ s: any; now: number; keep: number }>()
+const p = defineProps<{ s: any; now: number; keep: number; starterPortExempt?: boolean }>()
 const emit = defineEmits<{ close: []; port: [id: number]; design: [id: number]; select: [id: number]; repair: []; buildShip: [] }>()
 const tab = ref(0)
 
@@ -154,7 +154,7 @@ const icons = [Coins, Wheat, Trees, Mountain]
    <p class="effect46">{{harbor.level?L('Sağlam savaş gemilerinle bu il limanından kıyı ve ada kuşatmalarına çıkabilirsin.','Launch coastal and island sieges from this harbor with your intact warships.'):L('İlk liman kurulduğunda 1 Kadırga suya indirilir ve deniz seferleri açılır.','Building your first harbor launches 1 Galley and unlocks naval campaigns.')}}</p>
    <div class="cost46" v-if="harbor.level<3"><span v-for="(v,i) in cost" :key="i" :class="{poor:s.bag[i]<v}"><component :is="icons[i]" :size="15"/>{{v}}</span></div>
    <button v-if="harbor.end" disabled><Hourglass :size="15"/>{{wait(harbor.end)}}</button>
-   <button v-else :disabled="harbor.level>=3||keep<portKeep46(harbor.level+1)||cost.some((v,i)=>s.bag[i]<v)" @click="emit('port',selected)">{{harbor.level>=3?L('İl limanı tamamlandı','Harbor Maxed'):keep<portKeep46(harbor.level+1)?L('İç Kale Sv.'+portKeep46(harbor.level+1)+' gerekli','Inner Keep Lv.'+portKeep46(harbor.level+1)+' required'):harbor.level?L('Limanı yükselt','Upgrade Harbor'):L('İl limanını kur','Build Harbor')}}<span v-if="harbor.level<3"> · {{Math.pow(harbor.level+1,2)*2}} {{L('dk','min')}}</span></button>
+   <button v-else :disabled="harbor.level>=3||keep<portKeep46(harbor.level+1,!!p.starterPortExempt)||cost.some((v,i)=>s.bag[i]<v)" @click="emit('port',selected)">{{harbor.level>=3?L('İl limanı tamamlandı','Harbor Maxed'):keep<portKeep46(harbor.level+1,!!p.starterPortExempt)?L('İç Kale Sv.'+portKeep46(harbor.level+1,!!p.starterPortExempt)+' gerekli','Inner Keep Lv.'+portKeep46(harbor.level+1,!!p.starterPortExempt)+' required'):harbor.level?L('Limanı yükselt','Upgrade Harbor'):L('İl limanını kur','Build Harbor')}}<span v-if="harbor.level<3"> · {{Math.pow(harbor.level+1,2)*2}} {{L('dk','min')}}</span></button>
  </section>
 </div>
 

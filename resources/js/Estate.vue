@@ -195,7 +195,7 @@ defineExpose({refresh:()=>act()})
 <div class="estate">
   <div class="castle-topbar" v-if="d">
     <div class="ct-left">
-      <span class="ct-name"><Castle :size="16"/> <b>{{home?title(district).split(' · ')[0]:'Kale'}}</b> <em>Sv.{{d.levels.keep||1}}</em></span>
+      <span class="ct-name"><Castle :size="16"/> <b>{{home?title(district).split(' · ')[0]:'Kale'}}</b> <em>Sv.{{d.levels.keep??1}}</em></span>
       <button v-if="home" type="button" class="ct-vassal-btn" :aria-expanded="vassalsOpen" @click="vassalsOpen=!vassalsOpen;playSfx('click')">
         <Crown :size="13"/> {{d.tribute?.count||0}} Diyar
       </button>
@@ -261,7 +261,7 @@ defineExpose({refresh:()=>act()})
   <div v-if="tab===0" class="scene">
     <div class="canvas-wrap">
       <CastleScene
-        :level="d?.levels.keep||1"
+        :level="d?.levels.keep??1"
         :levels="d?.levels"
         :population="d?.population"
         :job="d?.job?.site"

@@ -32,6 +32,8 @@ const names: Record<number, string[]> = {
 }
 
 export const PORT_PROVINCES = new Set(Object.keys(names).map(Number))
+// Starting provinces containing island districts that require Harbor Lv. 1 at Keep Lv. 0 to prevent softlock!
+export const ISLAND_LOCKED_START_PROVINCES = new Set([10, 17])
 export const isPortProvince = (provinceId: number) => PORT_PROVINCES.has(provinceId)
 export const coast46 = new Set(all.filter((d) => names[d.province_id]?.includes(d.name)).map((d) => d.id))
 
@@ -55,5 +57,6 @@ export const ships46 = [
   { name: 'Bombardıman gemisi', role: 'Kıyı kuşatması için ağır havan', note: 'Sur yıkan dev salvo · Kale desteği güçlü', hp: 0.88, speed: 0.98, damage: [1.35, 0.9, 0.82], port: 3, cost: [220, 150, 260, 160], seconds: 360 },
 ]
 export const portCost46 = (level: number) => [60, 30, 90, 55].map((v) => v * level)
-export const portKeep46 = (level: number) => [0, 1, 10, 25][level] || 25
+export const portKeep46 = (level: number, allowStarterLevel0 = false) =>
+  level === 1 && allowStarterLevel0 ? 0 : ([0, 1, 10, 25][level] || 25)
 export const portTime46 = (level: number) => 120000 * level * level

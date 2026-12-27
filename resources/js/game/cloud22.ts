@@ -7,7 +7,7 @@ export const here=!native&&!iosCloud
 const prefix='tf22-'
 let token=localStorage.getItem(prefix+'key')||''
 export let saveKey=here?'akin21-guest':'akin19'
-export const cloud=reactive({storeVerification:{ios:false,android:false},remoteSummary:'',localSummary:'',invalid:false,pending:false,lastSync:0,user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,switching:false,deleting:false,version:0,notice:'',waiting:false})
+export const cloud=reactive({storeVerification:{ios:false,android:false},remoteVersion:0,remoteSummary:'',localSummary:'',invalid:false,pending:false,lastSync:0,user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,switching:false,deleting:false,version:0,notice:'',waiting:false})
 let counter=0
 const waiters=new Map<number,(answer:string)=>void>()
 ;(window as any).akinAnswer=(id:number,value:string)=>waiters.get(id)?.(value)
@@ -175,11 +175,12 @@ function profile(d:any){
  cloud.user=d.name;cloud.uid=d.uid;cloud.team=d.team||'';cloud.version=d.version;saveKey=prefix+d.uid
 }
 function summary93(v:any,at:number){
- return [new Date(at||v?.last||Date.now()).toLocaleString(),L('Kale Sv.','Keep Lv.')+(v?.levels?.keep||1),String(v?.owned?.length||0)+L(' ilçe',' districts'),String(v?.chests||0)+L(' sandık',' chests')].join(' · ')
+ return [new Date(at||v?.last||Date.now()).toLocaleString(),L('Kale Sv.','Keep Lv.')+(v?.levels?.keep??1),String(v?.owned?.length||0)+L(' ilçe',' districts'),String(v?.chests||0)+L(' sandık',' chests')].join(' · ')
 }
 function compare93(d:any){
- cloud.remoteSummary=summary93(d.state,d.updated)
- try{const local=JSON.parse(localStorage.getItem(saveKey)||'{}');cloud.localSummary=summary93(local,local.last)}catch{}
+ cloud.remoteVersion=Number(d.version)||0
+ cloud.remoteSummary=summary93(d.state,d.updated)+` · v${cloud.remoteVersion}`
+ try{const local=JSON.parse(localStorage.getItem(saveKey)||'{}');cloud.localSummary=summary93(local,local.last)+` · v${cloud.version}`}catch{}
 }
 export async function initCloud(offline?:Promise<null>){
  try{
@@ -270,14 +271,18 @@ export async function resolveSave(local:boolean){
  if(cloud.busy||locked)return
  const d=await post('load')
  if(d.uid!==cloud.uid)throw Error(L('Komutan profili eşleşmedi.','Commander mismatch.'))
- if(cloud.remoteSummary&&summary93(d.state,d.updated)!==cloud.remoteSummary){compare93(d);throw Error(L('Bulut kaydı değişti. Tekrar karşılaştır.','Cloud save changed. Compare again.'))}
+ // Strictly compare the server version number so same-summary/same-second updates always force re-confirmation!
+ if((cloud.remoteVersion>0&&Number(d.version)!==cloud.remoteVersion)||(cloud.remoteSummary&&summary93(d.state,d.updated)+` · v${Number(d.version)||0}`!==cloud.remoteSummary)){
+  compare93(d)
+  throw Error(L('Bulut kaydı değişti. Tekrar karşılaştır.','Cloud save changed. Compare again.'))
+ }
  if(local)localStorage.setItem(saveKey+'-previous-cloud',JSON.stringify(d.state))
  if(!local){
   localStorage.setItem(saveKey+'-previous',localStorage.getItem(saveKey)||'')
   deviceCopy(d.uid,d.version,JSON.stringify(d.state))
   cloud.switching=true;localStorage.removeItem(saveKey+'-dirty');location.reload();return
  }
- setVersion(d.version);cloud.conflict=false
+ setVersion(d.version);cloud.remoteVersion=0;cloud.conflict=false
  remember(localStorage.getItem(saveKey)!);await sync()
 }
 export interface OnlineRankingsBoard {

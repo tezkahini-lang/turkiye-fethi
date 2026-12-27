@@ -1131,7 +1131,7 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
       </template>
       <template v-else>
         <div class="order-label">
-          <strong>{{akin?L('Hamle','Turn'):L('Dalga','Wave')}} {{ (round || 0) + 1 }} / {{ board.march ? 6 : 3 }}</strong>
+          <strong>{{akin?L('Hamle','Turn'):L('Dalga','Wave')}} {{ (round || 0) + 1 }} / {{ board.march ? ((board as any).max_rounds || 6) : 3 }}</strong>
           <span v-if="board.enemy_posture" class="intel-tag">⚔ {{board.defending?L('Rakip Hamlesi','Enemy Move'):L('Kale Düzeni','Castle Posture')}}: <b>{{translateText(board.enemy_posture.name)}}</b> · {{translateText(board.enemy_posture.hint)}}</span>
           <span v-else-if="board.defending">{{visibleFence?L(fortTier.outerLabel+' hattını koru','Hold the '+translateText(fortTier.outerLabel)+' line'):visibleWall2?L(fortTier.innerLabel+' hattını tut','Hold the '+translateText(fortTier.innerLabel)+' line'):towersAliveCount>0?L('Kulelerin ateş açıyor','Your towers are firing'):L('İç kaleyi savun!','Defend the Inner Keep!')}}</span>
           <span v-else-if="visibleFence > 0">{{ L('Önce ' + fortTier.outerLabel.toLowerCase() + ' hattını yık!', 'Breach the ' + translateText(fortTier.outerLabel).toLowerCase() + ' line first!') }}</span>
@@ -1140,7 +1140,7 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
           <span v-else>{{hasArtillery?L('İç kale savunması açıldı · Son darbeyi vur!','Inner keep exposed · Strike the final blow!'):L('Kuleler düştü · Asıl kaleye yüklen!','Towers down · Storm the Inner Keep!')}}</span>
           <div class="standards-inline" v-if="!board.defending && board.march && visibleHp[0] && livingCount">
             <b v-if="board.standard">{{board.standard.name==='spring'?L('Bahar','Spring'):L('Şafak','Dawn')}} ({{board.standard.wave}}{{L('. hamle',' turn')}})</b>
-            <template v-else-if="round && round<6">
+            <template v-else-if="round && round<((board as any).max_rounds || 6)">
               <button :disabled="busy" @click="emit('standard','dawn')">☀ {{L('Şafak','Dawn')}} +25%</button>
               <button :disabled="busy" @click="emit('standard','spring')">✦ {{L('Bahar','Spring')}} +35</button>
             </template>
