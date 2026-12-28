@@ -111,6 +111,7 @@ const orders = computed(() => {
     { idx: 2, name: L('Kalkan düzeni','Shield Wall'), desc: L('−%45 hasar · −%15 güç','−45% dmg taken · −15% atk'), icon: Shield },
     { idx: 3, ...slot3 },
     { idx: 4, ...slot4 },
+    { idx: 5, name:L('Takviye','Reserves'), desc:L('+%10 güç','+10% power'), icon:Swords },
   ]
 })
 
@@ -137,7 +138,7 @@ function unitHpY(type: number): number {
 }
 function isOrderSpent(i: number): boolean {
   if (props.board.defending || !props.usedOrders?.length) return false
-  if (props.usedOrders.length >= 5||[0,2,3,4].every(j=>props.usedOrders?.includes(j))) return false // Wave 6 final assault unlocks all
+
   return props.usedOrders.includes(i)
 }
 const akin=computed(()=>props.board.tier==='akin20'||props.board.defending)
@@ -149,7 +150,7 @@ const istanbulBanner=computed(()=>fortTier.value.isIstanbul?getIstanbulStageLabe
 const cards=computed(()=>{
  if(props.board.defending)return defenses.value
  const structuresUp=(props.board.fence??0)>0||(props.board.wall2??0)>0||props.board.hp.slice(1).some(h=>h>0)
- return structuresUp?orders.value:orders.value.filter(o=>o.idx!==1)
+ return structuresUp?orders.value:orders.value.map(o=>o.idx===1?{...o,name:L('İleri','Advance'),desc:L('Normal saldırı','Normal attack')}:o)
 })
 const wear=inject('wear18',ref('classic'))
 const prefix = useId()
@@ -1506,14 +1507,17 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
 
 .report-card {
   width: min(500px, 100%);
-  max-height: 100%;
+  max-height: calc(100dvh - 16px);
   overflow-y: auto;
-  padding: 14px 16px;
-  border-radius: 16px;
+  padding: 10px 13px;
+  border-radius: 14px;
   background: linear-gradient(165deg, #143a41, #0b2329);
   border: 1px solid rgba(244, 200, 117, 0.55);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
   color: #fff4da;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .report-card[data-status='lost'] {
@@ -1523,52 +1527,54 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
 .report-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 0;
 }
 
 .report-head h3 {
   margin: 0;
-  font-size: 17px;
+  font-size: 15px;
+  line-height: 1.15;
   color: #ffe299;
 }
 
 .report-head small {
   float: none;
   color: #bfd6d0;
-  font-size: 12.5px;
+  font-size: 11px;
+  line-height: 1.25;
 }
 
 .icon-win { color: #ffd86b; flex-shrink: 0; }
 .icon-loss { color: #ff8e7a; flex-shrink: 0; }
 
 .report-section {
-  margin: 12px 0;
+  margin: 2px 0;
 }
 
 .sec-label {
   display: block;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 1.4px;
+  letter-spacing: 1.2px;
   color: #a9c7c0;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .pill-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .gain-pill,
 .loss-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 9px;
-  font-size: 12.5px;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 11px;
   font-weight: 700;
   background: rgba(244, 200, 117, 0.14);
   border: 1px solid rgba(244, 200, 117, 0.35);
@@ -1598,18 +1604,18 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
 
 .report-actions {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 2px;
 }
 .report-ad {
   flex: 1;
-  padding: 10px;
-  border-radius: 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
   background: linear-gradient(135deg, #1b7063, #114742);
   border: 1px solid #75e6c3;
   color: #eafff5;
   font-weight: 800;
-  font-size: 13px;
+  font-size: 11.5px;
 }
 .report-close {
   position: sticky;
@@ -1617,13 +1623,19 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
   flex: 1;
   width: 100%;
   margin-top: 0;
-  padding: 11px;
+  padding: 7px 10px;
   border-radius: 10px;
   background: linear-gradient(135deg, #f5ce80, #dfa346);
   color: #1f170b;
   font-weight: 800;
-  font-size: 14px;
+  font-size: 12px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+@media (max-height: 460px) {
+  .report-card { padding: 8px 11px; gap: 4px; }
+  .report-head h3 { font-size: 13.5px; }
+  .report-head small { font-size: 10.5px; }
+  .gain-pill, .loss-pill { padding: 2px 6px; font-size: 10.5px; }
 }
 
 .skip-btn {
@@ -1727,3 +1739,5 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
   @keyframes sparkRise { 0% { opacity: 0; transform: translate(0, 14px); } 35% { opacity: 0.72; } 100% { opacity: 0; transform: translate(22px, -68px); } }
 }
 </style>
+
+<style scoped>.akin20:not(.fort20) .hud-orders .order-row{grid-template-columns:repeat(6,minmax(0,1fr))}.hud-orders .order-row>button{min-width:0;overflow-wrap:anywhere}@media(max-width:600px){.akin20:not(.fort20) .hud-orders .order-row{grid-template-columns:repeat(3,minmax(0,1fr))}}</style>

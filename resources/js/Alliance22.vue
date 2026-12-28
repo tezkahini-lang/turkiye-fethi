@@ -5,9 +5,13 @@ import {
   KeyRound, UserRound, RefreshCw, Share2, X, Swords, HeartHandshake, LogOut,
   Eye, EyeOff, Hammer, Copy, CheckCircle2, Search, Sparkles, Ban, Trash2, Trophy
 } from 'lucide-vue-next'
-import { cloud, share, secret, enter, logout, action, resolveSave, sync, deleteCloudAccount } from './game/cloud22'
+import { cloud, share, secret, enter, logout, action, resolveSave, sync, deleteCloudAccount, fetchMemberInfo, type MemberSummary } from './game/cloud22'
 import { playSfx } from './game/fx'
 import { ARMY_ROSTER } from './game/roster26'
+import { position, district, province } from './game/realm20'
+import boundaries from '../../public/atlas/il-sade.json'
+import { feature } from 'topojson-client'
+import type { Topology, GeometryCollection } from 'topojson-specification'
 import { L, lang, translateText } from './game/i18n'
 import Stronghold from './Stronghold.vue'
 import Siege22 from './Siege22.vue'
@@ -37,6 +41,53 @@ const current = ref(Date.now())
 const kickConfirmUid = ref('')
 const pendingGuildSet = computed(() => new Set<string>(Array.isArray(d.value?.pendingGuilds) ? d.value.pendingGuilds : []))
 const delCloudConfirm = ref(false)
+const myLimits = computed(() => d.value?.myLimits || { donateLeft: 3, donateMax: 3, giftLeft: 3, giftMax: 3, giftRecvMax: 3, aidReceivedToday: 0, strikeLeft: 3, strikeMax: 3 })
+const memberCard = ref<MemberSummary | null>(null)
+const memberLoading = ref(false)
+const miniMapPaths = (() => {
+  try {
+    const topo = boundaries as unknown as Topology
+    const feats = feature(topo, Object.values(topo.objects)[0] as GeometryCollection).features
+    return feats.map((f) => {
+      const g = f.geometry
+      const rings = g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : []
+      return rings
+        .map((r) => r.map(([lon, lat], idx) => (idx === 0 ? 'M' : 'L') + (34 * (lon - 25.1)).toFixed(1) + ' ' + (44 * (42.6 - lat)).toFixed(1)).join('') + 'Z')
+        .join('')
+    })
+  } catch {
+    return []
+  }
+})()
+
+async function openMemberSummary(uid: string) {
+  if (!uid || memberLoading.value) return
+  memberLoading.value = true
+  try {
+    memberCard.value = await fetchMemberInfo(uid)
+    playSfx('select')
+  } catch (e) {
+    flash((e as Error).message)
+  } finally {
+    memberLoading.value = false
+  }
+}
+
+function memberCapitalLabel(m: MemberSummary | null) {
+  if (!m?.capital) return '—'
+  const dObj = district(m.capital)
+  return dObj ? `${dObj.name}${province(dObj.province_id) ? ' (' + province(dObj.province_id) + ')' : ''}` : '—'
+}
+
+function fmtSeen(m: { online?: boolean; lastSeen?: number }) {
+  if (m.online) return L('Çevrimiçi', 'Online')
+  if (!m.lastSeen) return L('Çevrimdışı', 'Offline')
+  const mins = Math.max(1, Math.floor((clock.value - m.lastSeen) / 60000))
+  if (mins < 60) return L(`${mins} dk önce`, `${mins}m ago`)
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return L(`${hrs} sa önce`, `${hrs}h ago`)
+  return L(`${Math.floor(hrs / 24)} g önce`, `${Math.floor(hrs / 24)}d ago`)
+}
 const blockedUsers = ref<string[]>((() => {
   try {
     const raw = JSON.parse(localStorage.getItem('tf22-blocked-users') || '[]')
@@ -210,8 +261,9 @@ function act(op: string, x: any = {}) {
       kickConfirmUid.value = ''
       flash(L('Oyuncu ittifaktan çıkarıldı.', 'Member removed from alliance.'))
     }
-    if (op === 'strike') playSfx('salvo')
-    else if (op === 'gift') flash(L('Müttefik desteği yola çıktı!', 'Reinforcements dispatched to your ally!'))
+    if (op === 'strike') {
+      // Varied attack audio is handled cleanly inside Siege22.vue (no repeated Shahi voice spam!)
+    } else if (op === 'gift') flash(L('Müttefik desteği yola çıktı!', 'Reinforcements dispatched to your ally!'))
     else if (op === 'donate') {
       playSfx('build')
       flash(L('İttifak hisarına bağış yapıldı!', 'Donated to the Alliance Fortress!'))
@@ -227,7 +279,7 @@ function act(op: string, x: any = {}) {
 
 function registerFromLocal(){
   if(!confirm(L('Bu cihazdaki seferle ayrı bir bulut profili açılsın mı? Eski ittifak üyeliğin aktarılmaz. Eski hesabın silinmez.', 'Create a separate cloud profile using this campaign? Your former alliance membership will not transfer. Your old account will remain.')))return
-  return task(()=>enter(name.value.trim(), '', props.s))
+  return task(()=>enter(name.value.trim()||props.s.hanlik, '', props.s,cloud.missing))
 }
 function retryConnection(){ location.reload() }
 function connect() {
@@ -333,16 +385,13 @@ onUnmounted(() => {
     <section v-if="cloud.invalid" class="box">
       <PlayGamesAccount v-if="active === 'profile'" :state="s"/>
       <h3>{{ L('Komutan bağlantısını yenile', 'Reconnect your commander') }}</h3>
-      <p>{{ L('Yerel seferin korunuyor. Önce tekrar dene. Sorun sürerse eski cihazındaki 48 karakterli yedek giriş kodunu kullan. İttifak davet kodu burada geçmez.', 'Your local campaign is safe. Retry or use the 48-character recovery key from your previous device, not an alliance code.') }}</p>
+      <p>{{ L('Play Oyunlar ve ittifak profili ayrıdır. Yerel seferinle devam edebilir veya eski hesabını kodla açabilirsin.', 'Play Games and alliance accounts are separate. Continue with this campaign or restore a previous account by code.') }}</p>
+      <input v-model.trim="name" maxlength="24" :placeholder="L('Komutan adı','Commander name')"/>
+      <button class="mint wide" :disabled="busy" @click="registerFromLocal">{{ L('Bu seferle çevrim içi devam et','Continue online with this campaign') }}</button>
       <button class="wide" @click="retryConnection">{{ L('Tekrar bağlan', 'Reconnect') }}</button>
       <input type="password" autocomplete="off" v-model.trim="recovery" :placeholder="L('Yedek giriş kodu','Recovery key')"/>
       <button class="mint wide" :disabled="busy || !recovery" @click="task(() => enter('', recovery, s))">{{ L('Kayıtlı hesabımı aç', 'Restore account') }}</button>
-      <details>
-        <summary>{{ L('Eski koda erişemiyorum','I cannot access my previous key') }}</summary>
-        <p>{{ L('Önce eski cihazından giriş kodunu almayı dene. Yeni profil eski ittifak üyeliğini taşımaz.', 'Try to recover the code from your previous device first. A new profile cannot transfer alliance membership.') }}</p>
-        <input v-model.trim="name" maxlength="24" :placeholder="L('Komutan adı','Commander name')"/>
-        <button class="wide" :disabled="busy || name.length<3" @click="registerFromLocal">{{ L('Yerel seferle ayrı profil aç','Create separate profile from local campaign') }}</button>
-      </details>
+
     </section>
     <template v-else-if="active === 'hall'">
       <!-- CASE A: NOT CONNECTED TO ONLINE SERVER YET -> CRYSTAL CLEAR EXPLANATION + 1-STEP JOIN -->
@@ -510,7 +559,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div v-if="g.hall < 5" class="donate-row">
-              <button :disabled="busy || g.fund >= 12" @click="act('donate')"><Coins :size="14"/> {{ L('Hisara Bağışla', 'Donate') }} ({{ g.fund }}/{{ g.hall * 3 }})</button>
+              <button :disabled="busy || g.fund >= 12 || myLimits.donateLeft <= 0" @click="act('donate')"><Coins :size="14"/> {{ L('Hisara Bağışla', 'Donate') }} ({{ g.fund }}/{{ g.hall * 3 }}) · {{ myLimits.donateLeft }}/{{ myLimits.donateMax }}</button>
               <button v-if="leader" class="gold" :disabled="busy || g.fund < g.hall * 3" @click="act('raise')"><Hammer :size="14"/> {{ L('Hisarı Yükselt', 'Upgrade Fortress') }}</button>
             </div>
             <!-- Leader Approval Queue -->
@@ -530,15 +579,19 @@ onUnmounted(() => {
             </div>
             <div class="members-compact">
               <div class="member" v-for="m in g.people" :key="m.uid">
-                <component :is="m.uid === g.leader ? Crown : UserRound" :size="15"/>
+                <span class="status-dot" :class="m.online ? 'on' : 'off'" :title="fmtSeen(m)"/>
+                <component :is="m.uid === g.leader ? Crown : UserRound" :size="14"/>
                 <div>
-                  <b>{{ m.name }} <small v-if="m.uid === g.leader" class="role-chip">{{ L('Lider', 'Leader') }}</small></b>
-                  <small>{{ m.given }} {{ L('bağış', 'donations') }}{{ m.call > clock ? ' · ' + L('Yardım istedi!', 'Needs aid!') : '' }}</small>
+                  <button type="button" class="member-name-btn" @click="openMemberSummary(m.uid)">
+                    <b>{{ m.name }}</b>
+                    <small v-if="m.uid === g.leader" class="role-chip">{{ L('Lider', 'Leader') }}</small>
+                  </button>
+                  <small>{{ fmtSeen(m) }} · {{ m.given }} {{ L('bağış', 'don.') }}{{ m.call > clock ? ' · ' + L('Yardım!', 'Aid!') : '' }}</small>
                 </div>
                 <div class="duo-mini" v-if="m.uid !== cloud.uid">
-                  <button @click="selected = m.uid; openTab('war')" :title="L('Destek Gönder', 'Send Support')"><Gift :size="14"/></button>
+                  <button @click="selected = m.uid; openTab('war')" :title="L('Destek Gönder', 'Send Support')"><Gift :size="13"/></button>
                   <template v-if="leader">
-                    <button v-if="kickConfirmUid === m.uid" class="danger-solid" :disabled="busy" @click="act('kick', { to: m.uid })">{{ L('Emin misin?', 'Confirm') }}</button>
+                    <button v-if="kickConfirmUid === m.uid" class="danger-solid" :disabled="busy" @click="act('kick', { to: m.uid })">{{ L('Emin?', 'OK') }}</button>
                     <button v-else class="danger-btn" :disabled="busy" @click="kickConfirmUid = m.uid" :title="L('İttifaktan At', 'Kick Member')">{{ L('At', 'Kick') }}</button>
                   </template>
                 </div>
@@ -605,6 +658,7 @@ onUnmounted(() => {
         <Siege22 :d="d" :now="clock" :busy="busy" @act="act"/>
         <div class="box">
           <h3><HeartHandshake :size="16"/> {{ L('Müttefik Desteği & Takviye', 'Ally Support & Reinforcements') }}</h3>
+          <p class="limit-pill">{{ L(`Günlük yardım gönderme: ${myLimits.giftLeft}/${myLimits.giftMax} · Alıcı başına en fazla ${myLimits.giftRecvMax} farklı üye/gün · Aldığın: ${myLimits.aidReceivedToday}/${myLimits.giftRecvMax}`, `Daily aid sends: ${myLimits.giftLeft}/${myLimits.giftMax} · Max ${myLimits.giftRecvMax} distinct senders/recipient/day · Received: ${myLimits.aidReceivedToday}/${myLimits.giftRecvMax}`) }}</p>
           <button class="wide mint" :disabled="busy" @click="act('call')"><Shield :size="15"/> {{ L('Müttefiklerden Savunma Desteği İste', 'Request Defense Shield from Allies') }}</button>
           <p v-if="s.allyShield > now">{{ L('Müttefik koruma birliği aktif', 'Allied guard unit active') }} · {{ remaining(s.allyShield) }}</p>
           <div v-for="t in g.parcels" :key="t.id" class="member">
@@ -616,23 +670,24 @@ onUnmounted(() => {
             <button v-if="t.to === cloud.uid" class="gold" :disabled="busy || t.at > clock" @click="act('receive', { id: t.id })">{{ L('Teslim Al', 'Claim') }}</button>
           </div>
           <div v-for="m in g.people.filter((t: any) => t.uid !== cloud.uid)" :key="m.uid" class="member">
-            <Users :size="15"/>
+            <span class="status-dot" :class="m.online ? 'on' : 'off'" :title="fmtSeen(m)"/>
+            <Users :size="14"/>
             <div>
-              <b>{{ m.name }}</b>
-              <small>{{ m.call > clock ? L('Acil yardım bekliyor!', 'Needs urgent aid!') : L('İttifak Üyesi', 'Alliance Member') }}</small>
+              <button type="button" class="member-name-btn" @click="openMemberSummary(m.uid)"><b>{{ m.name }}</b></button>
+              <small>{{ m.call > clock ? L('Acil yardım bekliyor!', 'Needs urgent aid!') : fmtSeen(m) }} · {{ L(`Bugün ${m.aidSendersToday || 0}/${myLimits.giftRecvMax} gönderen`, `Today ${m.aidSendersToday || 0}/${myLimits.giftRecvMax} senders`) }}</small>
             </div>
-            <button :class="{ sel: selected === m.uid }" @click="selected = m.uid">{{ L('Seç', 'Select') }}</button>
+            <button :class="{ sel: selected === m.uid }" :disabled="m.aidLimitReached" @click="selected = m.uid">{{ m.aidLimitReached ? L('Dolu', 'Full') : L('Seç', 'Select') }}</button>
           </div>
           <template v-if="partner">
             <div class="duo">
-              <button v-if="partner.call > clock" class="gold" @click="act('gift', { kind: 'guard', to: selected })"><Shield :size="14"/> {{ L('Koruma Gönder', 'Send Guard') }}</button>
-              <button @click="act('gift', { kind: 'supplies', to: selected })"><Package :size="14"/> {{ L('Malzeme Gönder', 'Send Supplies') }}</button>
+              <button v-if="partner.call > clock" class="gold" :disabled="busy || myLimits.giftLeft <= 0 || partner.aidLimitReached" @click="act('gift', { kind: 'guard', to: selected })"><Shield :size="14"/> {{ L('Koruma Gönder', 'Send Guard') }}</button>
+              <button :disabled="busy || myLimits.giftLeft <= 0 || partner.aidLimitReached" @click="act('gift', { kind: 'supplies', to: selected })"><Package :size="14"/> {{ L('Malzeme Gönder', 'Send Supplies') }}</button>
             </div>
             <div class="duo">
               <button v-for="(k, i) in kinds.slice(0, 4)" :key="i" :class="{ sel: i === troop }" @click="troop = i">{{ k }} × {{ s.troops[i] }}</button>
             </div>
-            <button class="wide mint" :disabled="busy || !s.troops[troop] || !!s.war" @click="act('gift', { kind: 'soldier', to: selected, unit: troop })">
-              <Swords :size="14"/> {{ L('Destek Askeri Gönder', 'Send Reinforcing Troops') }}
+            <button class="wide mint" :disabled="busy || !s.troops[troop] || !!s.war || myLimits.giftLeft <= 0 || partner.aidLimitReached" @click="act('gift', { kind: 'soldier', to: selected, unit: troop })">
+              <Swords :size="14"/> {{ L('Destek Askeri Gönder', 'Send Reinforcing Troops') }} ({{ myLimits.giftLeft }}/{{ myLimits.giftMax }})
             </button>
           </template>
         </div>
@@ -691,6 +746,63 @@ onUnmounted(() => {
     </template>
   </div>
 </article>
+
+<!-- COMPACT MEMBER PROFILE & MINI MAP MODAL -->
+<div v-if="memberCard" class="member-modal-back" @click.self="memberCard = null">
+  <div class="member-modal" role="dialog" :aria-label="memberCard.name">
+    <div class="mm-head">
+      <div>
+        <div class="mm-title">
+          <span class="status-dot" :class="memberCard.online ? 'on' : 'off'"/>
+          <h3>{{ memberCard.name }}</h3>
+          <small v-if="memberCard.isLeader" class="role-chip">{{ L('Lider', 'Leader') }}</small>
+        </div>
+        <small>{{ memberCard.hanlik }} · {{ fmtSeen(memberCard) }}</small>
+      </div>
+      <button type="button" @click="memberCard = null"><X :size="15"/></button>
+    </div>
+    <div class="mm-grid">
+      <div class="mm-stats">
+        <div><small>{{ L('Puan', 'Score') }}</small><b>{{ memberCard.points.toLocaleString('tr-TR') }}</b></div>
+        <div><small>{{ L('İç Kale', 'Keep') }}</small><b>Sv.{{ memberCard.keepLevel }}</b></div>
+        <div><small>{{ L('Kale / İl', 'Castles / Provs') }}</small><b>{{ memberCard.ownedCount }} / {{ memberCard.provinceCount }}</b></div>
+        <div><small>{{ L('Ordu', 'Army') }}</small><b>{{ memberCard.armyCount }} {{ L('bölük', 'sq.') }}</b></div>
+        <div><small>{{ L('Başkent', 'Capital') }}</small><b>{{ memberCapitalLabel(memberCard) }}</b></div>
+        <div><small>{{ L('Bağış', 'Donations') }}</small><b>{{ memberCard.given }}</b></div>
+      </div>
+      <div class="mm-map">
+        <svg viewBox="0 0 680 325" role="img" :aria-label="memberCard.name + ' haritası'">
+          <rect width="680" height="325" rx="10" fill="#0b2430"/>
+          <path v-for="(mp, idx) in miniMapPaths" :key="'mp' + idx" :d="mp" fill="#1d3c47" stroke="#0d222c" stroke-width="0.7"/>
+          <circle
+            v-for="did in memberCard.ownedIds"
+            :key="'md' + did"
+            :cx="position(did).x"
+            :cy="position(did).y"
+            r="3.2"
+            fill="#4ef0b0"
+            opacity="0.92"
+          />
+          <circle
+            v-if="memberCard.capital"
+            :cx="position(memberCard.capital).x"
+            :cy="position(memberCard.capital).y"
+            r="6.2"
+            fill="#ffd86b"
+            stroke="#2a1604"
+            stroke-width="1.6"
+          />
+        </svg>
+        <small class="mm-legend"><i class="lg-dot owned"/>{{ L('Fethedilenler', 'Conquered') }} <i class="lg-dot cap"/>{{ L('Başkent', 'Capital') }}</small>
+      </div>
+    </div>
+    <div v-if="memberCard.troops.some(x => x > 0)" class="mm-troops">
+      <span v-for="(cnt, i) in memberCard.troops" :key="'mt' + i" v-show="cnt > 0">
+        {{ kinds[i] || ('#' + (i + 1)) }} <b>×{{ cnt }}</b>
+      </span>
+    </div>
+  </div>
+</div>
 </div>
 </template>
 
@@ -758,7 +870,32 @@ onUnmounted(() => {
 .pending-title{color:#ffe29b !important;font-weight:800;margin-bottom:4px}
 .duo-mini{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .palace22 .duo-mini button{min-height:27px;padding:3px 7px;font-size:11px}
+.status-dot{width:9px;height:9px;border-radius:999px;flex-shrink:0;display:inline-block}
+.status-dot.on{background:#5ef2a5;box-shadow:0 0 8px rgba(94,242,165,.78)}
+.status-dot.off{background:#7e9096}
+.palace22 button.member-name-btn{background:transparent;border:none;padding:0;min-height:0;justify-content:flex-start;gap:4px;color:#fff2cc;text-align:left;text-decoration:underline;text-decoration-color:rgba(255,226,154,.4);text-underline-offset:2px}
+.limit-pill{background:rgba(255,214,112,.12);border:1px solid rgba(255,214,112,.38);border-radius:8px;padding:4px 8px;color:#ffe6aa !important;font-size:11px !important}
+.member-modal-back{position:fixed;inset:0;z-index:110;background:rgba(2,10,16,.78);display:grid;place-items:center;padding:10px}
+.member-modal{width:min(620px,95vw);max-height:92vh;overflow:auto;background:linear-gradient(155deg,#13323e,#081924);border:1px solid #d2a964;border-radius:14px;padding:10px 12px;color:#fff3d1;display:grid;gap:8px;box-shadow:0 16px 38px rgba(0,0,0,.65)}
+.mm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.mm-head button{min-height:28px;padding:4px 7px;border-radius:8px;background:#193e4b;border:1px solid #497580;color:#ffe8b8;cursor:pointer}
+.mm-title{display:flex;align-items:center;gap:6px}
+.mm-title h3{margin:0;font-size:15px;color:#ffe4a0}
+.mm-grid{display:grid;grid-template-columns:1fr 1.25fr;gap:8px;align-items:stretch}
+.mm-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.mm-stats>div{background:rgba(6,24,32,.72);border:1px solid rgba(114,186,184,.28);border-radius:8px;padding:5px 7px}
+.mm-stats small{display:block;font-size:10px;color:#9fc9c7}
+.mm-stats b{font-size:12px;color:#fff2cc}
+.mm-map{background:#081c26;border:1px solid rgba(114,186,184,.3);border-radius:9px;padding:4px;display:grid;gap:3px}
+.mm-map svg{width:100%;height:auto;display:block;border-radius:6px}
+.mm-legend{display:flex;align-items:center;justify-content:center;gap:10px;font-size:10px;color:#b2d4d2}
+.lg-dot{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:4px;vertical-align:middle}
+.lg-dot.owned{background:#4ef0b0}.lg-dot.cap{background:#ffd86b}
+.mm-troops{display:flex;flex-wrap:wrap;gap:5px;font-size:11px}
+.mm-troops span{background:rgba(16,58,64,.65);border:1px solid rgba(120,239,198,.28);border-radius:999px;padding:2px 8px;color:#d6f5ec}
+.mm-troops b{color:#ffe4a0}
 .palace22 code{display:block;background:#061622;color:#ffda8e;margin:6px auto;padding:8px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .error22{position:sticky;top:0;z-index:4;color:white;padding:8px 10px;border-radius:9px;background:#783c2e;margin-bottom:6px;font-size:12px;font-weight:700}
-@media(max-width:640px){.howto-strip,.two-col,.hall-split{grid-template-columns:1fr}}
+@media(max-height:460px){.palace22 .cap{padding:5px 10px 4px}.palace22 .choices{padding:4px 8px}.palace22 .content{padding:6px 10px 10px}.team-list,.members-compact,.chat-feed{max-height:130px}}
+@media(max-width:640px){.howto-strip,.two-col,.hall-split,.mm-grid{grid-template-columns:1fr}}
 </style>

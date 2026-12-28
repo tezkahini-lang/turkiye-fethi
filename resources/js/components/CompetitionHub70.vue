@@ -5,7 +5,7 @@ import { REGIONS_7, computeRegionProgress, regionOfProvince, regionDefenseBonusP
 import { STORE_PACKAGES, platformStoreLabel, triggerNativeLoadPrices, type StoreSku, type Entitlements } from '../game/platformStore'
 import { factions, groups, istanbulId } from '../game/realm20'
 import { computeGeneralScore } from '../game/scoring76'
-import { cloud, sync, fetchOnlineRankingsBoard } from '../game/cloud22'
+import { cloud, sync, fetchOnlineRankingsBoard, fetchAllianceRankings, type AllianceRankingRow } from '../game/cloud22'
 import { computeRealmTitles, rivalRegionOwners } from '../game/titles78'
 import { L, lang, translateText } from '../game/i18n'
 
@@ -22,7 +22,7 @@ export interface WarLogEntry {
 const props = defineProps<{
   s: any
   entitlements: Entitlements
-  initialTab?: 'ranks' | 'regions' | 'history' | 'rivals' | 'shop'
+  initialTab?: 'ranks' | 'alliances' | 'regions' | 'history' | 'rivals' | 'shop'
 }>()
 
 const emit = defineEmits<{
@@ -32,7 +32,7 @@ const emit = defineEmits<{
   openAlliance: []
 }>()
 
-const tab = ref<'ranks' | 'regions' | 'history' | 'rivals' | 'shop'>(props.initialTab || 'ranks')
+const tab = ref<'ranks' | 'alliances' | 'regions' | 'history' | 'rivals' | 'shop'>(props.initialTab || 'ranks')
 const rankBoard = ref<string>('points') // 'points' | 'provinces' | 'districts' | region.id
 const historyFilter = ref<'all' | 'conquest' | 'defense' | 'loss'>('all')
 const onlineRows = ref<any[]>([])
@@ -40,6 +40,9 @@ const onlineMe = ref<any | null>(null)
 const onlineTotal = ref(0)
 const loadingOnline = ref(false)
 const onlineLoaded = ref(false)
+const allianceRows = ref<AllianceRankingRow[]>([])
+const allianceTotal = ref(0)
+const loadingAlliances = ref(false)
 const syncingNow = ref(false)
 const syncMsg = ref('')
 const isListedOnline = computed(() => Boolean(cloud.uid && onlineMe.value && onlineMe.value.uid === cloud.uid))
@@ -255,10 +258,22 @@ async function refreshRankings() {
   }
 }
 
+async function refreshAllianceRankings() {
+  loadingAlliances.value = true
+  try {
+    const res = await fetchAllianceRankings()
+    allianceRows.value = res.rows
+    allianceTotal.value = res.total
+  } finally {
+    loadingAlliances.value = false
+  }
+}
+
 onMounted(() => {
   window.addEventListener('akin-purchase-prices', handleNativePrices)
   triggerNativeLoadPrices()
   void refreshRankings()
+  void refreshAllianceRankings()
 })
 
 onUnmounted(() => {
@@ -276,6 +291,7 @@ onUnmounted(() => {
 
     <div class="hub-tabs">
       <button :class="{ on: tab === 'ranks' }" @click="tab = 'ranks'"><Users :size="14"/> Oyuncu Sıralaması</button>
+      <button :class="{ on: tab === 'alliances' }" @click="tab = 'alliances'; if (!allianceRows.length) refreshAllianceRankings()"><Shield :size="14"/> {{ L('İttifak Sıralaması', 'Alliances') }}</button>
       <button :class="{ on: tab === 'rivals' }" @click="tab = 'rivals'"><Flame :size="14"/> Bot Devletler</button>
       <button :class="{ on: tab === 'regions' }" @click="tab = 'regions'"><MapIcon :size="14"/> 7 Bölge</button>
       <button :class="{ on: tab === 'history' }" @click="tab = 'history'"><ScrollText :size="14"/> Savaş Kayıtları</button>
@@ -354,6 +370,40 @@ onUnmounted(() => {
             </strong>
           </div>
         </template>
+      </div>
+    </div>
+
+    <!-- TAB 1B: ALLIANCE LEADERBOARD -->
+    <div v-else-if="tab === 'alliances'" class="hub-body">
+      <div class="rank-top-bar">
+        <span class="score-bar-info"><Shield :size="13"/> <b>{{ L(`Toplam ${allianceTotal} ittifak`, `${allianceTotal} alliances total`) }}</b> · {{ L('Üyelerin toplam puanı ve hisar seviyesine göre sıralanır', 'Ranked by combined member score and fortress level') }}</span>
+        <button type="button" class="restore-btn" :disabled="loadingAlliances" @click="refreshAllianceRankings">
+          <RefreshCw :size="13"/> {{ loadingAlliances ? L('Yükleniyor…', 'Loading…') : L('Yenile', 'Refresh') }}
+        </button>
+      </div>
+      <div class="rank-table">
+        <div v-for="ar in allianceRows" :key="ar.id" class="rank-row" :class="{ me: cloud.team && ar.id === cloud.team }">
+          <span class="pos">#{{ ar.rank }}</span>
+          <div class="r-name">
+            <b>{{ ar.name }} <span class="title-pill">{{ L('Hisar Sv.', 'Hall Lv.') }}{{ ar.hall }}</span></b>
+            <small>{{ ar.memberCount }}/30 {{ L('üye', 'members') }} · {{ L('Bağış', 'Fund') }}: {{ ar.fund }}/12</small>
+          </div>
+          <span class="r-stat">{{ ar.totalProvinces }} İl</span>
+          <span class="r-stat">{{ ar.totalCastles }} Kale</span>
+          <strong class="r-pts">{{ ar.totalPoints.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</strong>
+        </div>
+        <div v-if="!allianceRows.length && !loadingAlliances" class="rank-cta-banner">
+          <div class="rank-cta-text">
+            <Shield :size="18" class="rank-cta-icon"/>
+            <div>
+              <b>{{ L('Henüz sıralamaya giren ittifak yok', 'No alliances ranked yet') }}</b>
+              <small>{{ L('İttifak Merkezi’nden ilk ittifakı kurup arkadaşlarınla zirveye çıkabilirsin.', 'Create an alliance in the Alliance Center to climb the rankings together.') }}</small>
+            </div>
+          </div>
+          <button type="button" class="rank-cta-btn" @click="emit('openAlliance')">
+            {{ L('İttifak Merkezi', 'Alliance Center') }} <ArrowRight :size="14"/>
+          </button>
+        </div>
       </div>
     </div>
 

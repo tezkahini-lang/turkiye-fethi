@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { Award, Clock3, Coins, Heart, Lock, Plus, Shield, Swords, Wheat } from 'lucide-vue-next'
+import { Award, ChevronLeft, ChevronRight, Clock3, Coins, Heart, Lock, Plus, Shield, Swords, Wheat } from 'lucide-vue-next'
 import FieldUnit from './FieldUnit.vue'
 import { COMMANDER_CLASSES, type TroopClass } from './game/roster26'
 import { getArmyScale, formatMen } from './game/armyScale70'
@@ -25,11 +25,39 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ train: [i: number]; rotate:[i:number]; commander: [id: number] }>()
 const uid = useId()
-const manage=ref(false)
-const tab = ref<0 | 1>(0)
+const manage = ref(false)
+const trackRef = ref<HTMLElement | null>(null)
+const activeGroup = ref<0 | 1>(0)
+const scrollPct = ref(0)
 
 const armyScale = computed(() => getArmyScale(props.keepLevel || 1))
-const visibleUnits = computed(() => (tab.value === 0 ? props.types.slice(0, 5) : props.types.slice(5, 10)))
+const allUnits = computed(() => props.types.slice(0, 10))
+function onTrackScroll() {
+  const el = trackRef.value
+  if (!el) return
+  const max = Math.max(1, el.scrollWidth - el.clientWidth)
+  const ratio = Math.max(0, Math.min(1, el.scrollLeft / max))
+  scrollPct.value = ratio
+  activeGroup.value = ratio >= 0.45 ? 1 : 0
+}
+function onTrackWheel(e: WheelEvent) {
+  const el = trackRef.value
+  if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+  if (el.scrollWidth > el.clientWidth + 2) {
+    el.scrollLeft += e.deltaY
+    e.preventDefault()
+  }
+}
+function slideTrack(dir: -1 | 1) {
+  const el = trackRef.value
+  if (!el) return
+  el.scrollBy({ left: dir * Math.max(180, Math.round(el.clientWidth * 0.78)), behavior: 'smooth' })
+}
+function jumpGroup(g: 0 | 1) {
+  const el = trackRef.value
+  if (!el) return
+  el.scrollTo({ left: g === 0 ? 0 : el.scrollWidth, behavior: 'smooth' })
+}
 const activeCommander = computed(() => COMMANDER_CLASSES[props.commanderId] || COMMANDER_CLASSES[0])
 const seconds = computed(() => props.types.map((u) => props.instantTrain ? 0 : Math.ceil(u.sec * (props.faster ? 0.65 : 1)*(1-(props.drill||0)))))
 const ready = computed(() => props.troops.reduce((n, c) => n + c, 0))
@@ -73,9 +101,11 @@ const waiting = computed(() =>
       <Clock3 :size="13"/><b>{{training.length}}</b>
     </div>
     <div class="tier-tabs">
-      <button v-if="reserve" type="button" :class="{on:manage}" @click="manage=!manage">{{manage?L('Eğitim','Training'):L('Garnizon','Garrison')}} · {{reserve.reduce((a,b)=>a+b,0)}} {{L('yedek','reserve')}}</button>
-      <button type="button" :class="{on:tab===0}" @click="tab=0">{{L('Temel (Sv.1–8)','Basic (Lv.1–8)')}}</button>
-      <button type="button" :class="{on:tab===1}" @click="tab=1">{{L('Elit (Sv.10–50)','Elite (Lv.10–50)')}}</button>
+      <button v-if="reserve" type="button" :class="{on:manage}" @click="manage=!manage">{{manage?L('Eğitim','Training'):L('Garnizon','Garrison')}} · {{reserve.reduce((a,b)=>a+b,0)}}</button>
+      <template v-if="!manage">
+        <span class="swipe-pill" :class="{on:activeGroup===0}" @click="jumpGroup(0)">{{L('Temel 1–5','Basic 1–5')}}</span>
+        <span class="swipe-pill" :class="{on:activeGroup===1}" @click="jumpGroup(1)">{{L('Elit 6–10','Elite 6–10')}}</span>
+      </template>
     </div>
   </div>
 
@@ -121,51 +151,59 @@ const waiting = computed(() =>
      <small v-else>{{translateText(u.unlockLabel)}}</small>
     </div>
   </section>
-  <div v-else class="card-grid">
-    <button
-      v-for="u in visibleUnits"
-      :key="u.id"
-      type="button"
-      class="unit"
-      :class="{ locked: unlocked && !unlocked[u.id] }"
-      :style="{ '--unit': u.colors[0], '--dark': u.colors[2] }"
-      @click="emit('train', u.id)"
-    >
-      <svg class="portrait" viewBox="0 0 176 104" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
-        <defs>
-          <linearGradient :id="uid+'sky'+u.id" x2="0" y2="1">
-            <stop :stop-color="u.colors[0]"/><stop offset=".66" :stop-color="u.colors[1]"/><stop offset="1" stop-color="#ffe1a5"/>
-          </linearGradient>
-        </defs>
-        <path d="M0 0H176V104H0Z" :fill="'url(#'+uid+'sky'+u.id+')'"/>
-        <circle cx="83" cy="52" r="35" fill="#ffedbb" opacity=".68"/>
-        <path d="M0 72L41 48 58 61 107 70 129 54 176 64V104H0Z" :fill="u.colors[2]" opacity=".55"/>
-        <path d="M0 92Q73 81 176 94V104H0Z" :fill="u.colors[2]"/>
-        <g :transform="'translate(84 93) scale('+scaleOf(u)+')'">
-          <FieldUnit :kind="u.id" :archetype="u.archetype" :tier="u.tier" :id="u.id" :travel="0" :moving="false" :strike="false" :hit="false" :progress="0" :fallen="false"/>
-        </g>
-      </svg>
-      <strong class="count">×{{troops[u.id] || 0}}</strong>
-      <span v-if="autoUnit === u.id" class="auto-badge" :title="L('Otomatik üretim aktif','Auto-training active')">⚡ {{L('Oto','Auto')}}</span>
-      <span class="role-tag">{{translateText(u.shortName)}}</span>
-      <span v-if="cmdBoostText(u)" class="cmd-tag" :title="translateText(activeCommander.title) + L(' bonusu etkin',' bonus active')">★ {{cmdBoostText(u)}}</span>
-      <strong class="name">{{translateText(u.name)}}</strong>
-      <div class="stats">
-        <Swords color="#ffc181" :size="12"/>{{hit(u)}}
-        <Heart color="#fc8a78" fill="#ae3548" :size="12"/>{{u.hp}}
-      </div>
-      <div class="prices">
-        <Coins :size="11"/><b :class="{short:bag[0]<u.cost}">{{u.cost}}</b>
-        <Wheat :size="11"/><b :class="{short:bag[1]<u.food}">{{u.food}}</b>
-        <Clock3 :size="10"/>{{instantTrain ? '0s ⚡' : seconds[u.id]+'s'}}
-      </div>
-      <div v-if="unlocked && !unlocked[u.id]" class="train locked-bar">
-        <Lock :size="11"/>{{translateText(u.unlockLabel)}}
-      </div>
-      <div v-else class="train" :class="{dim:full||bag[0]<u.cost||bag[1]<u.food}">
-        <Plus :size="13"/>{{full?L('Dolu','Full'):'+1 '+translateText(armyScale.unitLabel)}}
-      </div>
-    </button>
+  <div v-else class="carousel-wrap">
+    <button type="button" class="nav-arrow left" :aria-label="L('Sola kaydır','Scroll left')" :disabled="scrollPct <= 0.02" @click="slideTrack(-1)"><ChevronLeft :size="16"/></button>
+    <div ref="trackRef" class="card-track" @scroll.passive="onTrackScroll" @wheel="onTrackWheel">
+      <button
+        v-for="u in allUnits"
+        :key="u.id"
+        type="button"
+        class="unit"
+        :class="{ locked: unlocked && !unlocked[u.id], elite: u.id >= 5 }"
+        :style="{ '--unit': u.colors[0], '--dark': u.colors[2] }"
+        @click="emit('train', u.id)"
+      >
+        <svg class="portrait" viewBox="0 0 176 104" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <linearGradient :id="uid+'sky'+u.id" x2="0" y2="1">
+              <stop :stop-color="u.colors[0]"/><stop offset=".66" :stop-color="u.colors[1]"/><stop offset="1" stop-color="#ffe1a5"/>
+            </linearGradient>
+          </defs>
+          <path d="M0 0H176V104H0Z" :fill="'url(#'+uid+'sky'+u.id+')'"/>
+          <circle cx="83" cy="52" r="35" fill="#ffedbb" opacity=".68"/>
+          <path d="M0 72L41 48 58 61 107 70 129 54 176 64V104H0Z" :fill="u.colors[2]" opacity=".55"/>
+          <path d="M0 92Q73 81 176 94V104H0Z" :fill="u.colors[2]"/>
+          <g :transform="'translate(84 93) scale('+scaleOf(u)+')'">
+            <FieldUnit :kind="u.id" :archetype="u.archetype" :tier="u.tier" :id="u.id" :travel="0" :moving="false" :strike="false" :hit="false" :progress="0" :fallen="false"/>
+          </g>
+        </svg>
+        <strong class="count">×{{troops[u.id] || 0}}</strong>
+        <span v-if="autoUnit === u.id" class="auto-badge" :title="L('Otomatik üretim aktif','Auto-training active')">⚡ {{L('Oto','Auto')}}</span>
+        <span class="tier-chip" :class="{elite:u.id>=5}">{{u.id>=5?L('ELİT','ELITE'):L('TEMEL','BASIC')}}</span>
+        <span v-if="cmdBoostText(u)" class="cmd-tag" :title="translateText(activeCommander.title) + L(' bonusu etkin',' bonus active')">★ {{cmdBoostText(u)}}</span>
+        <strong class="name">{{translateText(u.name)}}</strong>
+        <div class="stats">
+          <Swords color="#ffc181" :size="11"/>{{hit(u)}}
+          <Heart color="#fc8a78" fill="#ae3548" :size="11"/>{{u.hp}}
+        </div>
+        <div class="prices">
+          <Coins :size="10"/><b :class="{short:bag[0]<u.cost}">{{u.cost}}</b>
+          <Wheat :size="10"/><b :class="{short:bag[1]<u.food}">{{u.food}}</b>
+          <Clock3 :size="10"/>{{instantTrain ? '0s ⚡' : seconds[u.id]+'s'}}
+        </div>
+        <div v-if="unlocked && !unlocked[u.id]" class="train locked-bar">
+          <Lock :size="10"/>{{translateText(u.unlockLabel)}}
+        </div>
+        <div v-else class="train" :class="{dim:full||bag[0]<u.cost||bag[1]<u.food}">
+          <Plus :size="12"/>{{full?L('Dolu','Full'):'+1 '+translateText(armyScale.unitLabel)}}
+        </div>
+      </button>
+    </div>
+    <button type="button" class="nav-arrow right" :aria-label="L('Sağa kaydır','Scroll right')" :disabled="scrollPct >= 0.98" @click="slideTrack(1)"><ChevronRight :size="16"/></button>
+    <div class="swipe-hint-bar">
+      <div class="swipe-progress"><i :style="{ left: (scrollPct * 50) + '%' }"/></div>
+      <small>{{L('← Sağa sola kaydırarak 10 birliği gez →','← Swipe to browse all 10 unit classes →')}}</small>
+    </div>
   </div>
 </div>
 </template>
@@ -185,51 +223,41 @@ const waiting = computed(() =>
 .meter b:last-child,.meter svg:nth-last-child(2){color:#ffce7c}
 .capacity{flex:1;background:#04171c;height:6px;border-radius:8px;overflow:hidden;margin:0 2px}
 .capacity div{height:100%;background:#78d2b9}.capacity div+div{background:#edb861}
-.tier-tabs{display:flex;gap:4px;flex-shrink:0}
-.tier-tabs button{padding:3px 9px;font-size:11px;border-radius:8px}
+.tier-tabs{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.tier-tabs button{padding:3px 8px;font-size:10.5px;border-radius:8px}
+.swipe-pill{cursor:pointer;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#0b242c;border:1px solid #355e63;color:#9fc9c7;white-space:nowrap}
+.swipe-pill.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);border-color:#fff2c0;color:#261504}
 
-.cmd-wrap{display:flex;flex-direction:column;gap:3px;flex-shrink:0}
-.cmd-strip{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none}
-.cmd-lbl{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;color:#ffe299;white-space:nowrap}
-.cmd-list{display:flex;gap:4px;flex:1}
-.cmd-btn{flex:1;min-width:96px;padding:3px 7px;border-radius:8px;flex-direction:row;align-items:center;justify-content:center;gap:4px;text-align:center;background:#0d2c35;border:1px solid #406b70;color:#fff2d6}
-.cmd-btn b{font-size:11px;line-height:1.15;color:#ffebb5;white-space:nowrap}
-.cmd-btn small{font-size:9px;color:#ffb499;white-space:nowrap}
-.cmd-btn.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);border-color:#fff3c4;color:#241406}
-.cmd-btn.on b{color:#241406}
-.cmd-btn.on small{color:#3c2208;font-weight:700}
-.cmd-btn.locked{opacity:.55}
-.cmd-bonus-bar{display:flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;background:rgba(244,200,117,.14);border:1px solid rgba(244,200,117,.42);color:#ffefc9;font-size:11px;line-height:1.2}
-.cmd-bonus-bar b{color:#ffe08c;white-space:nowrap}
-.cmd-tag{position:absolute;left:3px;top:18px;background:linear-gradient(135deg,#ffe296,#d89639);color:#241406;padding:1px 5px;border-radius:5px;font-size:8.5px;font-weight:900}
+.carousel-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.card-track{flex:1;min-height:0;display:flex;flex-direction:row;align-items:stretch;gap:6px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 24px}
+.card-track::-webkit-scrollbar{display:none}
+.nav-arrow{position:absolute;top:calc(50% - 10px);transform:translateY(-50%);z-index:4;width:22px;height:40px;padding:0;display:grid;place-items:center;border-radius:8px;background:rgba(7,26,33,.88);border:1px solid rgba(244,200,117,.58);color:#ffe4a0;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.nav-arrow.left{left:0}.nav-arrow.right{right:0}
+.nav-arrow:disabled{opacity:.28}
+.swipe-hint-bar{display:flex;align-items:center;justify-content:center;gap:8px;flex-shrink:0;padding:0 4px}
+.swipe-progress{position:relative;width:88px;height:4px;border-radius:999px;background:#061b21;overflow:hidden}
+.swipe-progress i{position:absolute;top:0;width:50%;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffd878,#78efc6);transition:left .1s linear}
+.swipe-hint-bar small{font-size:9.5px;color:#9cc7c3;white-space:nowrap}
 
-.training{display:flex;gap:4px;overflow-x:auto;margin:0;flex-shrink:0}
-.learner{position:relative;flex-shrink:0;gap:5px;background:#193f43;border:1px solid #547377;padding:2px 6px;border-radius:6px;overflow:hidden;font-size:10px}
-.learner div{position:absolute;bottom:0;left:0;height:2px;background:#f5bd68}
-.learner time{color:#ffdda3}
-
-.card-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-items:stretch}
-.unit{display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;height:100%;padding:0 0 4px;background:linear-gradient(160deg,var(--dark),#071c24 78%);border:1px solid #997e58;color:#fff2da;border-radius:var(--btn-r);font-size:var(--fs-xs);box-shadow:0 4px 8px #05121960;min-width:0;min-height:0}
-.portrait{display:block;width:100%;flex:1;min-height:30px;max-height:74px}
-.count{position:absolute;right:4px;top:3px;background:#102330ee;padding:1px 5px;border-radius:6px;border:1px solid #ffdb9a;font-size:var(--fs-xs)}
-.auto-badge{position:absolute;right:4px;top:22px;background:linear-gradient(135deg,#1d6e5a,#124a42);color:#b7ffdc;padding:1px 5px;border-radius:5px;border:1px solid #79ebb9;font-size:8.5px;font-weight:800;line-height:1.15;pointer-events:none}
-.role-tag{position:absolute;left:3px;top:3px;background:rgba(7,26,33,.82);padding:1px 4px;border-radius:5px;font-size:var(--fs-2xs);color:#8cf0c8;font-weight:700}
-.name{display:block;font:700 var(--fs-xs) var(--font-display);color:#ffe3ac;margin-top:2px;padding:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+.unit{flex:0 0 calc((100% - 24px) / 5);scroll-snap-align:start;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;height:100%;padding:0 0 4px;background:linear-gradient(160deg,var(--dark),#071c24 78%);border:1px solid #997e58;color:#fff2da;border-radius:var(--btn-r);font-size:var(--fs-xs);box-shadow:0 4px 8px #05121960;min-width:118px;min-height:0}
+.unit.elite{border-color:#e5b964}
+.portrait{display:block;width:100%;flex:1;min-height:32px;max-height:92px}
+.count{position:absolute;right:4px;top:3px;background:#102330ee;padding:1px 5px;border-radius:6px;border:1px solid #ffdb9a;font-size:10px}
+.auto-badge{position:absolute;right:4px;top:21px;background:linear-gradient(135deg,#1d6e5a,#124a42);color:#b7ffdc;padding:1px 4px;border-radius:5px;border:1px solid #79ebb9;font-size:8.5px;font-weight:800;line-height:1.15;pointer-events:none}
+.tier-chip{position:absolute;left:3px;top:3px;background:rgba(7,26,33,.84);padding:1px 4px;border-radius:5px;font-size:8px;color:#8cf0c8;font-weight:800;letter-spacing:.3px}
+.tier-chip.elite{background:rgba(98,58,12,.92);color:#ffe494;border:1px solid rgba(255,212,115,.55)}
+.name{display:block;font:700 11px var(--font-display);color:#ffe3ac;margin-top:1px;padding:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
 .prices,.stats,.train{justify-content:center;gap:3px;flex-shrink:0}
-.stats{margin:1px 0;font-size:var(--fs-2xs)}.stats small{font-size:var(--fs-2xs);color:#ffd2a0}.stats svg+svg{margin-left:3px}
-.prices{font-size:var(--fs-2xs);gap:2px;font-weight:600}.prices svg{color:#ffce77}
+.stats{margin:1px 0;font-size:10px;flex-wrap:nowrap}.stats svg+svg{margin-left:3px}
+.prices{font-size:10px;gap:2px;font-weight:600;flex-wrap:nowrap}.prices svg{color:#ffce77}
 .short{color:#ff937d}
-.train{margin:3px 4px 0;min-height:var(--btn-h-sm);background:linear-gradient(#f8da96,#d7a04f);color:#301d0c;border-radius:calc(6px * var(--ui-scale));font-weight:800;font-size:var(--fs-xs)}
+.train{margin:2px 4px 0;min-height:24px;background:linear-gradient(#f8da96,#d7a04f);color:#301d0c;border-radius:6px;font-weight:800;font-size:10.5px}
 .train.dim{background:#355057;color:#e4e9e7}
 .unit.locked{opacity:.74;border-color:#4e636a}
 .unit.locked .portrait{filter:grayscale(.65) brightness(.72)}
 .train.locked-bar{background:#213038;color:#ffd28c;border:1px solid rgba(244,200,117,.35);font-size:8.5px;padding:2px 3px;line-height:1.1;text-align:center}
-.card-grid{overflow:auto;grid-auto-rows:minmax(142px,1fr)}
-.unit .portrait{min-height:62px;max-height:126px}
-.unit .role-tag{display:none}
-.unit .stats,.unit .prices{flex-wrap:nowrap}
-.unit .name{font-size:11px}
-.cmd-list .cmd-btn{min-width:86px;padding:4px}
-@media(max-width:680px){.card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.top-strip{flex-wrap:wrap}}
-@media(max-height:400px){.cmd-lbl{display:none}.cmd-bonus-bar{font-size:10px;padding:1px 5px}.academy{gap:2px}.card-grid{grid-auto-rows:minmax(116px,1fr)}.unit .portrait{min-height:34px;max-height:52px}}
+.cmd-list .cmd-btn{min-width:86px;padding:3px 6px}
+@media(max-width:740px){.unit{flex:0 0 calc((100% - 12px) / 3);min-width:112px}}
+@media(max-width:480px){.unit{flex:0 0 calc((100% - 6px) / 2);min-width:120px}.top-strip{flex-wrap:wrap}}
+@media(max-height:420px){.cmd-lbl{display:none}.cmd-bonus-bar{font-size:9.5px;padding:1px 5px}.academy{gap:2px}.unit .portrait{min-height:26px;max-height:54px}.swipe-hint-bar small{display:none}.train{min-height:22px;font-size:10px}}
 </style>

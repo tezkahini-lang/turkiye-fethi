@@ -1,10 +1,12 @@
 {
-  "versionName": "0.97",
-  "versionCode": 96,
-  "releaseDate": "2026-12-27",
+  "versionName": "0.98",
+  "versionCode": 97,
+  "releaseDate": "2026-12-28",
   "notes": [
-    "İlk il fethedilene kadar bot devletlerle saldırmazlık anlaşması eklendi.",
-    "Tek çeşit birlik -%10 cezası 2. asker sınıfı açılana kadar etkisiz hâle getirildi.",
-    "İstanbul sekmesi görev açıklamaları ve şart etiketlerinin İngilizce çevirileri tamamlandı."
+    "İttifak günlük sınırları (3/gün) ve İttifak Sıralaması eklendi.",
+    "Çevrimiçi noktaları, üye özet kartı ve mini harita eklendi; ortak savaş sesi düzeltildi.",
+    "Sefer detayı ve yapı penceresi grafik barlarla yenilendi; pencereler tek ekrana sığdırıldı.",
+    "Kışlada 10 birlik kaydırmalı oldu; işçiler 3'ten Sv.5'te 5'e ayarlandı.",
+    "Boğaz engeli ve reklam sayacı güçlendirildi."
   ]
 }

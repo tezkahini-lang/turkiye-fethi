@@ -24,7 +24,7 @@ async function test(){
  assert.equal((await api('save',{state:{...state,chests:0},version:1})).status,409)
  state.levels.keep=2
  assert.equal((await api('save',{state,version:2})).version,3)
- const claim=(i,mode='hold',kind='gold',day)=>api('reward93',{mode,kind,ticket:String(i).padStart(32,'0'),day})
+ const claim=(i,mode='hold',kind='gold',day)=>api('reward93',{mode,kind,used:Math.max(0,Math.min(i-1,kind==='chest'?3:9)),ticket:String(i).padStart(32,'0'),day})
  const {day}=await claim(0)
  assert((await claim(0,'cancel','gold',day)).ok)
  for(let i=1;i<=9;i++){

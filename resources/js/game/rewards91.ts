@@ -36,10 +36,8 @@ export function rewardLimits91(state:{rewardLimits91?:RewardLimits91},at=Date.no
  const saved=normalizeRewards91(state.rewardLimits91,at)
  try{
   const local=normalizeRewards91(JSON.parse(localStorage.getItem(key)||'null'),at)
-  saved.gold=Math.max(saved.gold,local.gold)
-  saved.food=Math.max(saved.food,local.food)
-  saved.wood=Math.max(saved.wood,local.wood)
-  saved.stone=Math.max(saved.stone,local.stone)
+  // Resource claims share a single daily counter across devices.
+  if(spent93(local)>spent93(saved))Object.assign(saved,{gold:local.gold,food:local.food,wood:local.wood,stone:local.stone})
   saved.freeChest=Math.max(saved.freeChest,local.freeChest)
  }catch{}
  return saved

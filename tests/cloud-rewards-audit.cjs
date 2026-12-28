@@ -25,6 +25,16 @@ function setup(auth=true){
 }
 async function main(){
  let x=setup()
+ x.env.reply=()=>({_status:401,code:'COMMANDER_MISSING',error:'missing'})
+ await x.c.initCloud()
+ assert(x.c.cloud.missing)
+ x.env.reply=()=>({...remote,uid:'new',version:1,state:{keep:3,chests:80}})
+ await x.c.enter('Test','',remote.state,true)
+ assert.equal(x.calls[1].op,'register')
+ assert.equal(x.calls[1].key,'a'.repeat(48))
+ assert.equal(x.calls[1].state.chests,80)
+ assert.equal(x.localStorage.getItem('tf22-abc-before-recovery'),JSON.stringify(remote.state))
+ x=setup()
  x.env.reply=()=>({_status:401,error:'Bu anahtara ait bir komutan bulunamadı.'})
  await x.c.initCloud()
  assert(x.c.cloud.invalid)

@@ -7,7 +7,7 @@ export const here=!native&&!iosCloud
 const prefix='tf22-'
 let token=localStorage.getItem(prefix+'key')||''
 export let saveKey=here?'akin21-guest':'akin19'
-export const cloud=reactive({storeVerification:{ios:false,android:false},remoteVersion:0,remoteSummary:'',localSummary:'',invalid:false,pending:false,lastSync:0,user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,switching:false,deleting:false,version:0,notice:'',waiting:false})
+export const cloud=reactive({storeVerification:{ios:false,android:false},remoteVersion:0,remoteSummary:'',localSummary:'',missing:false,invalid:false,pending:false,lastSync:0,user:'',uid:'',team:'',invite:new URLSearchParams(location.search).get('ittifak')||'',open:false,message:'',error:false,conflict:false,busy:false,switching:false,deleting:false,version:0,notice:'',waiting:false})
 let counter=0
 const waiters=new Map<number,(answer:string)=>void>()
 ;(window as any).akinAnswer=(id:number,value:string)=>waiters.get(id)?.(value)
@@ -34,7 +34,7 @@ async function post(op:string,data:any={},key=token){
   finally{clearTimeout(timer)}
  }
  if(d._status===401&&key===token&&key&&op!=='deleteAccount'){
-  cloud.invalid=true;cloud.error=true;clearTimeout(timer);timer=0
+  cloud.missing=d.code==="COMMANDER_MISSING"&&/^[a-f0-9]{48}$/.test(token);cloud.invalid=true;cloud.error=true;clearTimeout(timer);timer=0
   cloud.message=L('Komutan anahtarı doğrulanamadı. Yerel kayıt korunuyor.','Commander key not recognized. Your local save is preserved.')
   throw Error(cloud.message)
  }
@@ -58,12 +58,12 @@ export const secret=()=>token.match(/.{1,6}/g)?.join('-')||''
 function deviceCopy(uid:string,version:number,raw:string){
  localStorage.setItem(prefix+uid,raw);localStorage.setItem(prefix+uid+'-version',String(version))
 }
-export async function enter(name:string,key:string,game:any){
+export async function enter(name:string,key:string,game:any,reconnect=false){
  if(cloud.switching||cloud.deleting||cloud.busy||locked)throw Error(L('Hesap işlemi sürüyor.','Account operation in progress.'))
  const fresh=!key
- const access=fresh?Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''):key.replace(/[\s-]/g,'').toLowerCase()
+ const access=reconnect&&cloud.missing&&token?token:fresh?Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''):key.replace(/[\s-]/g,'').toLowerCase()
  if(!/^[a-f0-9]{48}$/.test(access))throw Error(L('Kurtarma anahtarı 48 karakter olmalı.','Recovery key must be 48 characters.'))
- const d=await post(fresh?'register':'load',fresh?{name,state:{...game,bell:false}}:{},access)
+ const d=await post(fresh?'register':'load',fresh?{name:cleanCommanderName(name),state:{...game,bell:false}}:{},access)
  if(cloud.invalid){
   const raw=localStorage.getItem(saveKey)
   if(raw)localStorage.setItem(saveKey+'-before-recovery',raw)
@@ -143,7 +143,7 @@ export function clearLocalAccount(){
   localStorage.removeItem('tf-apple-user')
   localStorage.removeItem(saveKey+'-dirty')
  }catch{}
- cloud.invalid=false;cloud.pending=false;cloud.lastSync=0;cloud.user='';cloud.uid='';cloud.team='';cloud.version=0;cloud.conflict=false;cloud.error=false
+ cloud.missing=false;cloud.invalid=false;cloud.pending=false;cloud.lastSync=0;cloud.user='';cloud.uid='';cloud.team='';cloud.version=0;cloud.conflict=false;cloud.error=false
  token=''
  saveKey=localKey
 }
@@ -332,11 +332,73 @@ export async function fetchOnlineRankings(): Promise<any[]> {
   return board.rows
 }
 
+export interface AllianceRankingRow {
+  rank: number
+  id: string
+  name: string
+  hall: number
+  fund: number
+  memberCount: number
+  totalPoints: number
+  totalCastles: number
+  totalProvinces: number
+  totalWins: number
+  maxKeep: number
+}
+
+export async function fetchAllianceRankings(): Promise<{ rows: AllianceRankingRow[]; total: number }> {
+  try {
+    if (native?.gameRequest || iosCloud) {
+      const d = await post('allianceRankings', {}, '')
+      const rows = Array.isArray(d?.rows) ? d.rows : []
+      return { rows, total: Number(d?.total) || rows.length }
+    }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : 0
+    try {
+      const r = await fetch(HOST + '/api/akin/alliance-rankings', { cache: 'no-store', signal: ctrl?.signal })
+      if (!r.ok) return { rows: [], total: 0 }
+      const d = await r.json()
+      const rows = Array.isArray(d?.rows) ? d.rows : []
+      return { rows, total: Number(d?.total) || rows.length }
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  } catch {
+    return { rows: [], total: 0 }
+  }
+}
+
+export interface MemberSummary {
+  uid: string
+  name: string
+  hanlik: string
+  isLeader: boolean
+  given: number
+  online: boolean
+  lastSeen: number
+  keepLevel: number
+  ownedCount: number
+  ownedIds: number[]
+  capital: number
+  provinceCount: number
+  wins: number
+  istanbul: boolean
+  points: number
+  armyCount: number
+  troops: number[]
+}
+
+export async function fetchMemberInfo(targetUid: string): Promise<MemberSummary> {
+  const d = await post('memberInfo', { to: targetUid })
+  return d.member as MemberSummary
+}
+
 export async function action(op:string,data:any={},s?:any){
  if(cloud.switching||cloud.deleting)throw Error(L('Hesap işlemi sürüyor.','An account operation is in progress.'))
  if(cloud.invalid)throw Error(cloud.message)
  if(!cloud.user)throw Error(L('Komutan profili gerekli.','Commander profile required.'))
- if(op==='friends'||op==='view'||op==='ping'||op==='hit'||op==='start'){
+ if(op==='friends'||op==='view'||op==='ping'||op==='hit'||op==='start'||op==='memberInfo'){
   const d=await post(op,data)
   if('team' in d)cloud.team=d.team||''
   if(op==='view'){cloud.notice='';cloud.waiting=false;localStorage.setItem(saveKey+'-seen',String(d.now))}

@@ -7,7 +7,7 @@ import {canAnimate,playSfx} from './game/fx'
 import {L,lang} from './game/i18n'
 
 type Tactic='cannon'|'flank'|'charge'
-type Raid={hp:number,max:number,next:number,contributors:number,claimed:boolean,personal:number,participated?:boolean,standing:{name:string,damage:number}[],ends:number,weak:Tactic}
+type Raid={hp:number,max:number,next:number,contributors:number,claimed:boolean,personal:number,participated?:boolean,standing:{name:string,damage:number}[],ends:number,weak:Tactic,dayUsed?:number,dayLeft?:number,dayMax?:number,rewardChests?:number}
 const props=defineProps<{d:any,now:number,busy:boolean}>()
 const emit=defineEmits<{act:[op:string,x?:object]}>()
 const raid=computed<Raid|undefined>(()=>props.d?.siege)
@@ -31,7 +31,9 @@ const remaining=computed(()=>{
  return h>=24?Math.floor(h/24)+' g '+h%24+' sa':h?h+' sa '+mins%60+' dk':mins+' dk'
 })
 const board=computed(()=>(raid.value?.standing||[]).slice().sort((a,b)=>b.damage-a.damage))
-const available=computed(()=>!!raid.value&&!props.busy&&!won.value&&!(needsAlly.value&&mine.value)&&raid.value.ends>props.now&&!cooldown.value)
+const dayMax=computed(()=>raid.value?.dayMax||3)
+const dayLeft=computed(()=>raid.value?.dayLeft ?? Math.max(0,dayMax.value-(raid.value?.dayUsed||0)))
+const available=computed(()=>!!raid.value&&!props.busy&&!won.value&&!(needsAlly.value&&mine.value)&&raid.value.ends>props.now&&!cooldown.value&&dayLeft.value>0)
 const choice=ref<Tactic>('cannon')
 const p=ref(1)
 const active=computed(()=>p.value<1)
@@ -165,9 +167,11 @@ onUnmounted(()=>cancelAnimationFrame(frame))
     <div class="hint" aria-live="polite">
       <b v-if="needsAlly">{{L('Son darbeyi vur!','Deal the final blow!')}}</b>
       <b v-else-if="active"><Swords :size="16"/>{{L('Hücum!','Charge!')}}</b>
+      <b v-else-if="dayLeft<=0"><Clock3 :size="15"/> {{L(`Günlük limit (${dayMax}/${dayMax})`,`Daily limit (${dayMax}/${dayMax})`)}}</b>
       <b v-else-if="cooldown"><Clock3 :size="17"/> {{Math.floor(cooldown/60)}}:{{String(cooldown%60).padStart(2,'0')}}</b>
       <b v-else>{{L('Emrini ver','Give your order')}}</b>
-      <b><Crosshair :size="16"/>{{L('Zayıf nokta ×2','Weak spot ×2')}}</b>
+      <b><Gift :size="14"/>{{L(`Ödül: ${raid.rewardChests||5} Sandık`,`Reward: ${raid.rewardChests||5} Chests`)}} · {{L(`Atış ${dayLeft}/${dayMax}`,`Shots ${dayLeft}/${dayMax}`)}}</b>
+      <b><Crosshair :size="15"/>{{L('Zayıf ×2','Weak ×2')}}</b>
     </div>
     <div class="tactics">
      <button v-for="t in tactics" :key="t.id" :aria-label="t.name+(t.id===raid.weak?L(' çift hasar',' double damage'):'')" :class="{weak:t.id===raid.weak}" :disabled="!available||active" @click="strike(t.id)">

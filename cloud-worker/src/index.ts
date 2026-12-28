@@ -253,6 +253,83 @@ async function buildOnlineRankings(db: D1Database, myUid = '') {
   }
 }
 
+async function buildAllianceRankings(db: D1Database) {
+  const [guildRes, rankRes] = await Promise.all([
+    db.prepare('SELECT id, name, body FROM guilds22').all<any>(),
+    db.prepare('SELECT uid, districts, provinces, points, keep_level, wins FROM rankings22').all<any>(),
+  ])
+  const byUid = new Map<string, any>()
+  for (const r of rankRes.results || []) byUid.set(r.uid, r)
+  const list = (guildRes.results || []).map((gr: any) => {
+    let body: any = {}
+    try { body = JSON.parse(gr.body) } catch {}
+    const people: any[] = Array.isArray(body.people) ? body.people : []
+    let totalPoints = 0
+    let totalCastles = 0
+    let totalProvinces = 0
+    let totalWins = 0
+    let maxKeep = 0
+    for (const m of people) {
+      const stats = byUid.get(m.uid)
+      if (!stats) continue
+      totalPoints += Number(stats.points) || 0
+      totalCastles += Number(stats.districts) || 0
+      totalProvinces += Number(stats.provinces) || 0
+      totalWins += Number(stats.wins) || 0
+      const kl = Number(stats.keep_level) || 0
+      if (kl > maxKeep) maxKeep = kl
+    }
+    return {
+      id: gr.id,
+      name: gr.name,
+      hall: Number(body.hall) || 1,
+      fund: Number(body.fund) || 0,
+      memberCount: people.length,
+      totalPoints,
+      totalCastles,
+      totalProvinces,
+      totalWins,
+      maxKeep,
+    }
+  })
+  list.sort(
+    (a, b) =>
+      b.totalPoints - a.totalPoints ||
+      b.hall - a.hall ||
+      b.totalCastles - a.totalCastles ||
+      String(a.id).localeCompare(String(b.id))
+  )
+  return {
+    rows: list.slice(0, 100).map((row, idx) => ({ ...row, rank: idx + 1 })),
+    total: list.length,
+    limit: 100,
+  }
+}
+
+const DAILY_DONATE_MAX = 3
+const DAILY_GIFT_SEND_MAX = 3
+const DAILY_GIFT_RECV_DISTINCT_MAX = 3
+const DAILY_STRIKE_MAX = 3
+const ONLINE_WINDOW_MS = 300000
+
+function trDayOf(ts: number): number {
+  return Math.floor((ts + 10800000) / 86400000)
+}
+
+function pruneOldDays(obj: Record<string, any> | undefined, today: number) {
+  if (!obj || typeof obj !== 'object') return {}
+  const out: Record<string, any> = {}
+  for (const k of Object.keys(obj)) {
+    const dk = Number(k)
+    if (Number.isFinite(dk) && dk >= today - 2) out[k] = obj[k]
+  }
+  return out
+}
+
+function memberDailyUsed(m: any, dayField: string, countField: string, today: number): number {
+  return m && Number(m[dayField]) === today ? Number(m[countField]) || 0 : 0
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
@@ -263,13 +340,18 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return reply({ ok: true, service: 'turkiye-fethi-cloud', version:'0.96', rewardLedger: 1, now: Date.now() })
+      return reply({ ok: true, service: 'turkiye-fethi-cloud', version:'0.98', rewardLedger: 1, now: Date.now() })
     }
 
     if (url.pathname === '/api/akin/rankings' && req.method === 'GET') {
       const uid = (url.searchParams.get('uid') || '').trim()
       const safeUid = /^[a-f0-9]{16}$/i.test(uid) ? uid : ''
       const data = await buildOnlineRankings(env.DB, safeUid)
+      return reply({ ...data, now: Date.now() })
+    }
+
+    if (url.pathname === '/api/akin/alliance-rankings' && req.method === 'GET') {
+      const data = await buildAllianceRankings(env.DB)
       return reply({ ...data, now: Date.now() })
     }
 
@@ -294,6 +376,10 @@ export default {
     if (x.op === 'rankings') {
       const uid = typeof x.uid === 'string' && /^[a-f0-9]{16}$/i.test(x.uid.trim()) ? x.uid.trim() : ''
       const data = await buildOnlineRankings(env.DB, uid)
+      return reply({ ...data, now: Date.now() })
+    }
+    if (x.op === 'allianceRankings') {
+      const data = await buildAllianceRankings(env.DB)
       return reply({ ...data, now: Date.now() })
     }
 
@@ -398,8 +484,8 @@ export default {
           const seedKind=bucket==='chest'?'chest':'gold'
           for(let si=0;si<prior;si++){
             const seedTicket=`legacy-${day}-${bucket}-${si}`.padEnd(32,'0').slice(0,32)
-            await sql('INSERT OR IGNORE INTO reward93(uid,day,bucket,ticket,kind,paid,expires) VALUES(?,?,?,?,?,1,0)',
-              uid,day,bucket,seedTicket,seedKind).run()
+            await sql('INSERT OR IGNORE INTO reward93(uid,day,bucket,ticket,kind,paid,expires) SELECT ?,?,?,?,?,1,0 WHERE (SELECT COUNT(*) FROM reward93 WHERE uid=? AND day=? AND bucket=? AND paid=1) < ?',
+              uid,day,bucket,seedTicket,seedKind,uid,day,bucket,prior).run()
           }
           // A single SQLite statement serializes competing reservations across devices.
           await sql(`INSERT OR IGNORE INTO reward93(uid,day,bucket,ticket,kind,expires)
@@ -557,6 +643,14 @@ export default {
         )
 
       if (op === 'view') {
+        const today = trDayOf(now)
+        if (g) {
+          const meInG = (g.people || []).find((m: any) => m.uid === uid)
+          if (meInG && now - (Number(meInG.seen) || 0) >= 60000) {
+            meInG.seen = now
+            await sql('UPDATE guilds22 SET body=?,rev=rev+1 WHERE id=? AND rev=?', JSON.stringify(g), row.id, row.rev).run().catch(() => {})
+          }
+        }
         const [teams, pendingRows] = await Promise.all([
           rows(
             "SELECT id,name,json_extract(body,'$.hall') hall,json_array_length(body,'$.people') count,COALESCE(json_array_length(body,'$.pending'),0) pendingCount FROM guilds22 ORDER BY name LIMIT 150"
@@ -583,10 +677,50 @@ export default {
             .map((id) => ({ name: z.names[id], damage: z.damage[id] }))
             .sort((a, b) => b.damage - a.damage)
           const { boss, parcels, ...info } = g
+          const memberUids = (g.people || []).map((m: any) => m.uid)
+          const seenRows = memberUids.length
+            ? await rows(
+                `SELECT uid, updated FROM rankings22 WHERE uid IN (${memberUids.map(() => '?').join(',')})`,
+                ...memberUids
+              )
+            : []
+          const seenByUid = new Map<string, number>()
+          for (const sr of seenRows) seenByUid.set(sr.uid, Number(sr.updated) || 0)
+          const aidToday = (g.aidLog && typeof g.aidLog === 'object' && g.aidLog[String(today)]) || {}
+          const myMember = (g.people || []).find((m: any) => m.uid === uid)
+          const donUsed = memberDailyUsed(myMember, 'donDay', 'donToday', today)
+          const giftUsed = memberDailyUsed(myMember, 'giftDay', 'giftToday', today)
+          const strikeDayMap = (z.dayHits && z.dayHits[String(today)]) || {}
+          const strikeUsed = Number(strikeDayMap[uid]) || 0
+          const enrichedPeople = (g.people || []).map((m: any) => {
+            const lastSeen = Math.max(Number(m.seen) || 0, seenByUid.get(m.uid) || 0)
+            const recvSenders = Array.isArray(aidToday[m.uid]) ? aidToday[m.uid] : []
+            return {
+              ...m,
+              lastSeen,
+              online: lastSeen > 0 && now - lastSeen < ONLINE_WINDOW_MS,
+              aidSendersToday: recvSenders.length,
+              aidLimitReached: recvSenders.length >= DAILY_GIFT_RECV_DISTINCT_MAX && !recvSenders.includes(uid),
+            }
+          })
           result.g = {
             ...info,
+            people: enrichedPeople,
             pending: Array.isArray(g.pending) ? g.pending : [],
             parcels: parcels.filter((t: any) => t.to === uid || t.by === uid),
+          }
+          result.myLimits = {
+            donateUsed: donUsed,
+            donateLeft: Math.max(0, DAILY_DONATE_MAX - donUsed),
+            donateMax: DAILY_DONATE_MAX,
+            giftUsed,
+            giftLeft: Math.max(0, DAILY_GIFT_SEND_MAX - giftUsed),
+            giftMax: DAILY_GIFT_SEND_MAX,
+            giftRecvMax: DAILY_GIFT_RECV_DISTINCT_MAX,
+            aidReceivedToday: Array.isArray(aidToday[uid]) ? aidToday[uid].length : 0,
+            strikeUsed,
+            strikeLeft: Math.max(0, DAILY_STRIKE_MAX - strikeUsed),
+            strikeMax: DAILY_STRIKE_MAX,
           }
           result.siege = {
             hp: z.hp,
@@ -596,6 +730,10 @@ export default {
             contributors: standing.length,
             next: (z.last[uid] || 0) + 60000,
             personal: z.damage[uid] || 0,
+            dayUsed: strikeUsed,
+            dayLeft: Math.max(0, DAILY_STRIKE_MAX - strikeUsed),
+            dayMax: DAILY_STRIKE_MAX,
+            rewardChests: 5,
             ends,
             claimed: Boolean(
               await one(
@@ -611,8 +749,67 @@ export default {
         return reply(result)
       }
 
+      if (op === 'memberInfo') {
+        if (!g) return bad('Bir ittifakta değilsin.')
+        const targetUid = String(x.to || '').trim()
+        const targetMember = (g.people || []).find((m: any) => m.uid === targetUid)
+        if (!targetMember) return bad('Üye bu ittifakta bulunamadı.')
+        const targetPlayer = await one('SELECT uid, name, owner FROM players22 WHERE uid=?', targetUid)
+        const targetSave = targetPlayer
+          ? await one('SELECT state, updated FROM saves WHERE owner=?', targetPlayer.owner)
+          : null
+        const targetRank = await one(
+          'SELECT districts, provinces, keep_level, wins, istanbul, points, updated FROM rankings22 WHERE uid=?',
+          targetUid
+        )
+        let ownedIds: number[] = []
+        let capital = 0
+        let troops: number[] = []
+        let hanlik = targetMember.name
+        let keepLevel = Number(targetRank?.keep_level ?? 0)
+        if (targetSave?.state) {
+          try {
+            const ts = JSON.parse(targetSave.state)
+            if (Array.isArray(ts.owned)) ownedIds = ts.owned.filter((n: any) => Number.isInteger(n)).slice(0, 973)
+            capital = Number(ts.capital) || ownedIds[0] || 0
+            if (Array.isArray(ts.troops)) troops = ts.troops.map((n: any) => Math.max(0, Math.floor(Number(n) || 0)))
+            if (typeof ts.hanlik === 'string' && ts.hanlik.trim()) hanlik = ts.hanlik.trim().slice(0, 32)
+            if (Number.isFinite(Number(ts.levels?.keep))) keepLevel = Math.max(0, Math.floor(Number(ts.levels.keep)))
+          } catch {}
+        }
+        const lastSeen = Math.max(Number(targetMember.seen) || 0, Number(targetRank?.updated) || 0, Number(targetSave?.updated) || 0)
+        const armyCount = troops.reduce((a, b) => a + b, 0)
+        return reply({
+          member: {
+            uid: targetUid,
+            name: targetMember.name,
+            hanlik,
+            isLeader: g.leader === targetUid,
+            given: Number(targetMember.given) || 0,
+            online: lastSeen > 0 && now - lastSeen < ONLINE_WINDOW_MS,
+            lastSeen,
+            keepLevel,
+            ownedCount: ownedIds.length || Number(targetRank?.districts) || 0,
+            ownedIds,
+            capital,
+            provinceCount: Number(targetRank?.provinces) || 0,
+            wins: Number(targetRank?.wins) || 0,
+            istanbul: Boolean(targetRank?.istanbul),
+            points: Number(targetRank?.points) || 0,
+            armyCount,
+            troops,
+          },
+          now,
+        })
+      }
+
       if (op === 'ping') {
         if (!g) return reply({ team: null })
+        const meInG = (g.people || []).find((m: any) => m.uid === uid)
+        if (meInG && now - (Number(meInG.seen) || 0) >= 60000) {
+          meInG.seen = now
+          await sql('UPDATE guilds22 SET body=?,rev=rev+1 WHERE id=? AND rev=?', JSON.stringify(g), row.id, row.rev).run().catch(() => {})
+        }
         return reply({
           team: p.guild,
           latest: g.feed[0]?.at || 0,
@@ -759,9 +956,13 @@ export default {
       } else {
         const member = g?.people.find((m: any) => m.uid === uid)
         if (!member || p.guild !== x.team) return bad('İttifak değişti, listeyi yenile.')
+        member.seen = now
+        const today = trDayOf(now)
         if (g.boss.week !== week) g.boss = fresh(week)
         if (!Array.isArray(g.pending)) g.pending = []
+        g.aidLog = pruneOldDays(g.aidLog, today)
         const z = g.boss
+        z.dayHits = pruneOldDays(z.dayHits, today)
         const leader = g.leader === uid
         if (['raise', 'lead', 'offer', 'accept', 'dismiss', 'approve', 'reject', 'kick'].includes(op) && !leader)
           return bad('Bu yetki ittifak liderinde.')
@@ -833,13 +1034,19 @@ export default {
             g.leader = recipient.uid
             post(recipient.name + ' yeni lider.')
             break
-          case 'donate':
+          case 'donate': {
             if (g.fund >= 12) return bad('Ortak kale tamamlandı.')
+            const donUsed = memberDailyUsed(member, 'donDay', 'donToday', today)
+            if (donUsed >= DAILY_DONATE_MAX)
+              return bad(`Günlük bağış sınırına ulaştın (${DAILY_DONATE_MAX}/${DAILY_DONATE_MAX}). Yarın tekrar bağış yapabilirsin.`)
             change([-30, -12, -25, -20])
             g.fund++
             member.given++
+            member.donDay = today
+            member.donToday = donUsed + 1
             post(name + ' kaleye bağış yaptı.')
             break
+          }
           case 'raise':
             if (g.hall >= 5 || g.fund < 3 * g.hall)
               return bad('Gerekli bağış sayısına ulaşılmadı.')
@@ -887,6 +1094,13 @@ export default {
               g.parcels.length >= 80
             )
               return bad('Yardım gönderilemedi.')
+            const giftUsed = memberDailyUsed(member, 'giftDay', 'giftToday', today)
+            if (giftUsed >= DAILY_GIFT_SEND_MAX)
+              return bad(`Günlük yardım gönderme sınırına ulaştın (${DAILY_GIFT_SEND_MAX}/${DAILY_GIFT_SEND_MAX}).`)
+            const dayAid = (g.aidLog[String(today)] = g.aidLog[String(today)] || {})
+            const recvSenders: string[] = Array.isArray(dayAid[recipient.uid]) ? dayAid[recipient.uid] : []
+            if (!recvSenders.includes(uid) && recvSenders.length >= DAILY_GIFT_RECV_DISTINCT_MAX)
+              return bad(`${recipient.name} bugün en fazla ${DAILY_GIFT_RECV_DISTINCT_MAX} farklı üyeden yardım alabilir.`)
             const unit = Number(x.unit)
             if (
               x.kind === 'soldier' &&
@@ -903,6 +1117,10 @@ export default {
                   ? [-20, -25, 0, 0]
                   : [0, -10, 0, 0]
             change(bag, units)
+            member.giftDay = today
+            member.giftToday = giftUsed + 1
+            if (!recvSenders.includes(uid)) recvSenders.push(uid)
+            dayAid[recipient.uid] = recvSenders
             const at = now + (x.kind === 'guard' ? 30000 : 60000)
             g.parcels.push({
               id: hex(8),
@@ -939,11 +1157,16 @@ export default {
           case 'strike': {
             if (!ATTACK_TYPES.includes(x.kind) || now - (z.last[uid] || 0) < 60000)
               return bad('Yeni atış henüz hazır değil.')
+            const dayMap = (z.dayHits[String(today)] = z.dayHits[String(today)] || {})
+            const usedToday = Number(dayMap[uid]) || 0
+            if (usedToday >= DAILY_STRIKE_MAX)
+              return bad(`Kızılhisar’a günlük atış sınırına ulaştın (${DAILY_STRIKE_MAX}/${DAILY_STRIKE_MAX}). Yarın tekrar atış yapabilirsin.`)
             if (!z.hp && (Object.keys(z.damage).length >= 2 || z.damage[uid]))
               return bad('Başka bir komutanın katılması gerekiyor.')
             const hit = (260 + g.hall * 40) * (z.weak === x.kind ? 2 : 1)
             z.damage[uid] = (z.damage[uid] || 0) + hit
             z.last[uid] = now
+            dayMap[uid] = usedToday + 1
             z.names[uid] = name
             z.hp = Math.max(0, z.hp - hit)
             z.weak =

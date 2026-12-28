@@ -80,10 +80,10 @@ export function eventLog(r:Realm,message:string){
 }
 
 // Check if marching corridor from `fromId` to `targetId` passes through or strikes rival-held territory
-export function routeCrossesEnemy(fromId:number,targetId:number,lands:number[][]):{crosses:boolean,bot:number}{
+export function routeCrossesEnemy(fromId:number,targetId:number,lands:number[][]):{crosses:boolean,bot:number,entry:number}{
  const enemySet=new Map<number,number>()
  lands.forEach((ids,bot)=>ids.forEach(id=>enemySet.set(id,bot)))
- if(enemySet.has(targetId))return {crosses:true,bot:enemySet.get(targetId)!}
+ let entry=Infinity,first=-1
  // Check if any neighbor of target or midpoint corridor is held by a rival
  const a=position(fromId),b=position(targetId)
  const len=Math.max(1,Math.hypot(b.x-a.x,b.y-a.y))
@@ -93,10 +93,14 @@ export function routeCrossesEnemy(fromId:number,targetId:number,lands:number[][]
   const t=((p.x-a.x)*(b.x-a.x)+(p.y-a.y)*(b.y-a.y))/(len*len)
   if(t>=0.08&&t<=1.02){
    const px=a.x+(b.x-a.x)*t,py=a.y+(b.y-a.y)*t
-   if(Math.hypot(p.x-px,p.y-py)<=16)return {crosses:true,bot}
+   const d=Math.hypot(p.x-px,p.y-py)
+   if(d<=16){
+    const at=Math.max(t/2,t-Math.sqrt(256-d*d)/len)
+    if(at<=1&&at<entry){first=bot;entry=at}
+   }
   }
  }
- return {crosses:false,bot:-1}
+ return {crosses:first>=0,bot:first,entry}
 }
 
 function botConquestScore(ids:number[]){

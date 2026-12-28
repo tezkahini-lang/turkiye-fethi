@@ -113,7 +113,7 @@ export function evaluateAttackTactic(
       takenMult = 0.45
     } else if (order === 0) {
       verdict = 'blunder'
-      label = L('⚠ PUSU! Açık hücum yoğun kule ateşine yakalandı', '⚠ AMBUSHED! Open charge caught under heavy tower fire')
+      label = L('⚠ KULE ATEŞİ! Açık hücum yoğun kule ateşine yakalandı', '⚠ TOWER FIRE! Open charge caught under heavy tower fire')
       dmgMult = 0.76
       takenMult = 1.56
     }
