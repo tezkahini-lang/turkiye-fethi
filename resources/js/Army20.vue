@@ -134,12 +134,15 @@ const waiting = computed(() =>
     </div>
   </div>
 
-  <!-- ACTIVE TRAINING QUEUE -->
-  <div v-if="training.length" class="training">
-    <div v-for="(unit,i) in waiting" :key="i" class="learner">
-      <div :style="{width:unit.progress+'%'}"></div>
-      <strong>{{translateText(types[unit.type]?.shortName || '')}}</strong><time>{{unit.timer}}</time>
-    </div>
+  <!-- ACTIVE TRAINING QUEUE (fixed single-line strip: zero vertical jump!) -->
+  <div class="training" :class="{ empty: !training.length }">
+    <template v-if="training.length">
+      <div v-for="(unit,i) in waiting" :key="i" class="learner">
+        <div :style="{width:unit.progress+'%'}"></div>
+        <strong>{{translateText(types[unit.type]?.shortName || '')}}</strong><time>{{unit.timer}}</time>
+      </div>
+    </template>
+    <span v-else class="queue-idle">{{L('Eğitim sırası boş · Birlik seçip +1 ile eğit','Training queue empty · Tap any unit to train')}}</span>
   </div>
 
   <!-- 5-CARD HORIZONTAL UNIT GRID (ZERO OVERFLOW) -->
@@ -227,6 +230,30 @@ const waiting = computed(() =>
 .tier-tabs button{padding:3px 8px;font-size:10.5px;border-radius:8px}
 .swipe-pill{cursor:pointer;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#0b242c;border:1px solid #355e63;color:#9fc9c7;white-space:nowrap}
 .swipe-pill.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);border-color:#fff2c0;color:#261504}
+
+.cmd-wrap{display:flex;flex-direction:column;gap:2px;flex-shrink:0}
+.cmd-strip{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none}
+.cmd-strip::-webkit-scrollbar{display:none}
+.cmd-lbl{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:700;color:#ffe299;white-space:nowrap;flex-shrink:0}
+.cmd-list{display:flex;gap:4px;flex:1;min-width:0}
+.cmd-btn{flex:1;min-width:86px;padding:3px 6px;border-radius:8px;display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:3px;text-align:center;background:#0d2c35;border:1px solid #406b70;color:#fff2d6;white-space:nowrap;flex-shrink:0}
+.cmd-btn b{font-size:10.5px;line-height:1.15;color:#ffebb5;white-space:nowrap}
+.cmd-btn small{font-size:9px;color:#ffb499;white-space:nowrap}
+.cmd-btn.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);border-color:#fff3c4;color:#241406}
+.cmd-btn.on b{color:#241406}
+.cmd-btn.on small{color:#3c2208;font-weight:700}
+.cmd-btn.locked{opacity:.55}
+.cmd-bonus-bar{display:flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;background:rgba(244,200,117,.14);border:1px solid rgba(244,200,117,.42);color:#ffefc9;font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
+.cmd-tag{position:absolute;left:3px;top:18px;background:linear-gradient(135deg,#ffe296,#d89639);color:#241406;padding:1px 4px;border-radius:5px;font-size:8.5px;font-weight:900;pointer-events:none}
+
+.training{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;height:24px;min-height:24px;max-height:24px;margin:0;flex-shrink:0;-webkit-overflow-scrolling:touch}
+.training.empty{background:rgba(4,23,28,.45);border:1px dashed rgba(120,210,185,.22);border-radius:6px;padding:0 8px}
+.queue-idle{font-size:10px;color:#8bb4b0;white-space:nowrap}
+.training::-webkit-scrollbar{display:none}
+.learner{position:relative;display:inline-flex;align-items:center;flex-shrink:0;white-space:nowrap;gap:5px;background:#193f43;border:1px solid #547377;padding:2px 7px;border-radius:6px;overflow:hidden;font-size:10px;line-height:1.2}
+.learner div{position:absolute;bottom:0;left:0;height:2px;background:#f5bd68}
+.learner strong{color:#eaf7f1;font-weight:700}
+.learner time{color:#ffdda3;font-weight:700;font-variant-numeric:tabular-nums}
 
 .carousel-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:3px;overflow:hidden}
 .card-track{flex:1;min-height:0;display:flex;flex-direction:row;align-items:stretch;gap:6px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 24px}
