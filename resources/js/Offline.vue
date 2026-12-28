@@ -602,6 +602,17 @@ const ownedProvinceCapitals=computed(()=>{
  const nearest=list.find(x=>!x.isCurrent&&x.inRange)
  return list.map(x=>({...x,isNearest:!!nearest&&x.id===nearest.id}))
 })
+function requestMoveCapital(id:number){
+ const cap=s.capital||s.owned[0]||home
+ if(!owned.value.has(id)||!provinceCenterSet.has(id))return tell('Başkent yalnızca fethedilmiş bir il merkezine taşınabilir.')
+ if(id===cap)return
+ if(s.world.raid||s.war||s.march)return tell('Sefer veya kuşatma sırasında başkent taşınamaz.')
+ if(s.capitalMoveDay===s.day){playSfx('error');return tell('Başkent günde yalnızca 1 kez taşınabilir. Yarın tekrar deneyebilirsin.')}
+ const km=distance(cap,id)
+ if(km>CAPITAL_MAX_KM){playSfx('error');return tell('Bu il merkezi '+km+' km uzakta! Başkent en fazla '+CAPITAL_MAX_KM+' km mesafedeki en yakın fethedilmiş il merkezine taşınabilir.')}
+ const d=district(id)
+ capitalPrompt.value={id,name:d.name,province:province(d.province_id)||''}
+}
 function moveCapitalTo(id:number){
  const cap=s.capital||s.owned[0]||home
  if(!owned.value.has(id)||!provinceCenterSet.has(id))return tell('Başkent yalnızca fethedilmiş bir il merkezine taşınabilir.')
@@ -3482,7 +3493,7 @@ document.addEventListener('click',(e)=>{
         <i class="xp-bar"><b :style="{width:rank.pct+'%'}"/></i>
       </button>
       <button type="button" class="conq-pill" @click="infoTip=null;capitalInfoOpen=true" title="Merkez Kale Nüfus, Garnizon ve Savunma Bilgileri">
-        <Castle :size="13"/> <span data-no-i18n>{{district(s.capital||home)?.name}}</span> · {{s.owned.length}}/973
+        <Castle :size="13"/> <span data-no-i18n>{{district(s.capital||home)?.name}}</span> · {{s.owned.length}}
       </button>
       <button v-if="s.boost" type="button" class="boost-pill" @click="showInfo(L('Tarih Bonusu Aktif (+%15)','History Bonus Active (+15%)'), L('Osmanlı tarihi sorusunu bildiğin için sıradaki kuşatmada +%15 ek güç kazanır ve düşman pususundan korunursun.','Your Ottoman history mastery grants +15% power and ambush immunity on your next siege.'), L('Bonus seferin başında otomatik uygulanır.','Applied automatically when your march begins.'))">
         <Sparkles :size="12"/> {{L('Tarih +%15','History +15%')}}
@@ -4168,7 +4179,7 @@ document.addEventListener('click',(e)=>{
                   type="button" class="cap-btn"
                   :class="{on:c.isCurrent, nearest:c.isNearest}"
                   :disabled="c.isCurrent||!c.inRange||!canMoveCapitalToday||!!s.march||!!s.war||!!s.world.raid"
-                  @click="moveCapitalTo(c.id)"
+                  @click="requestMoveCapital(c.id)"
                 >
                   <MapPin :size="12"/>
                   <span>
@@ -4398,7 +4409,7 @@ document.addEventListener('click',(e)=>{
       <div class="game-win disc-win">
         <span class="disc-badge"><Crown :size="14"/> YENİ İL HÂKİMİYETİ</span>
         <h3>Başkenti {{capitalPrompt.province}} İline Taşı?</h3>
-        <p><b>{{capitalPrompt.name}}</b> ({{capitalPrompt.province}}) fethedildi! Ana kalenden <b>{{distance(s.capital||home,capitalPrompt.id)}} km</b> uzaklıkta. Başkenti buraya taşıyarak sonraki seferlerin yol süresini kısaltabilirsin (günde 1 kez, en fazla 300 km).</p>
+        <p><b>{{capitalPrompt.name}}</b> ({{capitalPrompt.province}}) seçildi. Ana kalenden <b>{{distance(s.capital||home,capitalPrompt.id)}} km</b> uzaklıkta. Başkenti buraya taşımayı onaylıyor musun? (Günde 1 kez, en fazla 300 km)</p>
         <div class="win-foot row-foot full">
           <button class="full" @click="capitalPrompt=null">Mevcut Başkentte Kal</button>
           <button class="gold full" @click="moveCapitalTo(capitalPrompt.id)"><MapPin :size="14"/> Başkenti Buraya Taşı</button>

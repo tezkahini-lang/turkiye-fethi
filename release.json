@@ -1,12 +1,10 @@
 {
-  "versionName": "0.98",
-  "versionCode": 97,
+  "versionName": "0.99",
+  "versionCode": 98,
   "releaseDate": "2026-12-28",
   "notes": [
-    "İttifak günlük sınırları (3/gün) ve İttifak Sıralaması eklendi.",
-    "Çevrimiçi noktaları, üye özet kartı ve mini harita eklendi; ortak savaş sesi düzeltildi.",
-    "Sefer detayı ve yapı penceresi grafik barlarla yenilendi; pencereler tek ekrana sığdırıldı.",
-    "Kışlada 10 birlik kaydırmalı oldu; işçiler 3'ten Sv.5'te 5'e ayarlandı.",
-    "Boğaz engeli ve reklam sayacı güçlendirildi."
+    "Üst bardaki ilçe sayısından /973 kaldırıldı; sadece merkez adı ve fethedilen ilçe sayısı gösteriliyor.",
+    "Başkent taşıma seçimine onay penceresi eklendi; yanlışlıkla tıklanan şehir artık taşınmıyor.",
+    "İttifak günlük sınırları, üye mini haritası, grafik sefer/yapı barları ve kaydırmalı kışla dahil."
   ]
 }
