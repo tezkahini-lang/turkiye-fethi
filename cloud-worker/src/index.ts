@@ -80,6 +80,7 @@ const REGIONS_PROVINCES: number[][] = [
 
 const ISTANBUL_STAGE_IDS = ['rumeli', 'donanma', 'halic', 'dis_sur', 'ic_kale_1', 'ic_kale_2', 'fatih_son']
 const RANKINGS_TOP_LIMIT = 100
+const ONLINE_WINDOW_MS = 120000 // 2 minutes strict active-presence window
 
 const HTML_HEADERS: Record<string, string> = {
   'Content-Type': 'text/html; charset=utf-8',
@@ -163,7 +164,7 @@ function computeRankingStats(st: any) {
   }
 }
 
-function upsertRankingStmt(db: D1Database, uid: string, name: string, st: any, updated: number) {
+function upsertRankingStmt(db: D1Database, uid: string, name: string, st: any, updated: number, preserveUpdated = false) {
   const r = computeRankingStats(st)
   const hanlik = typeof st?.hanlik === 'string' && st.hanlik.trim() ? st.hanlik.trim().slice(0, 40) : name
   return db
@@ -180,12 +181,57 @@ function upsertRankingStmt(db: D1Database, uid: string, name: string, st: any, u
          wins=excluded.wins,
          istanbul=excluded.istanbul,
          points=excluded.points,
-         updated=excluded.updated`
+         updated=${preserveUpdated ? 'rankings22.updated' : 'excluded.updated'}`
     )
     .bind(uid, name, hanlik, r.districts, r.provinces, r.regions, r.keepLevel, r.wins, r.istanbul, r.points, updated)
 }
 
-function mapRankingRow(r: any, rank: number) {
+function extractTenureStats(rawState: string | null | undefined, fallbackTs: number, now: number) {
+  let startedAt = 0
+  let loginDays = 0
+  let chain = 0
+  let istanbulConqueredAt = 0
+  if (rawState) {
+    try {
+      const st = JSON.parse(rawState)
+      if (Number.isFinite(Number(st?.startedAt)) && Number(st.startedAt) > 1600000000000) startedAt = Number(st.startedAt)
+      if (Number.isFinite(Number(st?.world?.startedAt)) && Number(st.world.startedAt) > 1600000000000) {
+        startedAt = startedAt ? Math.min(startedAt, Number(st.world.startedAt)) : Number(st.world.startedAt)
+      }
+      if (Array.isArray(st?.warHistory) && st.warHistory.length) {
+        for (const h of st.warHistory) {
+          const at = Number(h?.at)
+          if (Number.isFinite(at) && at > 1600000000000) startedAt = startedAt ? Math.min(startedAt, at) : at
+        }
+      }
+      if (!startedAt && Number.isFinite(Number(st?.last)) && Number(st.last) > 1600000000000) startedAt = Number(st.last)
+      loginDays = Math.max(0, Math.floor(Number(st?.loginDays) || 0))
+      chain = Math.max(0, Math.floor(Number(st?.chain) || 0))
+      if (Number.isFinite(Number(st?.istanbulConqueredAt)) && Number(st.istanbulConqueredAt) > 1600000000000) {
+        istanbulConqueredAt = Number(st.istanbulConqueredAt)
+      }
+    } catch {}
+  }
+  if (!startedAt && fallbackTs > 1600000000000) startedAt = fallbackTs
+  const rawDaysSinceJoin = startedAt > 0 ? Math.max(1, Math.floor((Math.max(now, startedAt) - startedAt) / 86400000) + 1) : 1
+  const resolvedLoginDays = Math.max(1, loginDays || chain || 1)
+  const daysSinceJoin = Math.max(rawDaysSinceJoin, resolvedLoginDays)
+  const daysToIstanbul =
+    istanbulConqueredAt > 0 && startedAt > 0
+      ? Math.max(1, Math.floor((Math.max(istanbulConqueredAt, startedAt) - startedAt) / 86400000) + 1)
+      : 0
+  return {
+    startedAt,
+    daysSinceJoin,
+    loginDays: resolvedLoginDays,
+    istanbulConqueredAt,
+    daysToIstanbul,
+  }
+}
+
+function mapRankingRow(r: any, rank: number, now = Date.now()) {
+  const lastSeen = Number(r.updated) || 0
+  const tenure = extractTenureStats(r.save_state, lastSeen, now)
   return {
     rank,
     uid: r.uid,
@@ -201,17 +247,26 @@ function mapRankingRow(r: any, rank: number) {
     istanbul: Boolean(r.istanbul),
     points: Number(r.points) || 0,
     score: Number(r.points) || 0,
-    updated: Number(r.updated) || 0,
+    updated: lastSeen,
+    lastSeen,
+    online: lastSeen > 0 && now - lastSeen < ONLINE_WINDOW_MS,
+    startedAt: tenure.startedAt,
+    daysSinceJoin: tenure.daysSinceJoin,
+    loginDays: tenure.loginDays,
+    daysToIstanbul: tenure.daysToIstanbul,
   }
 }
 
 async function buildOnlineRankings(db: D1Database, myUid = '') {
+  const now = Date.now()
   const [topRes, totalRes, meRow] = await Promise.all([
     db
       .prepare(
-        `SELECT uid, name, hanlik, districts, provinces, regions, keep_level, wins, istanbul, points, updated
-         FROM rankings22
-         ORDER BY points DESC, districts DESC, uid ASC
+        `SELECT r.uid, r.name, r.hanlik, r.districts, r.provinces, r.regions, r.keep_level, r.wins, r.istanbul, r.points, r.updated, s.state AS save_state
+         FROM rankings22 r
+         LEFT JOIN players22 p ON p.uid = r.uid
+         LEFT JOIN saves s ON s.owner = p.owner
+         ORDER BY r.points DESC, r.districts DESC, r.uid ASC
          LIMIT ?`
       )
       .bind(RANKINGS_TOP_LIMIT)
@@ -220,16 +275,18 @@ async function buildOnlineRankings(db: D1Database, myUid = '') {
     myUid
       ? db
           .prepare(
-            `SELECT uid, name, hanlik, districts, provinces, regions, keep_level, wins, istanbul, points, updated
-             FROM rankings22
-             WHERE uid = ?`
+            `SELECT r.uid, r.name, r.hanlik, r.districts, r.provinces, r.regions, r.keep_level, r.wins, r.istanbul, r.points, r.updated, s.state AS save_state
+             FROM rankings22 r
+             LEFT JOIN players22 p ON p.uid = r.uid
+             LEFT JOIN saves s ON s.owner = p.owner
+             WHERE r.uid = ?`
           )
           .bind(myUid)
           .first<any>()
       : Promise.resolve(null),
   ])
 
-  const list = (topRes.results || []).map((r: any, idx: number) => mapRankingRow(r, idx + 1))
+  const list = (topRes.results || []).map((r: any, idx: number) => mapRankingRow(r, idx + 1, now))
   let me: any = list.find((r) => myUid && r.uid === myUid) || null
   if (!me && meRow) {
     const rankRes = await db
@@ -242,7 +299,7 @@ async function buildOnlineRankings(db: D1Database, myUid = '') {
       )
       .bind(meRow.points, meRow.points, meRow.districts, meRow.points, meRow.districts, meRow.uid)
       .first<{ rank: number }>()
-    me = mapRankingRow(meRow, Number(rankRes?.rank) || list.length + 1)
+    me = mapRankingRow(meRow, Number(rankRes?.rank) || list.length + 1, now)
   }
 
   return {
@@ -250,6 +307,7 @@ async function buildOnlineRankings(db: D1Database, myUid = '') {
     me,
     total: Number(totalRes?.total) || list.length,
     limit: RANKINGS_TOP_LIMIT,
+    onlineWindowMs: ONLINE_WINDOW_MS,
   }
 }
 
@@ -310,7 +368,6 @@ const DAILY_DONATE_MAX = 3
 const DAILY_GIFT_SEND_MAX = 3
 const DAILY_GIFT_RECV_DISTINCT_MAX = 3
 const DAILY_STRIKE_MAX = 3
-const ONLINE_WINDOW_MS = 300000
 
 function trDayOf(ts: number): number {
   return Math.floor((ts + 10800000) / 86400000)
@@ -526,7 +583,8 @@ export default {
           return conflict()
         }
         // A ranking outage must not turn an already committed save into a failed save response.
-        try { await upsertRankingStmt(env.DB, uid, name, x.state, now).run() }
+        // Background/away saves persist progress without bumping last-seen online timestamp.
+        try { await upsertRankingStmt(env.DB, uid, name, x.state, now, Boolean(x.away)).run() }
         catch { console.warn('Ranking refresh failed after save') }
         return reply({ version: x.version + 1, updated: now })
       }
@@ -777,7 +835,7 @@ export default {
             if (Number.isFinite(Number(ts.levels?.keep))) keepLevel = Math.max(0, Math.floor(Number(ts.levels.keep)))
           } catch {}
         }
-        const lastSeen = Math.max(Number(targetMember.seen) || 0, Number(targetRank?.updated) || 0, Number(targetSave?.updated) || 0)
+        const lastSeen = Math.max(Number(targetMember.seen) || 0, Number(targetRank?.updated) || 0)
         const armyCount = troops.reduce((a, b) => a + b, 0)
         return reply({
           member: {
@@ -804,9 +862,13 @@ export default {
       }
 
       if (op === 'ping') {
-        if (!g) return reply({ team: null })
+        const isActive = x.active !== false
+        if (isActive) {
+          await sql('UPDATE rankings22 SET updated=? WHERE uid=? AND updated<?', now, uid, now - 45000).run().catch(() => {})
+        }
+        if (!g) return reply({ team: null, now })
         const meInG = (g.people || []).find((m: any) => m.uid === uid)
-        if (meInG && now - (Number(meInG.seen) || 0) >= 60000) {
+        if (isActive && meInG && now - (Number(meInG.seen) || 0) >= 45000) {
           meInG.seen = now
           await sql('UPDATE guilds22 SET body=?,rev=rev+1 WHERE id=? AND rev=?', JSON.stringify(g), row.id, row.rev).run().catch(() => {})
         }
@@ -816,6 +878,7 @@ export default {
           notice: g.feed[0]?.text,
           waiting: g.parcels.some((r: any) => r.to === uid && r.at <= now),
           title: g.name,
+          now,
         })
       }
 

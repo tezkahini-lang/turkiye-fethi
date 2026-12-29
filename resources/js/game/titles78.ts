@@ -75,6 +75,25 @@ export function computeRealmTitles(ownedIds: number[], precomputedCrowned?: numb
   }
 }
 
+// Unique prestige titles awarded when an AI rival beylik is completely eliminated (0 castles remaining!)
+export const BOT_CONQUERED_TITLES: [string, string][] = [
+  ['Kızıl Börü Fatihi', 'Conqueror of Kızıl Börü'],
+  ['Gökdoğan Serdarı', 'Serdar of Gökdoğan'],
+  ['Mor Hilal Muzafferi', 'Victor of Mor Hilal'],
+  ['Kehribar Hâkimi', 'Ruler of Kehribar'],
+]
+
+export function conqueredBotTitlesOf(lands: number[][] | undefined): string[] {
+  if (!Array.isArray(lands)) return []
+  const out: string[] = []
+  for (let i = 0; i < BOT_CONQUERED_TITLES.length; i++) {
+    if (Array.isArray(lands[i]) && lands[i].length === 0) {
+      out.push(L(BOT_CONQUERED_TITLES[i][0], BOT_CONQUERED_TITLES[i][1]))
+    }
+  }
+  return out
+}
+
 // Find which AI beylik (if any) currently holds full control of each geographical region
 export function rivalRegionOwners(lands: number[][], factionList: readonly { name: string; color: string }[]): Record<string, { bot: number; name: string; color: string; title: string }> {
   const out: Record<string, { bot: number; name: string; color: string; title: string }> = {}

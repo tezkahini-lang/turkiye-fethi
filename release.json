@@ -1,11 +1,11 @@
 {
-  "versionName": "1.0.3",
-  "versionCode": 102,
+  "versionName": "1.0.4",
+  "versionCode": 103,
   "releaseDate": "2026-12-29",
   "notes": [
-    "İl merkezleri (İstanbul hariç) açıldı; kalan ilçeler orantılı +%20..+%100 savunma desteği verir.",
-    "4 küçük ilin (Bayburt, Bartın, Iğdır, Kilis) merkezi altının %75'iyle savaşsız alınabilir.",
-    "Kışlada birlik sınıfı başına orantılı sınır eklendi (İstanbul hazırlığında serbest).",
-    "Bar grafiklerdeki sarı üstü sarı yazı çakışması düzeltildi."
+    "Komşu ilçeler ve 2. il sınırları açıldı; 2. ilde %70 pusu ve +%50 kule savunması eklendi.",
+    "Yanlış tarih sorusu 10 soru ertelenir; Bölge ve Rakip Beylik ünvanları eklendi.",
+    "TR/EN çeviriler (Mağaza, Savaş Kayıtları, Sefer) yenilendi; menü ve Play Games küçültüldü.",
+    "Haritada Başkent Olarak Ata, gerçek çevrimiçi nokta ve oyuncu gün/giriş takibi eklendi."
   ]
 }

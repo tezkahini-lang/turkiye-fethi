@@ -552,9 +552,9 @@ onUnmounted(() => {
                 <small>{{ L('İTTİFAK HİSARI · SV.', 'ALLIANCE FORTRESS · LV.') }}{{ g.hall }}/5</small>
                 <h3>{{ g.name }}</h3>
                 <p>{{ g.people.length }}/30 {{ L('üye', 'members') }} · {{ L('Davet Kodu:', 'Invite Code:') }} <code class="inline-code">{{ g.id }}</code></p>
-                <div class="duo">
-                  <button class="mint" @click="copyAllianceCode(g.id)"><Copy :size="13"/> {{ L('Kodu Kopyala', 'Copy Code') }}</button>
-                  <button class="gold" @click="sendLink(g.id)"><Share2 :size="13"/> {{ L('Arkadaş Davet Et', 'Share Invite') }}</button>
+                <div class="duo duo-tight">
+                  <button class="mint" @click="copyAllianceCode(g.id)"><Copy :size="11"/> {{ L('Kodu Kopyala', 'Copy Code') }}</button>
+                  <button class="gold" @click="sendLink(g.id)"><Share2 :size="11"/> {{ L('Davet Et', 'Invite') }}</button>
                 </div>
               </div>
             </div>
@@ -827,6 +827,8 @@ onUnmounted(() => {
 .choices button{flex:1}
 .palace22 button.wide{width:100%;margin:6px 0}
 .duo,.two-col,.hall-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.duo-tight{gap:4px !important;margin-top:4px}
+.palace22 .duo-tight button{min-height:24px !important;padding:2px 6px !important;font-size:10.5px !important;border-radius:7px;gap:4px;white-space:nowrap}
 .howto-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:8px}
 .ht-step{display:flex;align-items:flex-start;gap:7px;padding:7px 9px;border-radius:11px;background:rgba(20,68,74,.45);border:1px solid rgba(114,226,192,.35)}
 .ht-step b{width:22px;height:22px;border-radius:999px;flex-shrink:0;display:grid;place-items:center;background:linear-gradient(135deg,#ffe294,#d69236);color:#261404;font-size:12px}

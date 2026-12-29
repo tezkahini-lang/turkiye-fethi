@@ -244,7 +244,7 @@ function scheduleSync(delay=30000){
  timer=window.setTimeout(()=>{timer=0;sync().catch(noteError)},delay)
 }
 function setVersion(n:number){cloud.version=n;localStorage.setItem(saveKey+'-version',String(n))}
-export async function sync(){
+export async function sync(away=false){
  if(cloud.invalid)throw Error(cloud.message)
  if(!cloud.user||locked||cloud.switching||cloud.deleting)return
  if(sending)return sending
@@ -255,7 +255,7 @@ export async function sync(){
   cloud.busy=true
   if(localStorage.getItem(saveKey+'-dirty')&&!cloud.switching&&!cloud.deleting){
    const raw=localStorage.getItem(saveKey)!
-   const r=await post('save',{state:JSON.parse(raw),version:cloud.version})
+   const r=await post('save',{state:JSON.parse(raw),version:cloud.version,away:away||document.hidden})
    setVersion(r.version);cloud.lastSync=Number(r.updated)||Date.now()
    if(raw===localStorage.getItem(saveKey))localStorage.removeItem(saveKey+'-dirty')
   }
@@ -290,6 +290,7 @@ export interface OnlineRankingsBoard {
   me: any | null
   total: number
   limit: number
+  now: number
 }
 
 export async function fetchOnlineRankingsBoard(uid = cloud.uid): Promise<OnlineRankingsBoard> {
@@ -303,6 +304,7 @@ export async function fetchOnlineRankingsBoard(uid = cloud.uid): Promise<OnlineR
         me: d?.me || null,
         total: Number(d?.total) || rows.length,
         limit: Number(d?.limit) || 100,
+        now: Number(d?.now) || Date.now(),
       }
     }
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -310,7 +312,7 @@ export async function fetchOnlineRankingsBoard(uid = cloud.uid): Promise<OnlineR
     try {
       const qs = safeUid ? `?uid=${encodeURIComponent(safeUid)}` : ''
       const r = await fetch(HOST + '/api/akin/rankings' + qs, { cache: 'no-store', signal: ctrl?.signal })
-      if (!r.ok) return { rows: [], me: null, total: 0, limit: 100 }
+      if (!r.ok) return { rows: [], me: null, total: 0, limit: 100, now: Date.now() }
       const d = await r.json()
       const rows = Array.isArray(d?.rows) ? d.rows : []
       return {
@@ -318,12 +320,13 @@ export async function fetchOnlineRankingsBoard(uid = cloud.uid): Promise<OnlineR
         me: d?.me || null,
         total: Number(d?.total) || rows.length,
         limit: Number(d?.limit) || 100,
+        now: Number(d?.now) || Date.now(),
       }
     } finally {
       if (timer) clearTimeout(timer)
     }
   } catch {
-    return { rows: [], me: null, total: 0, limit: 100 }
+    return { rows: [], me: null, total: 0, limit: 100, now: Date.now() }
   }
 }
 
@@ -424,12 +427,23 @@ export async function action(op:string,data:any={},s?:any){
   return r
  }finally{locked=false;if(cloud.pending)scheduleSync()}
 }
+let lastUserActivityAt = Date.now()
+if (typeof document !== 'undefined') {
+  const markAct = () => { if (!document.hidden) lastUserActivityAt = Date.now() }
+  document.addEventListener('pointerdown', markAct, { passive: true })
+  document.addEventListener('keydown', markAct, { passive: true })
+}
 export async function alerts(){
- if(document.hidden||cloud.invalid||!cloud.team)return
+ if(document.hidden||cloud.invalid||!cloud.uid)return
+ // Only report active presence if the player interacted within the last 2 minutes!
+ const active = Date.now() - lastUserActivityAt < 120000
+ if (!active && !cloud.team) return
  try{
-  const r=await action('ping')
-  cloud.waiting=!!r.waiting
-  if(r.latest>Number(localStorage.getItem(saveKey+'-seen')))cloud.notice=r.notice
+  const r=await action('ping',{active})
+  if(cloud.team){
+   cloud.waiting=!!r.waiting
+   if(r.latest>Number(localStorage.getItem(saveKey+'-seen')))cloud.notice=r.notice
+  }
  }catch{}
 }
 export async function share(team=''){
@@ -439,4 +453,4 @@ export async function share(team=''){
  try{await navigator.clipboard.writeText(url);return L('Bağlantı kopyalandı.','Invite link copied.')}catch{prompt(L('Bağlantıyı kopyala','Copy invite link'),url)}
 }
 window.addEventListener('online',()=>sync().catch(noteError))
-document.addEventListener('visibilitychange',()=>{if(document.hidden)sync().catch(noteError)})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sync(true).catch(noteError)})

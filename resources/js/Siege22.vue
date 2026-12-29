@@ -200,35 +200,36 @@ onUnmounted(()=>cancelAnimationFrame(frame))
 </template>
 
 <style scoped>
-.raid22{color:#ffefce;line-height:1.3;min-width:0}
-.headline,.label,.hint,.entry,.label b,.hint b,.timer,.ranking{display:flex;align-items:center;gap:6px}
+.raid22{color:#ffefce;line-height:1.25;min-width:0}
+.headline,.label,.hint,.entry,.label b,.hint b,.timer,.ranking{display:flex;align-items:center;gap:5px}
 .headline,.label,.hint,.entry{justify-content:space-between}
-.headline{margin:8px 0 10px}
-.headline small{font-weight:800;color:#f5bb65;letter-spacing:.15em;font-size:12px}
-.headline h2{margin:0;font:700 25px Georgia,serif}
-.timer{padding:7px 9px;background:#142e36;border:1px solid #486461;border-radius:9px;font-size:14px}
-.stage{border:1px solid #96704b;border-radius:16px;overflow:hidden;background:#201f30}
-.stage>svg{display:block;width:100%}
-.life,.scoreboard{padding:10px 12px}
-.label,.hint{font-size:14px}
+.headline{margin:2px 0 5px}
+.headline small{font-weight:800;color:#f5bb65;letter-spacing:.12em;font-size:10px}
+.headline h2{margin:0;font:700 17px Georgia,serif}
+.timer{padding:3px 7px;background:#142e36;border:1px solid #486461;border-radius:8px;font-size:11px}
+.stage{border:1px solid #96704b;border-radius:11px;overflow:hidden;background:#201f30}
+.stage>svg{display:block;width:100%;max-height:142px;object-fit:cover}
+.life,.scoreboard{padding:5px 8px}
+.label,.hint{font-size:11px}
 .label b:last-child,.hint b:last-child{color:#ffd077}
-.track{height:10px;margin-top:8px;background:#0d1620;border-radius:5px;overflow:hidden}
+.track{height:6px;margin-top:4px;background:#0d1620;border-radius:4px;overflow:hidden}
 .track div{height:100%;background:linear-gradient(90deg,#ca413b,#ffad66)}
-.actionarea{padding:12px 0}
-.tactics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}
-.tactics button{position:relative;display:block;padding:0;border-radius:13px;overflow:hidden;background:linear-gradient(#225764,#142835);border:1px solid #557879}
+.actionarea{padding:5px 0}
+.tactics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0}
+.tactics button{position:relative;display:block;padding:0;border-radius:9px;overflow:hidden;background:linear-gradient(#225764,#142835);border:1px solid #557879;min-height:0}
 .tactics button:disabled{opacity:.8}
-.tactics svg{display:block;width:100%}
-.tactics b{display:block;padding:7px 0;background:#122c34;font-size:14px}
+.tactics svg{display:block;width:100%;max-height:46px}
+.tactics b{display:block;padding:4px 0;background:#122c34;font-size:11px}
 .tactics .weak,.reward{border:1px solid #f6c66a;background:linear-gradient(#bb5035,#4f2129)}
 .weak b,.reward{background:linear-gradient(#ffdf9e,#d39641);color:#391e0b}
-.weak strong{position:absolute;top:3px;right:3px;padding:2px 4px;border-radius:6px;color:#45210d;background:#ffe19d}
-.raid22 p{font-size:14px;line-height:1.4;color:#c1d9d7;margin:6px 0}
-.reward{justify-content:center;width:100%;min-height:48px;font-weight:bold}
-.scoreboard{background:#102d35;border-radius:12px;border:1px solid #33555b}
-.ranking{margin-top:8px}.ranking small{width:18px;text-align:center}
-.entry{position:relative;isolation:isolate;min-width:0;flex:1;border-radius:6px;padding:6px 8px;overflow:hidden;font-size:14px}
+.weak strong{position:absolute;top:2px;right:2px;padding:1px 4px;border-radius:5px;color:#45210d;background:#ffe19d;font-size:10px}
+.raid22 p{font-size:10.5px;line-height:1.25;color:#c1d9d7;margin:3px 0}
+.reward{justify-content:center;width:100%;min-height:34px;font-weight:bold;font-size:12px}
+.scoreboard{background:#102d35;border-radius:9px;border:1px solid #33555b}
+.ranking{margin-top:4px}.ranking small{width:16px;text-align:center;font-size:11px}
+.entry{position:relative;isolation:isolate;min-width:0;flex:1;border-radius:5px;padding:3px 6px;overflow:hidden;font-size:11px}
 .entry b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.entry em{font-style:normal;font-weight:bold}
 .fill{position:absolute;inset:0 auto 0 0;z-index:-1;background:linear-gradient(90deg,#205357,#206958)}
+@media(max-height:460px){.stage>svg{max-height:108px}.tactics svg{max-height:36px}.raid22 p{display:none}}
 @media(prefers-reduced-motion:no-preference){.track div,.fill{transition:width .35s}}
 </style>

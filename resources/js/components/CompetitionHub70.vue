@@ -38,6 +38,7 @@ const historyFilter = ref<'all' | 'conquest' | 'defense' | 'loss'>('all')
 const onlineRows = ref<any[]>([])
 const onlineMe = ref<any | null>(null)
 const onlineTotal = ref(0)
+const serverNowRef = ref(Date.now())
 const loadingOnline = ref(false)
 const onlineLoaded = ref(false)
 const allianceRows = ref<AllianceRankingRow[]>([])
@@ -106,17 +107,37 @@ const myTitles = computed(() => computeRealmTitles(props.s.owned || [], props.s.
 const botRegions = computed(() => rivalRegionOwners(props.s.world?.lands || [], factions))
 const botSort = ref<'score' | 'provinces' | 'districts' | 'regions'>('score')
 
+function fmtLastSeen(lastSeen: number, online: boolean): string {
+  if (online) return L('Çevrimiçi', 'Online')
+  if (!lastSeen) return L('Çevrimdışı', 'Offline')
+  const mins = Math.max(1, Math.floor((serverNowRef.value - lastSeen) / 60000))
+  if (mins < 60) return L(`${mins} dk önce`, `${mins}m ago`)
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return L(`${hrs} sa önce`, `${hrs}h ago`)
+  return L(`${Math.floor(hrs / 24)} g önce`, `${Math.floor(hrs / 24)}d ago`)
+}
+
 function mapCloudRow(r: any, fallbackRank: number, isMe = false) {
   const dist = Number(r.districts ?? r.castles) || 0
   const prov = Number(r.provinces) || 0
+  const lastSeen = Number(r.lastSeen ?? r.updated) || 0
+  const isOnline = typeof r.online === 'boolean' ? r.online : (lastSeen > 0 && serverNowRef.value - lastSeen < 120000)
   const rawRank = dist >= 973 ? '👑 Fatih' : dist >= 600 ? 'Serdar-ı Ekrem' : dist >= 80 ? 'Vezir' : dist >= 35 ? 'Beylerbeyi' : dist >= 15 ? 'Uç Beyi' : dist >= 7 ? 'Sancak Beyi' : dist >= 3 ? 'Bölükbaşı' : 'Nefer'
   const cloudRank = translateText(rawRank)
+  const daysSinceJoin = Math.max(1, Number(r.daysSinceJoin) || (Number(r.startedAt) > 0 ? Math.floor((Math.max(serverNowRef.value, Number(r.startedAt)) - Number(r.startedAt)) / 86400000) + 1 : 1))
+  const loginDays = Math.max(1, Number(r.loginDays) || 1)
+  const daysToIstanbul = Math.max(0, Number(r.daysToIstanbul) || 0)
   return {
     uid: r.uid || '',
     rank: Number(r.rank) || fallbackRank,
     name: r.hanlik || r.name,
     isMe,
-    tag: isMe ? L('Sen', 'You') : L('Çevrimiçi', 'Online'),
+    online: isMe || isOnline,
+    lastSeen,
+    daysSinceJoin,
+    loginDays,
+    daysToIstanbul,
+    tag: isMe ? L('Sen · Çevrimiçi', 'You · Online') : fmtLastSeen(lastSeen, isOnline),
     titleBadge: (r.istanbul || prov >= 81) ? '👑 ' + L('İstanbul Fatihi', 'Conqueror of İstanbul') : cloudRank,
     badges: [cloudRank],
     points: Number(r.points ?? r.score) || 0,
@@ -139,12 +160,22 @@ const myRankEntry = computed(() => {
   const myOwned: number[] = props.s.owned || []
   const myUid = cloud.uid || ''
   const myName = props.s.hanlik || cloud.user || L('Hanlığım', 'My Khanate')
+  const myStart = Number(props.s.startedAt) || serverNowRef.value
+  const myDaysSinceJoin = Math.max(1, Math.floor((Math.max(serverNowRef.value, myStart) - myStart) / 86400000) + 1)
+  const myLoginDays = Math.max(1, Number(props.s.loginDays) || Number(props.s.chain) || 1)
+  const myIstAt = Number(props.s.istanbulConqueredAt) || 0
+  const myDaysToIst = myIstAt > 0 && myStart > 0 ? Math.max(1, Math.floor((Math.max(myIstAt, myStart) - myStart) / 86400000) + 1) : 0
   return {
     uid: myUid,
     rank: Number(onlineMe.value?.rank) || 0,
     name: myName,
     isMe: true,
-    tag: L('Sen', 'You'),
+    online: true,
+    lastSeen: serverNowRef.value,
+    daysSinceJoin: myDaysSinceJoin,
+    loginDays: myLoginDays,
+    daysToIstanbul: myDaysToIst,
+    tag: L('Sen · Çevrimiçi', 'You · Online'),
     titleBadge: myTitles.value.shortTag,
     badges: myTitles.value.badges,
     points: myGeneralScore.value,
@@ -227,15 +258,15 @@ const filteredHistory = computed<WarLogEntry[]>(() => {
   return list.filter((x) => x.kind === 'siege_loss' || x.kind === 'castle_lost' || x.kind === 'ambush')
 })
 
-const kindBadge: Record<WarLogEntry['kind'], { label: string; cls: string }> = {
-  conquest: { label: 'Fetih', cls: 'ok' },
-  diplomacy: { label: 'Elçi Teslimi', cls: 'mint' },
-  naval: { label: 'Deniz Zaferi', cls: 'sky' },
-  defense_win: { label: 'Savunma', cls: 'mint' },
-  siege_loss: { label: 'Yenilgi', cls: 'bad' },
-  castle_lost: { label: 'Kale Kaybı', cls: 'bad' },
-  ambush: { label: 'Pusu!', cls: 'warn' },
-}
+const kindBadge = computed<Record<WarLogEntry['kind'], { label: string; cls: string }>>(() => ({
+  conquest: { label: L('Fetih', 'Conquest'), cls: 'ok' },
+  diplomacy: { label: L('Elçi Teslimi', 'Envoy Surrender'), cls: 'mint' },
+  naval: { label: L('Deniz Zaferi', 'Naval Victory'), cls: 'sky' },
+  defense_win: { label: L('Savunma', 'Defense'), cls: 'mint' },
+  siege_loss: { label: L('Yenilgi', 'Defeat'), cls: 'bad' },
+  castle_lost: { label: L('Kale Kaybı', 'Castle Lost'), cls: 'bad' },
+  ambush: { label: L('Pusu!', 'Ambush!'), cls: 'warn' },
+}))
 
 function fmtDate(ms: number) {
   try {
@@ -252,6 +283,7 @@ async function refreshRankings() {
     onlineRows.value = board.rows
     onlineMe.value = board.me
     onlineTotal.value = board.total
+    if (board.now) serverNowRef.value = board.now
     onlineLoaded.value = true
   } finally {
     loadingOnline.value = false
@@ -285,36 +317,36 @@ onUnmounted(() => {
 <div class="hub-back" @click.self="emit('close')">
   <div class="hub-win" role="dialog" aria-label="Meydan ve Sıralamalar">
     <div class="hub-head">
-      <h3><Trophy :size="18"/> Meydan · Oyuncular, Bölgeler &amp; Kayıtlar</h3>
+      <h3><Trophy :size="18"/> {{ L('Meydan · Oyuncular, Bölgeler & Kayıtlar', 'Arena · Players, Regions & History') }}</h3>
       <button type="button" class="hub-x" @click="emit('close')"><X :size="17"/></button>
     </div>
 
     <div class="hub-tabs">
-      <button :class="{ on: tab === 'ranks' }" @click="tab = 'ranks'"><Users :size="14"/> Oyuncu Sıralaması</button>
+      <button :class="{ on: tab === 'ranks' }" @click="tab = 'ranks'"><Users :size="14"/> {{ L('Oyuncu Sıralaması', 'Rankings') }}</button>
       <button :class="{ on: tab === 'alliances' }" @click="tab = 'alliances'; if (!allianceRows.length) refreshAllianceRankings()"><Shield :size="14"/> {{ L('İttifak Sıralaması', 'Alliances') }}</button>
-      <button :class="{ on: tab === 'rivals' }" @click="tab = 'rivals'"><Flame :size="14"/> Bot Devletler</button>
-      <button :class="{ on: tab === 'regions' }" @click="tab = 'regions'"><MapIcon :size="14"/> 7 Bölge</button>
-      <button :class="{ on: tab === 'history' }" @click="tab = 'history'"><ScrollText :size="14"/> Savaş Kayıtları</button>
-      <button :class="{ on: tab === 'shop' }" @click="tab = 'shop'"><ShoppingBag :size="14"/> Mağaza</button>
+      <button :class="{ on: tab === 'rivals' }" @click="tab = 'rivals'"><Flame :size="14"/> {{ L('Rakip Beylikler', 'Rival Beyliks') }}</button>
+      <button :class="{ on: tab === 'regions' }" @click="tab = 'regions'"><MapIcon :size="14"/> {{ L('7 Bölge', '7 Regions') }}</button>
+      <button :class="{ on: tab === 'history' }" @click="tab = 'history'"><ScrollText :size="14"/> {{ L('Savaş Kayıtları', 'War History') }}</button>
+      <button :class="{ on: tab === 'shop' }" @click="tab = 'shop'"><ShoppingBag :size="14"/> {{ L('Mağaza', 'Store') }}</button>
     </div>
 
     <!-- TAB 1: REAL ONLINE PLAYERS LEADERBOARD (NO BOTS MIXED IN!) -->
     <div v-if="tab === 'ranks'" class="hub-body">
       <div class="rank-top-bar">
         <div class="rank-chips">
-          <button :class="{ on: rankBoard === 'points' }" @click="rankBoard = 'points'">Genel Puan</button>
-          <button :class="{ on: rankBoard === 'provinces' }" @click="rankBoard = 'provinces'">İl Fethi</button>
-          <button :class="{ on: rankBoard === 'districts' }" @click="rankBoard = 'districts'">Kale Sayısı</button>
+          <button :class="{ on: rankBoard === 'points' }" @click="rankBoard = 'points'">{{ L('Genel Puan', 'Score') }}</button>
+          <button :class="{ on: rankBoard === 'provinces' }" @click="rankBoard = 'provinces'">{{ L('İl Fethi', 'Provinces') }}</button>
+          <button :class="{ on: rankBoard === 'districts' }" @click="rankBoard = 'districts'">{{ L('Kale Sayısı', 'Castles') }}</button>
           <button v-for="reg in REGIONS_7" :key="reg.id" :class="{ on: rankBoard === reg.id }" @click="rankBoard = reg.id">
-            {{ reg.rankTitle }}
+            {{ translateText(reg.rankTitle) }}
           </button>
         </div>
         <button type="button" class="restore-btn" :disabled="loadingOnline" @click="refreshRankings">
-          <RefreshCw :size="13"/> {{ loadingOnline ? 'Yükleniyor…' : 'Yenile' }}
+          <RefreshCw :size="13"/> {{ loadingOnline ? L('Yükleniyor…', 'Loading…') : L('Yenile', 'Refresh') }}
         </button>
       </div>
       <div class="score-bar-info">
-        <span><Trophy :size="13"/> <b>{{ L('Senin Sıran:', 'Your Rank:') }} #{{ onlineBoardView.myDisplayRank }} · {{ myGeneralScore.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</b> · {{ L('İlk 100 komutan gösteriliyor (toplam ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · Bot devletler ayrı sekmededir)', 'Showing Top 100 commanders (total ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · AI Beyliks are in a separate tab)') }}</span>
+        <span><Trophy :size="13"/> <b>{{ L('Senin Sıran:', 'Your Rank:') }} #{{ onlineBoardView.myDisplayRank }} · {{ myGeneralScore.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</b> · {{ L('İlk 100 komutan gösteriliyor (toplam ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · Rakip beylikler ayrı sekmededir)', 'Showing Top 100 commanders (total ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · Rival beyliks are in a separate tab)') }}</span>
       </div>
       <!-- Clear, actionable guidance banner when player is not yet listed in the global leaderboard -->
       <div v-if="!cloud.user" class="rank-cta-banner">
@@ -347,12 +379,16 @@ onUnmounted(() => {
           <span class="pos">#{{ r.displayRank }}</span>
           <div class="r-name">
             <b>{{ r.name }} <span class="title-pill">{{ r.titleBadge }}</span></b>
-            <small>{{ r.tag }}</small>
+            <small class="status-tag">
+              <i class="s-dot" :class="r.online ? 'on' : 'off'"/> {{ r.tag }}
+              <span class="tenure-pill">· {{ L(`${r.daysSinceJoin}. gün`, `Day ${r.daysSinceJoin}`) }} · {{ L(`${r.loginDays} giriş`, `${r.loginDays}d in`) }}</span>
+              <span v-if="r.daysToIstanbul > 0" class="ist-day-pill">👑 {{ L(`${r.daysToIstanbul}g fethetti`, `${r.daysToIstanbul}d win`) }}</span>
+            </small>
           </div>
-          <span class="r-stat">{{ r.provinces }} İl</span>
-          <span class="r-stat">{{ r.districts }} Kale</span>
+          <span class="r-stat">{{ r.provinces }} {{ L('İl', 'Prov.') }}</span>
+          <span class="r-stat">{{ r.districts }} {{ L('Kale', 'Castles') }}</span>
           <strong class="r-pts">
-            {{ rankBoard === 'points' ? r.points.toLocaleString('tr-TR') + ' Puan' : rankBoard === 'provinces' ? r.provinces + '/81 İl' : rankBoard === 'districts' ? r.districts + '/973' : (r.regionCounts?.[rankBoard] || 0) + ' Kale' }}
+            {{ rankBoard === 'points' ? r.points.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') + ' ' + L('Puan', 'Pts') : rankBoard === 'provinces' ? r.provinces + '/81 ' + L('İl', 'Prov.') : rankBoard === 'districts' ? r.districts + '/973' : (r.regionCounts?.[rankBoard] || 0) + ' ' + L('Kale', 'Castles') }}
           </strong>
         </div>
         <template v-if="onlineBoardView.pinnedMe">
@@ -361,12 +397,16 @@ onUnmounted(() => {
             <span class="pos">#{{ onlineBoardView.pinnedMe.displayRank }}</span>
             <div class="r-name">
               <b>{{ onlineBoardView.pinnedMe.name }} <span class="title-pill">{{ onlineBoardView.pinnedMe.titleBadge }}</span></b>
-              <small>{{ onlineBoardView.pinnedMe.tag }}</small>
+              <small class="status-tag">
+                <i class="s-dot" :class="onlineBoardView.pinnedMe.online ? 'on' : 'off'"/> {{ onlineBoardView.pinnedMe.tag }}
+                <span class="tenure-pill">· {{ L(`${onlineBoardView.pinnedMe.daysSinceJoin}. gün`, `Day ${onlineBoardView.pinnedMe.daysSinceJoin}`) }} · {{ L(`${onlineBoardView.pinnedMe.loginDays} giriş`, `${onlineBoardView.pinnedMe.loginDays}d in`) }}</span>
+                <span v-if="onlineBoardView.pinnedMe.daysToIstanbul > 0" class="ist-day-pill">👑 {{ L(`${onlineBoardView.pinnedMe.daysToIstanbul}g fethetti`, `${onlineBoardView.pinnedMe.daysToIstanbul}d win`) }}</span>
+              </small>
             </div>
-            <span class="r-stat">{{ onlineBoardView.pinnedMe.provinces }} İl</span>
-            <span class="r-stat">{{ onlineBoardView.pinnedMe.districts }} Kale</span>
+            <span class="r-stat">{{ onlineBoardView.pinnedMe.provinces }} {{ L('İl', 'Prov.') }}</span>
+            <span class="r-stat">{{ onlineBoardView.pinnedMe.districts }} {{ L('Kale', 'Castles') }}</span>
             <strong class="r-pts">
-              {{ rankBoard === 'points' ? onlineBoardView.pinnedMe.points.toLocaleString('tr-TR') + ' Puan' : rankBoard === 'provinces' ? onlineBoardView.pinnedMe.provinces + '/81 İl' : rankBoard === 'districts' ? onlineBoardView.pinnedMe.districts + '/973' : (onlineBoardView.pinnedMe.regionCounts?.[rankBoard] || 0) + ' Kale' }}
+              {{ rankBoard === 'points' ? onlineBoardView.pinnedMe.points.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') + ' ' + L('Puan', 'Pts') : rankBoard === 'provinces' ? onlineBoardView.pinnedMe.provinces + '/81 ' + L('İl', 'Prov.') : rankBoard === 'districts' ? onlineBoardView.pinnedMe.districts + '/973' : (onlineBoardView.pinnedMe.regionCounts?.[rankBoard] || 0) + ' ' + L('Kale', 'Castles') }}
             </strong>
           </div>
         </template>
@@ -388,8 +428,8 @@ onUnmounted(() => {
             <b>{{ ar.name }} <span class="title-pill">{{ L('Hisar Sv.', 'Hall Lv.') }}{{ ar.hall }}</span></b>
             <small>{{ ar.memberCount }}/30 {{ L('üye', 'members') }} · {{ L('Bağış', 'Fund') }}: {{ ar.fund }}/12</small>
           </div>
-          <span class="r-stat">{{ ar.totalProvinces }} İl</span>
-          <span class="r-stat">{{ ar.totalCastles }} Kale</span>
+          <span class="r-stat">{{ ar.totalProvinces }} {{ L('İl', 'Prov.') }}</span>
+          <span class="r-stat">{{ ar.totalCastles }} {{ L('Kale', 'Castles') }}</span>
           <strong class="r-pts">{{ ar.totalPoints.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</strong>
         </div>
         <div v-if="!allianceRows.length && !loadingAlliances" class="rank-cta-banner">
@@ -411,35 +451,40 @@ onUnmounted(() => {
     <div v-else-if="tab === 'rivals'" class="hub-body">
       <div class="rank-top-bar">
         <div class="rank-chips">
-          <button :class="{ on: botSort === 'score' }" @click="botSort = 'score'">Genel Puan</button>
-          <button :class="{ on: botSort === 'provinces' }" @click="botSort = 'provinces'">İl Fethi</button>
-          <button :class="{ on: botSort === 'districts' }" @click="botSort = 'districts'">Kale Sayısı</button>
-          <button :class="{ on: botSort === 'regions' }" @click="botSort = 'regions'">Bölge Sayısı</button>
+          <button :class="{ on: botSort === 'score' }" @click="botSort = 'score'">{{ L('Genel Puan', 'Score') }}</button>
+          <button :class="{ on: botSort === 'provinces' }" @click="botSort = 'provinces'">{{ L('İl Fethi', 'Provinces') }}</button>
+          <button :class="{ on: botSort === 'districts' }" @click="botSort = 'districts'">{{ L('Kale Sayısı', 'Castles') }}</button>
+          <button :class="{ on: botSort === 'regions' }" @click="botSort = 'regions'">{{ L('Bölge Sayısı', 'Regions') }}</button>
         </div>
       </div>
-      <div class="rival-grid">
-        <article v-for="(b, rankIdx) in botKingdomRows" :key="b.name" class="rival-card" :class="{ dead: b.eliminated, fatih: b.hasIst }">
-          <div class="bot-head">
+      <div class="rival-bars-list">
+        <article v-for="(b, rankIdx) in botKingdomRows" :key="b.name" class="rival-bar-row" :class="{ dead: b.eliminated, fatih: b.hasIst }">
+          <div class="rbr-top">
             <span class="bot-pos">#{{ rankIdx + 1 }}</span>
             <span class="bot-shape" :style="{ color: b.color }">{{ b.shape }}</span>
             <b :style="{ color: b.color }">{{ b.name }}</b>
-            <strong class="bot-pts">{{ b.score.toLocaleString('tr-TR') }} Puan</strong>
+            <div class="bot-badges" v-if="b.profile.badges.length">
+              <span
+                v-for="badge in b.profile.badges.slice(0, 2)"
+                :key="badge"
+                class="title-pill"
+                :class="{ crown: badge.includes('İstanbul') || badge.includes('Conqueror of İstanbul'), reg: (badge.endsWith('Fatihi') || badge.endsWith('Conqueror')) && !badge.includes('İstanbul') }"
+              >{{ (badge.includes('İstanbul Fatihi') || badge.includes('Conqueror of İstanbul')) ? '👑 ' : '' }}{{ badge }}</span>
+            </div>
+            <strong class="bot-pts">{{ b.score.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</strong>
           </div>
-          <div class="bot-badges" v-if="b.profile.badges.length">
-            <span
-              v-for="badge in b.profile.badges"
-              :key="badge"
-              class="title-pill"
-              :class="{ crown: badge === 'İstanbul Fatihi', reg: badge.endsWith('Fatihi') && badge !== 'İstanbul Fatihi' }"
-            >{{ badge === 'İstanbul Fatihi' ? '👑 ' : '' }}{{ badge }}</span>
+          <div class="rbr-track">
+            <i :style="{ width: Math.max(b.eliminated ? 0 : 2, Math.round(100 * (botSort === 'provinces' ? b.provinces / 81 : botSort === 'districts' ? b.districts / 973 : botSort === 'regions' ? b.regions / 7 : b.score / Math.max(1, botKingdomRows[0]?.score || 1)))) + '%', background: b.color }"/>
           </div>
-          <span>{{ b.districts }} kale · {{ b.provinces }} tam il · {{ b.regions }}/7 bölge</span>
-          <small>{{ b.eliminated ? '✓ Haritadan tamamen silindi' : b.hasIst ? '👑 İstanbul’a hükmediyor!' : 'Anadolu & Rumeli cephesinde aktif' }}</small>
+          <div class="rbr-meta">
+            <span>{{ b.districts }} {{ L('kale', 'castles') }} · {{ b.provinces }} {{ L('tam il', 'prov.') }} · {{ b.regions }}/7 {{ L('bölge', 'reg.') }}</span>
+            <small>{{ b.eliminated ? L('✓ Fethedildi', '✓ Conquered') : b.hasIst ? L('👑 İstanbul’da', '👑 Holds İstanbul') : L('Aktif', 'Active') }}</small>
+          </div>
         </article>
       </div>
       <div class="log-box" v-if="(s.world?.log || []).length">
-        <h4>Son Cephe Raporları</h4>
-        <small v-for="(line, i) in s.world.log" :key="i">• {{ line }}</small>
+        <h4>{{ L('Son Cephe Raporları', 'Latest Front Reports') }}</h4>
+        <small v-for="(line, i) in s.world.log" :key="i">• {{ translateText(line) }}</small>
       </div>
     </div>
 
@@ -452,17 +497,17 @@ onUnmounted(() => {
       <div class="reg-grid">
         <article v-for="rp in regionProgress" :key="rp.region.id" class="reg-card" :class="{ done: rp.completed }">
           <div class="reg-top">
-            <b :style="{ color: rp.region.color }">{{ rp.region.name }}</b>
-            <span class="reg-cnt">{{ rp.crowned }}/{{ rp.total }} il</span>
+            <b :style="{ color: rp.region.color }">{{ translateText(rp.region.name) }}</b>
+            <span class="reg-cnt">{{ rp.crowned }}/{{ rp.total }} {{ L('il', 'prov.') }}</span>
           </div>
           <div class="reg-bar"><i :style="{ width: rp.pct + '%', background: rp.region.color }"/></div>
           <div class="reg-foot">
-            <small v-if="rp.completed">★ {{ rp.region.title }} Kazanıldı!</small>
+            <small v-if="rp.completed">★ {{ translateText(rp.region.title) }} {{ L('Kazanıldı!', 'Earned!') }}</small>
             <small v-else-if="botRegions[rp.region.id]" :style="{ color: botRegions[rp.region.id].color }">
               ⚠ {{ botRegions[rp.region.id].name }} · {{ botRegions[rp.region.id].title }}
             </small>
-            <small v-else>Unvan: {{ rp.region.title }}</small>
-            <span class="reg-bonus">{{ rp.completed ? 'Savunma Aktif ✓' : 'Ödül + Savunma' }}</span>
+            <small v-else>{{ L('Unvan:', 'Title:') }} {{ translateText(rp.region.title) }}</small>
+            <span class="reg-bonus">{{ rp.completed ? L('Savunma Aktif ✓', 'Defense Active ✓') : L('Ödül + Savunma', 'Reward + Def.') }}</span>
           </div>
         </article>
       </div>
@@ -471,22 +516,22 @@ onUnmounted(() => {
     <!-- TAB 4: BATTLE & CONQUEST HISTORY LOG -->
     <div v-else-if="tab === 'history'" class="hub-body">
       <div class="rank-chips">
-        <button :class="{ on: historyFilter === 'all' }" @click="historyFilter = 'all'">Tümü ({{ (s.warHistory || []).length }})</button>
-        <button :class="{ on: historyFilter === 'conquest' }" @click="historyFilter = 'conquest'">Fetihler</button>
-        <button :class="{ on: historyFilter === 'defense' }" @click="historyFilter = 'defense'">Savunmalar</button>
-        <button :class="{ on: historyFilter === 'loss' }" @click="historyFilter = 'loss'">Kayıplar &amp; Pusular</button>
+        <button :class="{ on: historyFilter === 'all' }" @click="historyFilter = 'all'">{{ L('Tümü', 'All') }} ({{ (s.warHistory || []).length }})</button>
+        <button :class="{ on: historyFilter === 'conquest' }" @click="historyFilter = 'conquest'">{{ L('Fetihler', 'Conquests') }}</button>
+        <button :class="{ on: historyFilter === 'defense' }" @click="historyFilter = 'defense'">{{ L('Savunmalar', 'Defenses') }}</button>
+        <button :class="{ on: historyFilter === 'loss' }" @click="historyFilter = 'loss'">{{ L('Kayıplar & Pusular', 'Losses & Ambushes') }}</button>
       </div>
       <div v-if="!filteredHistory.length" class="empty-note">{{ L('Henüz kaydedilmiş bir sefer veya savunma yok. İlk kuşatmana çık!', 'No recorded campaigns or defenses yet. Launch your first siege!') }}</div>
       <div v-else class="hist-list">
         <div v-for="(h, i) in filteredHistory" :key="h.at + '_' + i" class="hist-row">
-          <span class="h-badge" :class="kindBadge[h.kind]?.cls || 'ok'">{{ kindBadge[h.kind]?.label || 'Savaş' }}</span>
+          <span class="h-badge" :class="kindBadge[h.kind]?.cls || 'ok'">{{ kindBadge[h.kind]?.label || L('Savaş', 'Battle') }}</span>
           <div class="h-main">
-            <b>{{ h.castle }} <small v-if="h.province">({{ h.province }})</small></b>
-            <p>{{ h.note }}</p>
+            <b data-no-i18n>{{ h.castle }} <small v-if="h.province">({{ h.province }})</small></b>
+            <p>{{ translateText(h.note) }}</p>
           </div>
           <div class="h-meta">
             <span>{{ fmtDate(h.at) }}</span>
-            <small v-if="h.menLost > 0">−{{ h.menLost.toLocaleString('tr-TR') }} nefer</small>
+            <small v-if="h.menLost > 0">−{{ h.menLost.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('nefer', 'troops') }}</small>
           </div>
         </div>
       </div>
@@ -546,6 +591,12 @@ onUnmounted(() => {
 .pos{font-weight:900;color:#ffe094}
 .r-name b{display:block;color:#fff3d6}
 .r-name small{font-size:var(--fs-2xs);color:#9cc2be}
+.status-tag{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.tenure-pill{color:#b7d9d4;font-weight:600}
+.ist-day-pill{color:#ffe08a;font-weight:800}
+.s-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.s-dot.on{background:#47f0a6;box-shadow:0 0 6px rgba(71,240,166,.75)}
+.s-dot.off{background:#6d8588}
 .r-stat{color:#cde0dc;font-weight:600}
 .r-pts{color:#ffe292;font-weight:800}
 .reg-summary{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(27,82,78,.36);border:1px solid rgba(124,234,196,.4);font-size:var(--fs-xs);color:#dcf7ef}
@@ -571,11 +622,16 @@ onUnmounted(() => {
 .h-main p{margin:2px 0 0;font-size:var(--fs-2xs);color:#c3dbd6}
 .h-meta{text-align:right;font-size:var(--fs-2xs);color:#9cc0bc}
 .h-meta small{display:block;color:#ffab94;font-weight:700}
-.rival-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
-.rival-card{padding:10px;border-radius:11px;background:rgba(7,24,32,.9);border:1px solid rgba(130,174,178,.28);display:grid;gap:5px;font-size:var(--fs-xs)}
-.rival-card.dead{opacity:.58;border-style:dashed}
-.rival-card.fatih{border-color:#ffd77d;box-shadow:0 0 14px rgba(255,215,125,.22)}
-.bot-head{display:flex;align-items:center;gap:6px}
+.rival-bars-list{display:grid;gap:6px}
+.rival-bar-row{padding:7px 10px;border-radius:10px;background:rgba(7,24,32,.9);border:1px solid rgba(130,174,178,.28);display:grid;gap:4px;font-size:var(--fs-xs)}
+.rival-bar-row.dead{opacity:.58;border-style:dashed}
+.rival-bar-row.fatih{border-color:#ffd77d;box-shadow:0 0 12px rgba(255,215,125,.2)}
+.rbr-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rbr-track{height:7px;border-radius:999px;background:#04151a;overflow:hidden}
+.rbr-track i{display:block;height:100%;border-radius:999px;transition:width .25s ease}
+.rbr-meta{display:flex;align-items:center;justify-content:space-between;font-size:var(--fs-2xs);color:#acc9c5}
+.rbr-meta small{font-weight:700;color:#8ef0c8}
+.rival-bar-row.dead .rbr-meta small{color:#ffbc99}
 .bot-pos{font-weight:900;color:#ffe094;font-size:var(--fs-2xs)}
 .bot-shape{font-size:15px;font-weight:900}
 .bot-pts{margin-left:auto;color:#ffe292;font-size:var(--fs-2xs)}

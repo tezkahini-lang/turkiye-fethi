@@ -209,18 +209,17 @@ onUnmounted(() => {
     :class="{ apple: isApple }"
     :aria-label="isApple ? L('Apple ile Giriş', 'Sign in with Apple') : L('Google Play Oyunlar', 'Google Play Games')"
   >
-    <component :is="isApple ? Smartphone : Gamepad2" :size="22" class="play-icon" />
+    <component :is="isApple ? Smartphone : Gamepad2" :size="16" class="play-icon" />
     <div class="play-profile">
       <b>{{ isApple ? L('Apple ile Giriş', 'Sign in with Apple') : L('Google Play Oyunlar', 'Google Play Games') }}</b>
       <small v-if="status === 'connected'">
-        <CheckCircle2 :size="13" />
+        <CheckCircle2 :size="11" />
         {{ name || L('Oyuncu profili', 'Player profile') }} · {{ L('Bağlı', 'Connected') }}
-        <template v-if="email"> · {{ email }}</template>
       </small>
       <small v-else>
         {{ isApple
-          ? L('Hesabın ve seferin Apple kimliğinle güvenle eşlenir.', 'Your account and campaign are securely linked with your Apple ID.')
-          : L('Seferin ve komutan hesabın Google Play hesabınla korunur.', 'Your campaign and profile are linked with Google Play.')
+          ? L('Apple kimliğinle eşle', 'Sync with Apple ID')
+          : L('Google Play ile eşle', 'Sync with Google Play')
         }}
       </small>
     </div>
@@ -262,32 +261,26 @@ onUnmounted(() => {
     </div>
 
     <small class="play-note" role="status" v-if="message">{{ message }}</small>
-    <small class="play-note" v-else-if="cloud.user">
-      {{ L('Bulut profili aktif:', 'Cloud profile active:') }} <b>{{ cloud.user }}</b>
-    </small>
-    <small class="play-note" v-else>
-      {{ L('İsteğe bağlı bulut yedeği İttifak → Bulut Kayıt & Hesap sekmesinden yönetilir.', 'Optional cloud backups are managed in Alliance → Cloud Save & Account.') }}
-    </small>
   </section>
 </template>
 
 <style scoped>
-.play-games-account{display:flex;align-items:center;gap:var(--gap-sm);flex-wrap:wrap;text-align:left;margin:4px 0 0;padding:calc(8px * var(--ui-scale)) calc(11px * var(--ui-scale));width:100%;box-sizing:border-box;border:1px solid #78b88255;border-radius:var(--btn-r);background:#102a23;color:#eaf4e6;font-family:var(--font-ui)}
+.play-games-account{display:flex;align-items:center;gap:6px;flex-wrap:wrap;text-align:left;margin:1px 0 0;padding:4px 8px;width:100%;max-width:440px;box-sizing:border-box;border:1px solid #78b88255;border-radius:9px;background:#102a23;color:#eaf4e6;font-family:var(--font-ui)}
 .play-games-account.apple{background:#12151a;border-color:rgba(255,255,255,.32);color:#f4f6f9}
 .play-games-account.apple .play-icon,.play-games-account.apple .play-connected{color:#ffffff}
 .play-games-account.apple .apple-signin-btn{background:#ffffff;color:#000000;border:1px solid #ffffff;font-weight:700}
 .play-icon,.play-connected{color:#a5d784;flex-shrink:0}
-.play-profile{flex:1;min-width:120px}
-.play-profile b{display:block;font-size:var(--fs-sm)}
-.play-profile small{display:flex;align-items:center;gap:4px;font-size:var(--fs-xs);color:#c2d3c2;margin-top:2px;flex-wrap:wrap}
-.play-games-account button{display:inline-flex;align-items:center;gap:5px;min-height:var(--btn-h-md);padding:var(--btn-py) var(--btn-px);border:1px solid #83b87b;background:#c5e4a6;color:#17331c;border-radius:var(--btn-r);font-family:var(--font-ui);font-weight:700;font-size:var(--fs-xs);cursor:pointer}
+.play-profile{flex:1;min-width:100px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.15}
+.play-profile b{font-size:11px;white-space:nowrap}
+.play-profile small{display:inline-flex;align-items:center;gap:3px;font-size:10px;color:#c2d3c2;white-space:nowrap}
+.play-games-account button{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:2px 8px;border:1px solid #83b87b;background:#c5e4a6;color:#17331c;border-radius:7px;font-family:var(--font-ui);font-weight:700;font-size:10.5px;cursor:pointer;white-space:nowrap}
 .play-games-account button:disabled{opacity:.6;cursor:default}
-.apple-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.play-games-account .mini-out{min-height:30px;padding:4px 9px;background:#232a34;border-color:#536073;color:#e7edf5}
-.play-games-account .mini-del{min-height:30px;padding:4px 9px;background:#3a191e;border-color:#9e424c;color:#ffc4ca}
-.play-games-account .mini-del-solid{min-height:30px;padding:4px 10px;background:#b52b39;border-color:#ff8f99;color:#fff}
-.del-confirm{flex-basis:100%;display:grid;gap:6px;padding:8px 10px;border-radius:9px;background:#231318;border:1px solid #a8404b;color:#ffe2e6}
-.del-confirm p{margin:0;font-size:var(--fs-xs);line-height:1.35}
-.del-btns{display:flex;gap:6px;justify-content:flex-end}
-.play-note{flex-basis:100%;font-size:var(--fs-2xs);line-height:1.35;color:#b5c8b8}
+.apple-actions{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.play-games-account .mini-out{min-height:24px;padding:2px 7px;background:#232a34;border-color:#536073;color:#e7edf5;font-size:10px}
+.play-games-account .mini-del{min-height:24px;padding:2px 7px;background:#3a191e;border-color:#9e424c;color:#ffc4ca;font-size:10px}
+.play-games-account .mini-del-solid{min-height:24px;padding:2px 8px;background:#b52b39;border-color:#ff8f99;color:#fff;font-size:10px}
+.del-confirm{flex-basis:100%;display:grid;gap:5px;padding:6px 8px;border-radius:8px;background:#231318;border:1px solid #a8404b;color:#ffe2e6}
+.del-confirm p{margin:0;font-size:10.5px;line-height:1.3}
+.del-btns{display:flex;gap:5px;justify-content:flex-end}
+.play-note{flex-basis:100%;font-size:9.5px;line-height:1.25;color:#b5c8b8}
 </style>
