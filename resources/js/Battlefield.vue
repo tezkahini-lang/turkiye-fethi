@@ -194,13 +194,21 @@ const visibleWall2 = computed(() => {
 const prevWall2 = computed(() => prev.value.wall2 ?? visibleWall2.value)
 const wall2Ratio = computed(() => visibleWall2.value / Math.max(1, wall2Max.value))
 
-// Keep the full combat roster. Show representative files and every targeted soldier.
+// Keep the full combat roster: ALWAYS represent every distinct surviving unit class before & during battle!
 const visibleRanks=computed(()=>{
  const f=frame.value
- if(f.soldiers.length<=20)return f.soldiers.map((_,i)=>i)
+ if(f.soldiers.length<=24)return f.soldiers.map((_,i)=>i)
  const deployed=new Set(f.shots.map(([,i])=>i))
+ const seenType=new Set<number>()
+ for(let i=0;i<f.soldiers.length;i++){
+  const s=f.soldiers[i]
+  if(s.hp>0&&!seenType.has(s.type)){
+   seenType.add(s.type)
+   deployed.add(i)
+  }
+ }
  const alive=f.soldiers.flatMap((s,i)=>s.hp?[i]:[])
- for(let j=0;j<Math.min(16,alive.length);j++)deployed.add(alive[Math.floor(j*alive.length/Math.min(16,alive.length))])
+ for(let j=0;j<Math.min(18,alive.length);j++)deployed.add(alive[Math.floor(j*alive.length/Math.min(18,alive.length))])
  return [...deployed].sort((a,b)=>a-b)
 })
 const positions=computed(()=>new Map(visibleRanks.value.map((i,j)=>[i,j])))

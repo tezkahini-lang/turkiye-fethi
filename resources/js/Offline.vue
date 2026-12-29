@@ -553,6 +553,35 @@ function expeditionTroops91(){
  return s.troops.map(n=>{const take=Math.min(n,room);room-=take;return take})
 }
 const population=computed(()=>18+l.house*8+total(Object.values(l)))
+const DISTRICT_POP_MAP=new Map<number,number>(all.map(d=>{
+ const area=Number((d as any).area)||400
+ return [d.id,Math.min(2500,Math.max(600,Math.round(850+area*0.45)))]
+}))
+const TOTAL_DISTRICT_POP=all.reduce((sum,d)=>sum+(DISTRICT_POP_MAP.get(d.id)||850),0)
+const MAX_CASTLE_POP=18+81*8+11*81
+const REALM_POP_MAX=TOTAL_DISTRICT_POP+81*12000+7*45000+250000+MAX_CASTLE_POP
+const realmPop=computed(()=>{
+ let districts=0
+ for(let i=0;i<s.owned.length;i++)districts+=DISTRICT_POP_MAP.get(s.owned[i])||850
+ const provinces=s.crowned.length*12000
+ const regions=completedRegions(s.crowned).length*45000
+ const istanbul=s.owned.includes(istanbulId)?250000:0
+ const castle=population.value
+ const totalPop=districts+provinces+regions+istanbul+castle
+ return {
+  total:totalPop,
+  districts,
+  provinces,
+  regions,
+  istanbul,
+  castle,
+  provinceBonus:provinces+regions+istanbul,
+  provinceBonusMax:81*12000+7*45000+250000,
+  districtMax:TOTAL_DISTRICT_POP,
+  castleMax:MAX_CASTLE_POP,
+  max:REALM_POP_MAX,
+ }
+})
 const rank=computed(()=>getRank(s.owned.length))
 const baseWorkers=computed(()=>Math.min(5,3+Number(l.keep>=3)+Number(l.keep>=5)))
 const maxAdWorkers=computed(()=>Math.max(0,5-baseWorkers.value))
@@ -1132,7 +1161,13 @@ const front=computed(()=>{
  return base
 })
 const progress=computed(()=>plan.value.progress)
-const nextProvince=computed(()=>progress.value.filter(g=>!s.crowned.includes(g.id)&&border.value.has(g.id)).sort((a,b)=>b.have/b.ids.length-a.have/a.ids.length)[0])
+const nextProvince=computed(()=>progress.value.filter(g=>!s.crowned.includes(g.id)&&border.value.has(g.id)).sort((a,b)=>(a.ids.length-a.have)-(b.ids.length-b.have)||b.have/b.ids.length-a.have/a.ids.length||a.name.localeCompare(b.name,'tr'))[0])
+const borderProvincesSorted=computed(()=>
+ progress.value
+  .filter(x=>border.value.has(x.id))
+  .slice()
+  .sort((a,b)=>(a.ids.length-a.have)-(b.ids.length-b.have)||b.have/b.ids.length-a.have/a.ids.length||a.name.localeCompare(b.name,'tr'))
+)
 function crowns(){
  if(!s.founded)return
  for(const id of s.crowned)grant43(s,id,bagCaps.value[0])
@@ -3967,7 +4002,7 @@ document.addEventListener('click',(e)=>{
         </div>
         <div class="win-rail">
           <button :class="{on:!focus}" @click="pickRegion(0)">{{L('Tüm iller','All provinces')}}</button>
-          <button v-for="p in progress.filter(x=>border.has(x.id))" :key="p.id" :class="{on:focus===p.id}" @click="pickRegion(p.id)">
+          <button v-for="p in borderProvincesSorted" :key="p.id" :class="{on:focus===p.id}" @click="pickRegion(p.id)">
             <span data-no-i18n>{{p.name}}</span> {{p.have}}/{{p.ids.length}}
           </button>
         </div>
@@ -4135,14 +4170,14 @@ document.addEventListener('click',(e)=>{
     <!-- 6. TREASURY WINDOW -->
     <div v-if="modal==='treasury'" class="win-backdrop" @click.self="modal=''">
       <div class="game-win wide-win treasury98">
-        <div class="win-head">
-          <h3><Gift :size="18"/> Hazine · Sandık × {{s.chests}}</h3>
+        <div class="win-head treasury-head">
+          <h3><Gift :size="17"/> Hazine ×{{s.chests}}</h3>
           <div v-if="rewardAvailable91" class="treasury-ad-group">
-            <small style="grid-column:1/-1">Ortak kaynak hakkı {{goldAdsLeft91}}/10</small>
-            <button v-for="i in [0,1,2,3]" :key="'tr_ad_'+i" type="button" class="gold ad-gold-btn" :disabled="!!adBusy||resAdsLeft91(RES_AD_KINDS[i])<=0" @click="reward(RES_AD_KINDS[i])"><component :is="materials[i]" :size="13"/> {{adBusy===RES_AD_KINDS[i]?'…':'+'+currentResourceReward96+' '+resAdName(i)}}</button>
-            <button type="button" class="mint ad-chest-btn" :disabled="!!adBusy||!chestLeft93" @click="reward('chest')"><Play :size="13"/> {{adBusy==='chest'?'Hazırlanıyor…':rewardVerb91+' · +1 sandık ('+chestLeft93+'/3)'}}</button>
+            <button v-for="i in [0,1,2,3]" :key="'tr_ad_'+i" type="button" class="gold ad-gold-btn" :disabled="!!adBusy||resAdsLeft91(RES_AD_KINDS[i])<=0" @click="reward(RES_AD_KINDS[i])"><component :is="materials[i]" :size="12"/> +{{currentResourceReward96}}</button>
+            <button type="button" class="mint ad-chest-btn" :disabled="!!adBusy||!chestLeft93" @click="reward('chest')"><Play :size="12"/> {{adBusy==='chest'?'…':'+1 Sandık ('+chestLeft93+'/3)'}}</button>
+            <small class="tr-quota">{{goldAdsLeft91}}/10</small>
           </div>
-          <button type="button" class="win-x" @click="modal=''"><X :size="18"/></button>
+          <button type="button" class="win-x" @click="modal=''"><X :size="16"/></button>
         </div>
         <div v-if="!panelGuideHidden.treasury" class="win-guide-strip">
           <span><Sparkles :size="12"/> {{L(panelGuideText.treasury[0],panelGuideText.treasury[1])}}</span>
@@ -4229,6 +4264,21 @@ document.addEventListener('click',(e)=>{
             </div>
           </section>
           <section class="win-box rank-keep-box">
+            <h4>{{L('Ülke Nüfusu','Realm Population')}}: <b>{{realmPop.total.toLocaleString(lang==='en'?'en-US':'tr-TR')}}</b></h4>
+            <div class="keep-bars98">
+              <div class="level98 mint">
+                <span>{{L('Toplam Ülke Nüfusu','Total Realm Pop.')}} <b>{{realmPop.total.toLocaleString(lang==='en'?'en-US':'tr-TR')}}</b> · Max {{realmPop.max.toLocaleString(lang==='en'?'en-US':'tr-TR')}}</span>
+                <div><i :style="{width:Math.min(100,100*realmPop.total/Math.max(1,realmPop.max))+'%'}"/><i :style="{width:Math.min(100,100*realmPop.total/Math.max(1,realmPop.max))+'%'}"/></div>
+              </div>
+              <div class="level98 eff">
+                <span>{{L('Kale & İlçe Halkı','District & Castle Pop.')}} {{(realmPop.districts+realmPop.castle).toLocaleString(lang==='en'?'en-US':'tr-TR')}} ({{s.owned.length}}/973)</span>
+                <div><i :style="{width:Math.min(100,100*(realmPop.districts+realmPop.castle)/Math.max(1,realmPop.districtMax+realmPop.castleMax))+'%'}"/><i :style="{width:Math.min(100,100*(realmPop.districts+realmPop.castle)/Math.max(1,realmPop.districtMax+realmPop.castleMax))+'%'}"/></div>
+              </div>
+              <div class="level98 gold">
+                <span>{{L('İl & Bölge Nüfusu','Province & Region Pop.')}} {{realmPop.provinceBonus.toLocaleString(lang==='en'?'en-US':'tr-TR')}} ({{s.crowned.length}}/81 {{L('il','prov.')}})</span>
+                <div><i :style="{width:Math.min(100,100*realmPop.provinceBonus/Math.max(1,realmPop.provinceBonusMax))+'%'}"/><i :style="{width:Math.min(100,100*realmPop.provinceBonus/Math.max(1,realmPop.provinceBonusMax))+'%'}"/></div>
+              </div>
+            </div>
             <h4>İç Kale Sv. {{l.keep}}/81 · Başkent: {{district(s.capital||home)?.name}}</h4>
             <div class="keep-bars98">
               <div v-for="bar in buildingDetailBars('keep')" :key="'rk_'+bar.label" class="level98" :class="bar.tone || ''">
@@ -4441,7 +4491,8 @@ document.addEventListener('click',(e)=>{
           <button type="button" class="win-x" @click="capitalInfoOpen=false"><X :size="16"/></button>
         </div>
         <div class="cap-stats-grid">
-          <div class="cs-card"><small>İÇERİDEKİ NÜFUS (HALK)</small><b>{{population.toLocaleString('tr-TR')}} kişi</b></div>
+          <div class="cs-card"><small>{{L('ÜLKE NÜFUSU','REALM POPULATION')}}</small><b>{{realmPop.total.toLocaleString(lang==='en'?'en-US':'tr-TR')}} {{L('kişi','people')}}</b></div>
+          <div class="cs-card"><small>{{L('KALE NÜFUSU','CASTLE POPULATION')}}</small><b>{{population.toLocaleString(lang==='en'?'en-US':'tr-TR')}} {{L('kişi','people')}}</b></div>
           <div class="cs-card"><small>GARNİZON ASKERİ</small><b>{{formatMen(totalMenInCastle)}} nefer ({{army}} {{armyScale.pluralLabel}})</b></div>
           <div class="cs-card"><small>KALE İŞÇİLERİ</small><b>{{Math.max(0,workers-s.jobs.length)}} boş / {{workers}} toplam</b></div>
           <div class="cs-card"><small>TOPLAM SAVUNMA</small><b>{{defense}} (+%{{regionDefPct}} Bölge Bonusu)</b></div>
@@ -4773,7 +4824,12 @@ button:active{transform:scale(.97)}button:disabled{opacity:.52;cursor:default}
 .xp-bar b{display:block;height:100%;background:linear-gradient(90deg,#f5c463,#8cf0c8)}
 .conq-pill{display:inline-flex;align-items:center;gap:4px;padding:calc(4px * var(--ui-scale)) calc(8px * var(--ui-scale));border-radius:999px;background:#0c2a32;border:1px solid #355a5e;font-size:var(--fs-xs);font-weight:700;color:#ffe6aa;white-space:nowrap}
 .boost-pill{display:inline-flex;align-items:center;gap:4px;padding:calc(3px * var(--ui-scale)) calc(8px * var(--ui-scale));border-radius:999px;background:linear-gradient(135deg,#186a55,#0f4439);border:1px solid #78efc6;font-size:var(--fs-xs);font-weight:800;color:#c7ffea;white-space:nowrap;box-shadow:0 0 12px rgba(120,239,198,.28)}
-.treasury-ad-group{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
+.treasury-head{flex-wrap:nowrap;gap:6px}
+.treasury-head h3{white-space:nowrap;flex-shrink:0}
+.treasury-ad-group{display:inline-flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0}
+.treasury-ad-group::-webkit-scrollbar{display:none}
+.treasury-ad-group button{white-space:nowrap;flex-shrink:0;min-height:26px;padding:3px 7px;font-size:11px}
+.tr-quota{font-size:10px;color:#9fd3c8;font-weight:700;white-space:nowrap;flex-shrink:0;padding:0 3px}
 .ad-gold-btn,.ad-chest-btn{padding:4px 10px;font-size:11.5px;white-space:nowrap}
 .pop-gold-btn{margin-top:4px;padding:4px 10px;font-size:11.5px;width:max-content}
 .res-btn{display:inline-flex;align-items:center;gap:4px;padding:calc(4px * var(--ui-scale)) calc(8px * var(--ui-scale));border-radius:8px;background:#0b242c;border:1px solid #355e63;font-size:var(--fs-sm);color:#ffd484;white-space:nowrap}
@@ -5157,10 +5213,10 @@ html[data-motion="paused"] *{animation:none!important;transition:none!important}
 .build-win-fixed .bld-info-card{padding:5px;gap:4px}
 .level98{font-size:10.5px;color:#ffe5a2;line-height:1.15}.level98 b{color:#83f4d1}
 .level98 div{position:relative;background:#041518;height:6px;border-radius:6px;overflow:hidden;margin:3px 0}
-.level98 i{position:absolute;inset:0 auto 0 0;background:#ffd776}.level98 i+i{background:#37ccac}
-.level98.eff i+i{background:#52d6ff}
-.level98.gold i+i{background:#f5b95b}
-.level98.mint i+i{background:#6ef0c4}
+.level98 i{position:absolute;inset:0 auto 0 0;background:#e6cf85;opacity:.75}.level98 i+i{background:#22c997;opacity:1}
+.level98.eff i{background:#8bd2f2;opacity:.72}.level98.eff i+i{background:#1899e0;opacity:1}
+.level98.gold i{background:#f5d27a;opacity:.72}.level98.gold i+i{background:#d95b26;opacity:1}
+.level98.mint i{background:#93e5c7;opacity:.72}.level98.mint i+i{background:#129e6f;opacity:1}
 .keep-bars98{display:grid;gap:3px;padding:4px 6px;border-radius:8px;background:#061a20;border:1px solid #2d5357}
 .pulse-red-hint{border-color:#ff4757 !important;animation:pulseRedAlert .95s ease-in-out infinite !important}
 @keyframes pulseRedAlert{

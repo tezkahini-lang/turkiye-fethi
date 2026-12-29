@@ -1,11 +1,10 @@
 {
-  "versionName": "1.0.1",
-  "versionCode": 100,
+  "versionName": "1.0.2",
+  "versionCode": 101,
   "releaseDate": "2026-12-29",
   "notes": [
-    "Üst barda Menü ve İstanbul sabitlendi; kayan alan 3 dakikada bir otomatik ipucu hareketi yapıyor.",
-    "Savaşta asker çeşidi bonusu yalnızca hayatta kalan birliklere göre canlı hesaplanıyor ve gösteriliyor.",
-    "Yapı ve İç Kale özellikleri bar grafik yapıldı; rütbe işçi bilgileri güncellendi.",
-    "Bilgi balonu 10 sn sonra kapanıyor; önerilen savaş emri ve salvolar kırmızı yanıp sönüyor."
+    "Harita bot toprakları toprak tonlarında, kademeli yakınlaştırma (2×/3×) ve kırmızı elçi bayrağı eklendi.",
+    "Ülke nüfusu ve bar grafikleri eklendi; sefer illeri en az ilçesi kalanlara göre sıralandı.",
+    "Bar grafik renk uyumu, hazine reklam üst satırı ve savaş öncesi birlik dizilişi düzeltildi."
   ]
 }

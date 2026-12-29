@@ -260,13 +260,42 @@ const m2SeaPts = computed(() => (props.march2 && props.march2.sea ? computeSeaRo
 const m2SeaPath = computed(() => polylineToSvgPath(m2SeaPts.value))
 const m2SeaPos = computed(() => samplePolyline(m2SeaPts.value, props.march2?.progress || 0))
 
+const RIVAL_SOIL = ['#75443d', '#3b5870', '#5e436e', '#7f5e36']
+const provinceDominantBot = computed(() => {
+  const out = new Map<number, number>()
+  for (const g of groups) {
+    const counts = [0, 0, 0, 0]
+    for (const id of g.ids) {
+      const b = rivalOwnerById.value.get(id)
+      if (b !== undefined && b >= 0 && b < 4) counts[b]++
+    }
+    let best = -1
+    let maxC = 0
+    for (let i = 0; i < 4; i++) {
+      if (counts[i] > maxC) {
+        maxC = counts[i]
+        best = i
+      }
+    }
+    if (best >= 0) out.set(g.id, best)
+  }
+  return out
+})
+
 function provFill(id: number): string {
   if (props.focus === id) return '#787344'
   if (uprisingProvs.value.has(id)) return '#862238'
-  if (fullProvs.value.has(id)) return '#1a7d64'      // Completely conquered province -> Vivid Emerald!
-  if (partialProvs.value.has(id)) return '#2c5c66'   // Partially conquered -> Distinct Slate-Teal (NOT full green!)
-  if (border.value.has(id)) return '#6e5434'         // Frontier province -> Ochre
+  if (fullProvs.value.has(id)) return '#1a7d64'      // Player's fully conquered province -> Vivid Turquoise-Emerald
+  if (partialProvs.value.has(id)) return '#2c5c66'   // Partially conquered -> Distinct Slate-Teal
+  const domBot = provinceDominantBot.value.get(id)
+  if (domBot !== undefined) return RIVAL_SOIL[domBot] // Rival-held provinces -> Distinct muted earth tones!
+  if (border.value.has(id)) return '#6e5434'         // Frontier neutral province -> Ochre
   return '#2d4b55'                                   // Unclaimed neutral -> Deep Sea Slate
+}
+function isMarkerVisible(p: { id: number; kind: string }): boolean {
+  if (p.kind === 'uprising' || p.id === cap.value || p.id === props.raid || p.id === props.target || p.id === props.selectedId || p.id === props.envoyTripId || envoySet.value.has(p.id)) return true
+  // Up to 2x zoom: clean province-color map only; 2x-3x: show district symbols; >3x: symbols + names
+  return z.value > 2
 }
 
 watch(
@@ -286,30 +315,30 @@ if (props.focus && props.target && !props.from) locate(props.target)
 <div class="world">
   <!-- LIVE MAP CONQUEST COUNTER & INTERACTIVE SHAPE LEGEND -->
   <div class="map-overlay-top">
-    <span class="map-stat-pill">İl: <b>{{ fullProvCount }}/81</b> · Kale: <b>{{ owned.length }}/973</b></span>
+    <span class="map-stat-pill">{{ L('İl', 'Prov') }}: <b>{{ fullProvCount }}/81</b> · {{ L('Kale', 'Castles') }}: <b>{{ owned.length }}/973</b></span>
     <button type="button" class="map-legend-btn" :class="{ on: legendOpen }" @click="legendOpen = !legendOpen">
-      <HelpCircle :size="13" /> Harita Anahtarı
+      <HelpCircle :size="13" /> {{ L('Harita Anahtarı', 'Map Legend') }}
     </button>
   </div>
   <div v-if="legendOpen" class="map-legend-box">
     <div class="leg-sec">
-      <b>İl Renkleri</b>
-      <span><i class="sw full" /> Tam Fethedilen İl</span>
-      <span><i class="sw partial" /> Kısmen Fethedilen İl (X/Y)</span>
-      <span><i class="sw front" /> Sınır İli</span>
-      <span><i class="sw lake" /> Doğal Göller (Van, Tuz, Beyşehir…)</span>
-      <span><i class="sw river" /> Büyük Nehirler (Fırat, Dicle, Kızılırmak…)</span>
+      <b>{{ L('İl Renkleri', 'Province Colors') }}</b>
+      <span><i class="sw full" /> {{ L('Senin İlin (Turkuaz)', 'Your Province (Turquoise)') }}</span>
+      <span><i class="sw partial" /> {{ L('Kısmen Fethedilen (X/Y)', 'Partially Held (X/Y)') }}</span>
+      <span><i class="sw rival0" /> {{ L('Düşman Toprakları (Toprak Tonları)', 'Rival Territories (Earth Tones)') }}</span>
+      <span><i class="sw lake" /> {{ L('Doğal Göller', 'Natural Lakes') }}</span>
+      <span><i class="sw river" /> {{ L('Büyük Nehirler', 'Major Rivers') }}</span>
     </div>
     <div class="leg-sec">
-      <b>Kale Şekilleri</b>
-      <span><em class="sh sq" /> Senin Kalen (Yeşil Kare)</span>
-      <span><em class="sh tri" /> Elçi Gönderildi · Savaşa Hazır (Dolu Üçgen)</span>
-      <span><em class="sh tri-h" /> Elçi Gönderilecek Kale (Boş Üçgen)</span>
+      <b>{{ L('Kale & Elçi İşaretleri (2×+)', 'Markers (2×+ Zoom)') }}</b>
+      <span><em class="sh sq" /> {{ L('Senin Kalen (Kare)', 'Your Castle (Square)') }}</span>
+      <span><em class="sh eflag" /> {{ L('Elçi Gönderildi · Kuşatmaya Hazır (Kırmızı Bayrak)', 'Envoy Sent · Ready for Siege (Red Flag)') }}</span>
+      <span><em class="sh tri-h" /> {{ L('Elçi Gönderilecek Kale (Boş Üçgen)', 'Needs Envoy (Hollow Triangle)') }}</span>
       <span><em class="sh dia" :style="{ color: factions[0].color }">◆</em> {{ factions[0].name }} <small class="leg-t">{{ botTitleTags[0]?.shortTag }}</small></span>
       <span><em class="sh hex" :style="{ color: factions[1].color }">⬡</em> {{ factions[1].name }} <small class="leg-t">{{ botTitleTags[1]?.shortTag }}</small></span>
       <span><em class="sh cir" :style="{ color: factions[2].color }">●</em> {{ factions[2].name }} <small class="leg-t">{{ botTitleTags[2]?.shortTag }}</small></span>
       <span><em class="sh str" :style="{ color: factions[3].color }">★</em> {{ factions[3].name }} <small class="leg-t">{{ botTitleTags[3]?.shortTag }}</small></span>
-      <span v-if="uprisingIds?.length"><em class="sh up">❖</em> İsyan Kalesi</span>
+      <span v-if="uprisingIds?.length"><em class="sh up">❖</em> {{ L('İsyan Kalesi', 'Uprising Castle') }}</span>
     </div>
   </div>
 
@@ -449,8 +478,8 @@ if (props.focus && props.target && !props.from) locate(props.target)
       </g>
     </g>
 
-    <!-- DISTINCT GEOMETRIC MARKERS FOR EACH FACTION & STATUS (Smoothly grow larger on zoom; labels separated below so they NEVER hijack clicks!) -->
-    <g v-for="p in points" :key="p.id" class="castle-pt" :transform="'translate(' + p.x + ' ' + p.y + ') scale(' + markerScale + ')'">
+    <!-- DISTINCT GEOMETRIC MARKERS FOR EACH FACTION & STATUS (<=2x clean map, 2x-3x symbols, >3x symbols+names!) -->
+    <g v-for="p in points" :key="p.id" v-show="isMarkerVisible(p)" class="castle-pt" :transform="'translate(' + p.x + ' ' + p.y + ') scale(' + markerScale + ')'">
       <!-- Generous invisible tap/hover pad -->
       <circle r="14" fill="transparent" />
       <circle v-if="p.id === selectedId" r="11.5" fill="rgba(255,224,140,.18)" stroke="#ffe38a" stroke-width="2" />
@@ -470,17 +499,14 @@ if (props.focus && props.target && !props.from) locate(props.target)
       />
 
       <!-- 2. INDEPENDENT FRONTIER CASTLE:
-           - Envoy SENT -> SOLID FILLED GOLDEN TRIANGLE (▲ Ready for Siege!)
-           - Envoy NOT SENT -> HOLLOW OUTLINED TRIANGLE (△ Needs Envoy!) -->
+           - Envoy SENT -> PLANTED RED/BLACK REVOLT FLAG (Ready for Siege!)
+           - Envoy NOT SENT -> HOLLOW OUTLINED TRIANGLE (Needs Envoy!) -->
       <g v-else-if="p.kind === 'front'">
         <circle v-if="envoyTripId === p.id" r="10" fill="none" stroke="#68f5c8" stroke-width="2" stroke-dasharray="3 2.5" />
-        <polygon
-          v-if="envoySet.has(p.id)"
-          points="0,-6.8 6.2,4.6 -6.2,4.6"
-          fill="#ffe68b"
-          stroke="#194a3b"
-          stroke-width="1.6"
-        />
+        <g v-if="envoySet.has(p.id)" transform="translate(0 3)">
+          <line x1="0" y1="3" x2="0" y2="-11" stroke="#1b1414" stroke-width="2.1" stroke-linecap="round" />
+          <path d="M0,-11 L10.5,-8 L0,-3.5 Z" fill="#d92638" stroke="#140c0c" stroke-width="1" />
+        </g>
         <polygon
           v-else
           points="0,-6.8 6.2,4.6 -6.2,4.6"
@@ -535,17 +561,13 @@ if (props.focus && props.target && !props.from) locate(props.target)
         stroke-width="1.1"
       />
 
-      <!-- Rival Frontier Envoy Indicator: Hollow ring if envoy needed, tiny solid gold ▲ badge if envoy sent -->
+      <!-- Rival Frontier Envoy Indicator: Hollow triangle if envoy needed, planted red/black flag if envoy sent -->
       <g v-if="p.kind === 'bot' && frontSet.has(p.id)" pointer-events="none">
         <circle v-if="envoyTripId === p.id" r="10.5" fill="none" stroke="#68f5c8" stroke-width="2" stroke-dasharray="3 2.5" />
-        <polygon
-          v-else-if="envoySet.has(p.id)"
-          transform="translate(7.5 -7.5)"
-          points="0,-4.2 3.8,2.8 -3.8,2.8"
-          fill="#ffe68b"
-          stroke="#133d32"
-          stroke-width="1.1"
-        />
+        <g v-else-if="envoySet.has(p.id)" transform="translate(5 -4)">
+          <line x1="0" y1="3" x2="0" y2="-9" stroke="#181010" stroke-width="1.8" stroke-linecap="round" />
+          <path d="M0,-9 L8.5,-6.2 L0,-2.8 Z" fill="#e02436" stroke="#140b0b" stroke-width="0.9" />
+        </g>
         <polygon
           v-else
           transform="translate(7.5 -7.5)"
@@ -562,7 +584,7 @@ if (props.focus && props.target && !props.from) locate(props.target)
       <g v-for="p in points" :key="'lbl_' + p.id" :transform="'translate(' + p.x + ' ' + p.y + ') scale(' + 1 / z + ')'">
         <path v-if="p.kind === 'uprising' || p.id === raid || p.id === target || p.id === selectedId || p.id === cap" d="M0 0V-26L21-19 0-12" :fill="p.kind === 'uprising' || p.id === raid ? '#ff2d4f' : '#ffe095'" stroke="#311a13" stroke-width="2" />
         <text
-          v-if="p.kind === 'uprising' || p.id === target || p.id === selectedId || p.id === raid || p.id === cap || z > 3.2"
+          v-if="p.kind === 'uprising' || p.id === target || p.id === selectedId || p.id === raid || p.id === cap || z > 3"
           data-no-i18n
           :y="Math.round(14 + Math.min(7, Math.max(0, Math.log2(z) * 2.2)))"
           :font-size="p.kind === 'uprising' ? 12 : z > 6 ? 12.5 : 11"
@@ -656,12 +678,16 @@ if (props.focus && props.target && !props.from) locate(props.target)
 .sw{display:inline-block;width:12px;height:9px;border-radius:2px;border:1px solid rgba(255,255,255,.35)}
 .sw.full{background:#1a7d64;border-color:#63f0c8}
 .sw.partial{background:#2c5c66;border-color:#d6be7a}
+.sw.rival0{background:linear-gradient(90deg,#75443d 0 25%,#3b5870 25% 50%,#5e436e 50% 75%,#7f5e36 75%);border-color:#bfa07a}
 .sw.front{background:#6e5434}
 .sw.lake{background:#116e99;border-color:#7ae8ff}
 .sw.river{background:linear-gradient(90deg,#0b4d6e,#46ccfa,#0b4d6e);height:5px;border-color:#7ae8ff}
 .sh{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:14px;font-size:12px;font-weight:900}
 .sh.sq{width:9px;height:9px;background:#3ee4ba;border:1px solid #0b252c;border-radius:1.5px;margin:0 2.5px}
 .sh.tri{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid #ffe68b;margin:0 2px}
+.sh.eflag{width:12px;height:12px;position:relative;display:inline-block;margin:0 1px}
+.sh.eflag::before{content:'';position:absolute;left:2px;top:1px;width:2px;height:11px;background:#1b1414;border-radius:1px}
+.sh.eflag::after{content:'';position:absolute;left:4px;top:1px;width:0;height:0;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;border-left:8px solid #e02436}
 .sh.tri-h{width:10px;height:9px;margin:0 2px;position:relative;display:inline-block}
 .sh.tri-h::before{content:'△';position:absolute;inset:-3px 0 0 0;color:#ffd87a;font-size:12px;line-height:1;text-align:center}
 .sh.up{color:#ff2e55}
