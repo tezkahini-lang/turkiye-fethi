@@ -157,10 +157,14 @@ function openHub(t:'ranks'|'regions'|'history'|'rivals'|'shop'='ranks'){
  hubTab.value=t
  hubOpen.value=true
 }
+let infoTipTimer=0
 function showInfo(title:string,body:string,extra?:string,resIdx?:number){
  playSfx('click')
+ window.clearTimeout(infoTipTimer)
  const t=translateText(title),b=translateText(body),e=extra?translateText(extra):undefined
- infoTip.value=infoTip.value?.title===t?null:{title:t,body:b,extra:e,resIdx}
+ if(infoTip.value?.title===t){infoTip.value=null;return}
+ infoTip.value={title:t,body:b,extra:e,resIdx}
+ infoTipTimer=window.setTimeout(()=>{infoTip.value=null},10000)
 }
 const intro=ref(false),startScreen=ref(!cloud.open),realm=ref(cloud.open),target=ref(0),page=ref(0),adBusy=ref('')
 const discovery=ref<CastleDiscovery|null>(null)
@@ -791,6 +795,53 @@ function buildingEffectBar(k:string){
   fence:{label:L('Zırh Katkısı','Armor %'),unit:'%',cur:Math.round(lv*.94),next:Math.round(nextLv*.94),max:Math.round(81*.94)},
  }
  return spec[k]||spec.keep
+}
+function buildingDetailBars(k:string){
+ const lv=l[k]||0
+ const nextLv=Math.min(81,lv+1)
+ const resMult=[1.08,0.70,0.70,0.70]
+ const boost=starterBoost.value*(1+boost43(7))
+ const hr=(perLv:number,resIdx:number,level:number)=>Math.round(perLv*level*boost*resMult[resIdx]*60)
+ const out:{label:string,unit:string,cur:number,next:number,max:number,tone?:string}[]=[
+  {label:L('Dayanım','Durability'),unit:'',cur:structure(k,lv),next:structure(k,nextLv),max:structure(k,81),tone:'dur'},
+ ]
+ if(k==='keep'){
+  out.push({label:L('Ordu Kapasitesi','Army Cap'),unit:'',cur:9+2*lv+(l.house||0),next:9+2*nextLv+(l.house||0),max:9+162+(l.house||0),tone:'eff'})
+  out.push({label:L('Saldırı Gücü','Attack Power'),unit:'%',cur:4*Math.max(0,lv-1),next:4*Math.max(0,nextLv-1),max:320,tone:'gold'})
+  out.push({label:L('İşçi (Sv.3→4 · Sv.5→5)','Workers (Lv.3→4 · Lv.5→5)'),unit:'',cur:Math.min(5,3+Number(lv>=3)+Number(lv>=5)),next:Math.min(5,3+Number(nextLv>=3)+Number(nextLv>=5)),max:5,tone:'mint'})
+ }else if(k==='farm'){
+  out.push({label:L('Erzak Geliri','Grain/hr'),unit:' 🌾/sa',cur:hr(3,1,lv),next:hr(3,1,nextLv),max:hr(3,1,81),tone:'eff'})
+  out.push({label:L('Erzak Deposu','Grain Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+ }else if(k==='wind'){
+  out.push({label:L('Erzak Geliri','Grain/hr'),unit:' 🌾/sa',cur:hr(4,1,lv),next:hr(4,1,nextLv),max:hr(4,1,81),tone:'eff'})
+  out.push({label:L('Erzak Deposu','Grain Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+ }else if(k==='mill'){
+  out.push({label:L('Odun Geliri','Wood/hr'),unit:' 🪵/sa',cur:hr(3,2,lv),next:hr(3,2,nextLv),max:hr(3,2,81),tone:'eff'})
+  out.push({label:L('Odun Deposu','Wood Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+ }else if(k==='quarry'){
+  out.push({label:L('Taş Geliri','Stone/hr'),unit:' 🪨/sa',cur:hr(3,3,lv),next:hr(3,3,nextLv),max:hr(3,3,81),tone:'eff'})
+  out.push({label:L('Taş Deposu','Stone Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+ }else if(k==='mine'){
+  out.push({label:L('Taş Geliri','Stone/hr'),unit:' 🪨/sa',cur:hr(4,3,lv),next:hr(4,3,nextLv),max:hr(4,3,81),tone:'eff'})
+  out.push({label:L('Taş Deposu','Stone Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+ }else if(k==='mint'){
+  out.push({label:L('Altın Geliri','Gold/hr'),unit:' 🪙/sa',cur:hr(3,0,lv),next:hr(3,0,nextLv),max:hr(3,0,81),tone:'eff'})
+  out.push({label:L('Altın Deposu','Gold Cap'),unit:'',cur:lv*180,next:nextLv*180,max:81*180,tone:'gold'})
+ }else if(k==='market'){
+  out.push({label:L('Altın Geliri','Gold/hr'),unit:' 🪙/sa',cur:hr(2,0,lv),next:hr(2,0,nextLv),max:hr(2,0,81),tone:'eff'})
+  out.push({label:L('Odun Geliri','Wood/hr'),unit:' 🪵/sa',cur:hr(2,2,lv),next:hr(2,2,nextLv),max:hr(2,2,81),tone:'mint'})
+  out.push({label:L('Depo Katkısı','Storage'),unit:'',cur:lv*190,next:nextLv*190,max:81*190,tone:'gold'})
+ }else if(k==='barn'){
+  out.push({label:L('Birikim Süresi','Cap Hours'),unit:' sa',cur:8+lv,next:8+nextLv,max:89,tone:'eff'})
+  out.push({label:L('Toplam Depo','Total Cap'),unit:'',cur:lv*620,next:nextLv*620,max:81*620,tone:'gold'})
+ }else if(k==='house'){
+  out.push({label:L('Nüfus Katkısı','Population'),unit:'',cur:lv*8,next:nextLv*8,max:648,tone:'eff'})
+  out.push({label:L('Ordu Kapasitesi','Army Cap'),unit:'',cur:lv,next:nextLv,max:81,tone:'mint'})
+  out.push({label:L('Saldırı Gücü','Power'),unit:'%',cur:lv*2,next:nextLv*2,max:162,tone:'gold'})
+ }else if(k==='fence'){
+  out.push({label:L('Zırh Katkısı','Armor'),unit:'%',cur:Math.round(lv*.94),next:Math.round(nextLv*.94),max:Math.round(81*.94),tone:'eff'})
+ }
+ return out
 }
 const bank=computed(()=>rate.value.map((v,i)=>Math.min(Math.max(0,bagCaps.value[i]-s.bag[i]),s.bank[i]+v*Math.max(0,Math.min((8+l.barn)*60,(now.value-s.last)/60000)))))
 const stock=computed(()=>({gold:0,food:0,wood:0,stone:0}))
@@ -2152,12 +2203,13 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
  const oilScale=def?(defEval?.oilMult??1):1
  const hasRangedAlive=b.soldiers.some(u=>u.hp>0&&(types[u.type]?.archetype==='cannon'||types[u.type]?.archetype==='musket'))
  const hasSapperAlive=b.soldiers.some(u=>u.hp>0&&types[u.type]?.archetype==='sapper')
- const attDivMult=!def?troopDiversityFromSoldiers(b.soldiers,unlockedClassCount.value).mult:1
  const isIstBattle=!def&&a.id===istanbulId
- const istFitMult=isIstBattle?evaluateIstanbulArmyFit(b.soldiers,types,myFleet.value.count,myFleet.value.ready,5).mult:1
  const istStratMult=isIstBattle?(manual?(atkEval?.verdict==='counter'?1.25:1.05):0.78)*(new Set(a.orderHistory).size>=3?1.15:1):1
  let wallShock=false
  for(let j=0;j<5;j++){
+  // Dynamically recalculate troop diversity & Istanbul balance using ONLY surviving (hp > 0) soldiers!
+  const attDivMult=!def?troopDiversityFromSoldiers(b.soldiers,unlockedClassCount.value).mult:1
+  const istFitMult=isIstBattle?evaluateIstanbulArmyFit(b.soldiers,types,myFleet.value.count,myFleet.value.ready,5).mult:1
   b.hits=[];b.shots=[]
   const extraTower=(b.hp[3]||0)>0?3:(b.hp[4]||0)>0?4:0
   const mainTower=b.hp[1]>0?1:b.hp[2]>0?2:0
@@ -3413,6 +3465,26 @@ const skyFxMode=computed<GpuFxMode>(()=>{
  return 'none'
 })
 window.setInterval(()=>{if(!document.hidden&&!realm.value&&cloud.uid)void alerts()},30000)
+const hudScrollRef=ref<HTMLElement|null>(null)
+let hudTouchedAt=0
+let hudReturnTimer=0
+function markHudTouch(){hudTouchedAt=Date.now()}
+function nudgeHudScroll(){
+ const el=hudScrollRef.value
+ if(!el||document.hidden||startScreen.value||motionPaused.value)return
+ if(Date.now()-hudTouchedAt<10000)return
+ const max=el.scrollWidth-el.clientWidth
+ if(max<=8)return
+ const target=Math.min(max,Math.max(110,Math.round(max*0.48)))
+ el.scrollTo({left:target,behavior:'smooth'})
+ window.clearTimeout(hudReturnTimer)
+ hudReturnTimer=window.setTimeout(()=>{
+  if(hudScrollRef.value&&Date.now()-hudTouchedAt>=10000){
+   hudScrollRef.value.scrollTo({left:0,behavior:'smooth'})
+  }
+ },900)
+}
+window.setInterval(nudgeHudScroll,180000)
 const hasTreasuryAlert=computed(()=>ready.value||victoryGoals47(s).some(g=>g.score>=g.max)||s.chests>0||(!!s.scout&&s.scout<=now.value)||(!!s.expedition.end&&s.expedition.end<=now.value))
 
 // Dynamic Ottoman Mehter & Siege Music State Machine
@@ -3479,14 +3551,17 @@ document.addEventListener('click',(e)=>{
 </div>
 <SetupWizard23 v-else-if="!s.founded" @finish="finishSetup"/>
 <div v-else class="game-viewport">
-  <!-- TOP WIDE-SCREEN IMPERIAL HUD -->
+  <!-- TOP WIDE-SCREEN IMPERIAL HUD (Menü & İstanbul pinned left; rest scrolls horizontally) -->
   <header class="hud-top-bar">
-    <div class="hud-brand">
+    <div class="hud-pinned">
       <button class="mini-x" @click="startScreen=true">Menü</button>
-      <!-- İstanbul Final Objective moved cleanly to Top-Left! -->
+      <!-- İstanbul Final Objective pinned beside Menu! -->
       <button type="button" data-tour="istanbul" class="ist-top-pill" :class="{ready:canBesiegeIstanbul}" @click="infoTip=null;openModal('istanbul')" title="İstanbul’un 7 Aşamalı Büyük Fethi">
         <Crown :size="13"/> <b>İstanbul</b> <em>{{fatihDoneCount}}/7</em>
       </button>
+    </div>
+    <div ref="hudScrollRef" class="hud-scroll" @touchstart.passive="markHudTouch" @pointerdown.passive="markHudTouch" @wheel.passive="markHudTouch">
+    <div class="hud-brand">
       <button type="button" class="rank-chip" @click="infoTip=null;openModal('ranks')" title="Hanlık Rütbesi ve 81 Seviye Kale Yolculuğu">
         <Award :size="14"/>
         <span><b>{{s.hanlik||rank.current.title}}</b> <em>{{rank.current.title}} · Sv.{{l.keep}}/81</em></span>
@@ -3522,6 +3597,7 @@ document.addEventListener('click',(e)=>{
       <button type="button" class="icon-btn" @click="toggleSound" aria-label="Ses" title="Ses Aç/Kapat"><component :is="soundEnabled?Volume2:VolumeX" :size="15"/></button>
       <button v-if="native" type="button" class="icon-btn" :class="{on:s.bell}" @click="bell" aria-label="Bildirimler" title="Bildirim"><Bell :size="15"/></button>
     </div>
+    </div>
   </header>
 
   <!-- INSTANT TAP-TO-EXPLAIN INFO POPOVER -->
@@ -3544,7 +3620,7 @@ document.addEventListener('click',(e)=>{
         <button type="button" @click="leaveBattle46">← Kaleye dön</button>
         <button type="button" @click="leaveBattle46();startScreen=true">Ana menü</button>
       </div>
-      <button v-if="!w.board.defending&&w.status==='active'&&!busy&&w.round>=1&&!w.volley&&w.board.soldiers.some(u=>types[u.type]?.archetype==='cannon'&&u.hp)" type="button" class="gold salvo-btn" @click="w.volley=w.round+1;playSfx('salvo');order(3)">
+      <button v-if="!w.board.defending&&w.status==='active'&&!busy&&w.round>=1&&!w.volley&&w.board.soldiers.some(u=>types[u.type]?.archetype==='cannon'&&u.hp)" type="button" class="gold salvo-btn pulse-red-hint" @click="w.volley=w.round+1;playSfx('salvo');order(3)">
         <Flame :size="14"/> Topçu Salvosu (×2)
       </button>
     </div>
@@ -3554,6 +3630,7 @@ document.addEventListener('click',(e)=>{
       :used-orders="w.usedOrders" :combo-name="w.lastCombo"
       :has-artillery="playerHasCannon||(w.board.level||1)>=7"
       :has-muskets="playerHasMusket||(w.board.level||1)>=4"
+      :unlocked-classes="unlockedClassCount"
       :ad-free-supports91="!!s.entitlements.noAds" :extra93="extra93" :can-double-spoils="extra93.some(Boolean)&&rewardAvailable91&&!adBusy&&!s.spoilsDoubled&&!w.board.defending"
       :order-name="w.board.defending?['Kızgın yağ',playerHasCannon?'Top ateşi':'Ok yağmuru','Sur onar'][w.order]:(w.order===3?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cannon')?'Topçu barajı':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='musket')?'Yaylım ateşi':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='sapper')?'Lağım patlat':'Mehter coşkusu'):w.order===4?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cavalry')?'Hilal baskını':'Kuşatma kıskacı'):w.order===6?L('Normal saldırı','Normal attack'):w.order===5?L('Takviye','Reserves'):orders[w.order])"
       :status="w.status" :target-title="district(w.id).name"
@@ -3743,17 +3820,9 @@ document.addEventListener('click',(e)=>{
           </div>
           <div class="build-detail">
             <div class="bld-info-card">
-              <div class="level98">
-                <span>{{L('Dayanım','Durability')}} {{structure(site)}} <b v-if="l[site]<81">+{{structure(site,l[site]+1)-structure(site)}}</b> · Max {{structure(site,81)}}</span>
-                <div><i :style="{width:100*structure(site,Math.min(81,l[site]+1))/Math.max(1,structure(site,81))+'%'}"/><i :style="{width:100*structure(site)/Math.max(1,structure(site,81))+'%'}"/></div>
-              </div>
-              <div class="level98 eff">
-                <span>{{buildingEffectBar(site).label}} {{buildingEffectBar(site).cur}}{{buildingEffectBar(site).unit}} <b v-if="l[site]<81">+{{buildingEffectBar(site).next-buildingEffectBar(site).cur}}{{buildingEffectBar(site).unit}}</b> · Max {{buildingEffectBar(site).max}}{{buildingEffectBar(site).unit}}</span>
-                <div><i :style="{width:100*buildingEffectBar(site).next/Math.max(1,buildingEffectBar(site).max)+'%'}"/><i :style="{width:100*buildingEffectBar(site).cur/Math.max(1,buildingEffectBar(site).max)+'%'}"/></div>
-              </div>
-              <div class="bld-stat-grid compact">
-                <div><small>{{L('Mevcut','Current')}}</small><b>{{buildingHourlyInfo(site).nowText}}</b></div>
-                <div class="next-gain"><small>{{l[site]>=81?'Max':L('Sonraki','Next')}}</small><b>{{l[site]>=81?'Azami Sv.':buildingHourlyInfo(site).nextText}}</b></div>
+              <div v-for="bar in buildingDetailBars(site)" :key="bar.label" class="level98" :class="bar.tone || ''">
+                <span>{{bar.label}} {{bar.cur}}{{bar.unit}} <b v-if="l[site]<81 && bar.next>bar.cur">+{{bar.next-bar.cur}}{{bar.unit}}</b> · Max {{bar.max}}{{bar.unit}}</span>
+                <div><i :style="{width:Math.min(100,100*bar.next/Math.max(1,bar.max))+'%'}"/><i :style="{width:Math.min(100,100*bar.cur/Math.max(1,bar.max))+'%'}"/></div>
               </div>
             </div>
             <small v-if="s.stored42[site]">Önceki Sv. {{s.stored42[site]}} korundu. İç kale yükseldikçe ücretsiz açılır.</small>
@@ -4155,18 +4224,21 @@ document.addEventListener('click',(e)=>{
               <div v-for="r in RANKS" :key="r.title" class="rank-row" :class="{cur:r.title===rank.current.title,done:s.owned.length>=r.minCastles&&r.title!==rank.current.title}">
                 <b>{{r.title}}</b>
                 <span>{{r.minCastles}} Kale</span>
-                <em>+%{{r.powerBonus}} Güç · %{{r.critBonus}} Kritik{{r.workerBonus?' · +'+r.workerBonus+' İşçi':''}}</em>
+                <em>+%{{r.powerBonus}} Güç · %{{r.critBonus}} Kritik</em>
               </div>
             </div>
           </section>
           <section class="win-box rank-keep-box">
             <h4>İç Kale Sv. {{l.keep}}/81 · Başkent: {{district(s.capital||home)?.name}}</h4>
-            <div class="win-meta">
-              <span>Dayanım: {{structure('keep')}} {{l.keep<81?'→ '+structure('keep',l.keep+1):''}}</span>
-              <span>Güç: +%{{4*Math.max(0,l.keep-1)}}</span>
-              <span>Zırh: %{{armor}}</span>
-              <span>Ordu: {{capacity}}</span>
-              <span>İşçi: {{workers}}/5 (Sv.3: 4 · Sv.5: 5)</span>
+            <div class="keep-bars98">
+              <div v-for="bar in buildingDetailBars('keep')" :key="'rk_'+bar.label" class="level98" :class="bar.tone || ''">
+                <span>{{bar.label}} {{bar.cur}}{{bar.unit}} <b v-if="l.keep<81 && bar.next>bar.cur">+{{bar.next-bar.cur}}{{bar.unit}}</b> · Max {{bar.max}}{{bar.unit}}</span>
+                <div><i :style="{width:Math.min(100,100*bar.next/Math.max(1,bar.max))+'%'}"/><i :style="{width:Math.min(100,100*bar.cur/Math.max(1,bar.max))+'%'}"/></div>
+              </div>
+              <div class="level98 eff">
+                <span>{{L('Kale Zırhı','Castle Armor')}} %{{armor}} · Max %{{Math.round(81*.94)}}</span>
+                <div><i :style="{width:Math.min(100,100*armor/Math.max(1,Math.round(81*.94)))+'%'}"/><i :style="{width:Math.min(100,100*armor/Math.max(1,Math.round(81*.94)))+'%'}"/></div>
+              </div>
             </div>
             <div v-if="ownedProvinceCapitals.length>1" class="cap-move-box">
               <div class="cap-move-head">
@@ -4690,7 +4762,10 @@ button:active{transform:scale(.97)}button:disabled{opacity:.52;cursor:default}
 .poor{color:#ff9482 !important}
 
 .game-viewport{display:flex;flex-direction:column;width:100%;width:var(--vw,100vw);height:100%;height:100vh;height:var(--vh,100dvh);overflow:hidden;background:radial-gradient(ellipse at top,#1c464c,#071920 70%)}
-.hud-top-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--gap-sm);padding:max(4px,var(--inset-top)) max(10px,var(--inset-right)) 4px max(10px,var(--inset-left));background:rgba(7,26,33,.96);border-bottom:1px solid rgba(244,200,117,.35);z-index:20;flex-shrink:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;contain:layout style}
+.hud-top-bar{display:flex;align-items:center;gap:var(--gap-sm);padding:max(4px,var(--inset-top)) max(10px,var(--inset-right)) 4px max(10px,var(--inset-left));background:rgba(7,26,33,.96);border-bottom:1px solid rgba(244,200,117,.35);z-index:20;flex-shrink:0;flex-wrap:nowrap;overflow:hidden;contain:layout style}
+.hud-pinned{display:flex;align-items:center;gap:var(--gap-xs);flex-shrink:0;padding-right:6px;border-right:1px solid rgba(244,200,117,.28);box-shadow:6px 0 10px -6px rgba(0,0,0,.65);z-index:2}
+.hud-scroll{display:flex;align-items:center;justify-content:space-between;gap:var(--gap-sm);flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-behavior:smooth}
+.hud-scroll::-webkit-scrollbar{display:none}
 .hud-brand,.hud-resources,.hud-actions{display:flex;align-items:center;gap:var(--gap-xs);flex-shrink:0}
 .rank-chip{padding:calc(4px * var(--ui-scale)) calc(9px * var(--ui-scale));border-radius:999px;background:linear-gradient(135deg,#204f52,#0e2d34);border-color:rgba(244,200,117,.55);color:#ffe4a0;font-size:var(--fs-sm);white-space:nowrap}
 .rank-chip em{font-style:normal;color:#99e6cf;margin-left:4px;font-weight:600}
@@ -5031,10 +5106,11 @@ button:active{transform:scale(.97)}button:disabled{opacity:.52;cursor:default}
  .start-sub-row button{padding:5px 8px;font-size:var(--fs-xs)}
 }
 @media(orientation:portrait),(max-aspect-ratio:11/10){
- .hud-top-bar{flex-wrap:wrap;row-gap:3px;overflow-x:visible}
- .hud-brand{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
- .hud-actions{margin-left:auto}
- .hud-resources{width:100%;justify-content:space-between;overflow-x:auto;scrollbar-width:none}
+ .hud-top-bar{flex-wrap:nowrap;overflow:hidden}
+ .hud-scroll{gap:6px}
+ .hud-brand{flex:0 0 auto;min-width:0}
+ .hud-actions{margin-left:0}
+ .hud-resources{width:auto;justify-content:flex-start}
  .world-stage{display:grid;grid-template-columns:1fr;grid-template-rows:1fr auto auto;gap:4px;padding:0 0 max(6px,var(--inset-bottom))}
  .stage-main{grid-row:1;width:100%;height:100%}
  .canvas-center{width:100%;padding:4px max(6px,var(--inset-right)) 4px max(6px,var(--inset-left))}
@@ -5083,6 +5159,14 @@ html[data-motion="paused"] *{animation:none!important;transition:none!important}
 .level98 div{position:relative;background:#041518;height:6px;border-radius:6px;overflow:hidden;margin:3px 0}
 .level98 i{position:absolute;inset:0 auto 0 0;background:#ffd776}.level98 i+i{background:#37ccac}
 .level98.eff i+i{background:#52d6ff}
+.level98.gold i+i{background:#f5b95b}
+.level98.mint i+i{background:#6ef0c4}
+.keep-bars98{display:grid;gap:3px;padding:4px 6px;border-radius:8px;background:#061a20;border:1px solid #2d5357}
+.pulse-red-hint{border-color:#ff4757 !important;animation:pulseRedAlert .95s ease-in-out infinite !important}
+@keyframes pulseRedAlert{
+  0%,100%{box-shadow:0 0 0 1px rgba(255,71,87,.72),0 0 10px rgba(255,56,76,.48)}
+  50%{box-shadow:0 0 0 2.5px rgba(255,95,109,1),0 0 22px rgba(255,46,67,.95)}
+}
 .cost-bars98{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
 .cost-bar-item{font-size:10.5px;color:#d6f5ec}.cost-bar-item span{display:flex;align-items:center;gap:4px}.cost-bar-item b{margin-left:auto;font-variant-numeric:tabular-nums}
 .cost-bar-item div{height:5px;border-radius:5px;background:#041518;overflow:hidden;margin-top:2px}

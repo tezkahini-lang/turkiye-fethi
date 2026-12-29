@@ -11,6 +11,7 @@ import { inject, computed, ref, watch, onUnmounted, useId } from 'vue'
 import { Swords, Crosshair, Shield, Trophy, Skull, Coins, Wheat, TreePine, Mountain, Gift, Flame, Zap } from 'lucide-vue-next'
 import { playSfx, playVoice, canAnimate } from './game/fx'
 import { getArmyScale, formatMen } from './game/armyScale70'
+import { troopDiversityFromSoldiers } from './game/armyDiversity'
 import { ARMY_ROSTER } from './game/roster26'
 import { getFortTier, getIstanbulStageLabel } from './game/fortTiers72'
 import { L, translateText } from './game/i18n'
@@ -61,6 +62,7 @@ const props = defineProps<{
   comboName?: string
   hasArtillery?: boolean
   hasMuskets?: boolean
+  unlockedClasses?: number
   extra93?: number[]
   canDoubleSpoils?: boolean
   adFreeSupports91?: boolean
@@ -78,6 +80,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ done: []; standard:[name:'dawn'|'spring']; order: [card: number]; dismiss: []; navalSupport: []; doubleSpoils: [] }>()
 
+const isBestOrder = (idx: number) =>
+  !isOrderSpent(idx) && !!props.board.enemy_posture?.bestOrders?.includes(idx)
 const livingArchs = computed(() => {
   const set = new Set<string>()
   for (const s of props.board.soldiers) {
@@ -85,6 +89,9 @@ const livingArchs = computed(() => {
   }
   return set
 })
+const liveDiversity = computed(() =>
+  props.board.defending ? null : troopDiversityFromSoldiers(props.board.soldiers, props.unlockedClasses ?? 2)
+)
 
 const orders = computed(() => {
   const a = livingArchs.value
@@ -497,7 +504,7 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
     <button
       v-if="board.naval46&&status==='active'"
       class="naval-support46"
-      :class="{ queued: board.naval46.queued, ready: !board.naval46.queued && board.naval46.charges > 0 }"
+      :class="{ queued: board.naval46.queued, ready: !board.naval46.queued && board.naval46.charges > 0, 'pulse-red-hint': !board.naval46.queued && board.naval46.charges > 0 && !busy }"
       :disabled="busy||!board.naval46.charges||board.naval46.queued"
       @click="emit('navalSupport')"
     >
@@ -1127,12 +1134,14 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
       <template v-if="isPlaying">
         <div class="playing-bar">
           <span>⚔ {{board.defending?L('Savunma','Defense'):translateText(fronts[theatre][0])}} · {{livingCount}} {{ translateText(getArmyScale(keepLevel || 1).pluralLabel) }} · {{ waveNumber || 1 }} · {{visibleFence?translateText(fortTier.outerLabel):visibleWall2?translateText(fortTier.innerLabel):towersAliveCount>0?translateText(fortTier.towerLabel):L('İç kale','Inner Keep')}}</span>
+          <span v-if="liveDiversity && liveDiversity.kinds > 0" class="live-div-pill" :class="'ld-' + liveDiversity.tone">{{ liveDiversity.label }}</span>
           <button type="button" class="skip-inline" @click="stop(false)">{{akin?L('Animasyonu geç','Skip Animation'):L('Dalgayı geç','Skip Wave')}}</button>
         </div>
       </template>
       <template v-else>
         <div class="order-label">
           <strong>{{akin?L('Hamle','Turn'):L('Dalga','Wave')}} {{ (round || 0) + 1 }} / {{ board.march ? ((board as any).max_rounds || 6) : 3 }}</strong>
+          <span v-if="liveDiversity && liveDiversity.kinds > 0" class="live-div-pill" :class="'ld-' + liveDiversity.tone">{{ liveDiversity.label }}</span>
           <span v-if="board.enemy_posture" class="intel-tag">⚔ {{board.defending?L('Rakip Hamlesi','Enemy Move'):L('Kale Düzeni','Castle Posture')}}: <b>{{translateText(board.enemy_posture.name)}}</b> · {{translateText(board.enemy_posture.hint)}}</span>
           <span v-else-if="board.defending">{{visibleFence?L(fortTier.outerLabel+' hattını koru','Hold the '+translateText(fortTier.outerLabel)+' line'):visibleWall2?L(fortTier.innerLabel+' hattını tut','Hold the '+translateText(fortTier.innerLabel)+' line'):towersAliveCount>0?L('Kulelerin ateş açıyor','Your towers are firing'):L('İç kaleyi savun!','Defend the Inner Keep!')}}</span>
           <span v-else-if="visibleFence > 0">{{ L('Önce ' + fortTier.outerLabel.toLowerCase() + ' hattını yık!', 'Breach the ' + translateText(fortTier.outerLabel).toLowerCase() + ' line first!') }}</span>
@@ -1152,14 +1161,14 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
             v-for="o in cards"
             :key="o.name"
             class="hud-order-btn"
-            :class="{ chosen: activeOrder === o.idx, spent: isOrderSpent(o.idx) }"
+            :class="{ chosen: activeOrder === o.idx, spent: isOrderSpent(o.idx), 'pulse-red-hint': isBestOrder(o.idx) }"
             :data-order="o.idx"
             :disabled="busy || isOrderSpent(o.idx)"
             @click="emit('order', o.idx)"
           >
             <component :is="o.icon" :size="akin?18:17" />
             <div>
-              <b>{{ o.name }}<em v-if="isOrderSpent(o.idx)" class="ord-ok">✓</em></b>
+              <b>{{ o.name }}<em v-if="isOrderSpent(o.idx)" class="ord-ok">✓</em><em v-else-if="isBestOrder(o.idx)" class="ord-rec">{{ L('SEÇ','PICK') }}</em></b>
               <small>{{ isOrderSpent(o.idx) ? L('Kullanıldı','Used') : o.desc }}</small>
             </div>
           </button>
@@ -1233,6 +1242,16 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
 
 <style scoped>
 .report-fade-enter-active{transition:opacity .22s ease-out}
+.live-div-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;border:1px solid rgba(255,255,255,.22);background:rgba(10,36,44,.9);color:#d8eee6}
+.live-div-pill.ld-high{border-color:#78efc6;background:rgba(20,94,81,.7);color:#c7ffea}
+.live-div-pill.ld-mid{border-color:#ffd878;background:rgba(138,94,28,.65);color:#ffeeb3}
+.live-div-pill.ld-low{border-color:#ff8f7c;background:rgba(128,36,42,.72);color:#ffd4cc}
+.pulse-red-hint{border-color:#ff4757 !important;animation:pulseRedAlert .95s ease-in-out infinite !important;position:relative}
+.ord-rec{display:inline-block;margin-left:4px;padding:0 5px;border-radius:999px;background:#e62e3d;color:#fff !important;font-style:normal;font-size:8.5px;font-weight:900;letter-spacing:.4px;vertical-align:middle}
+@keyframes pulseRedAlert{
+  0%,100%{box-shadow:0 0 0 1px rgba(255,71,87,.72),0 0 10px rgba(255,56,76,.48)}
+  50%{box-shadow:0 0 0 2.5px rgba(255,95,109,1),0 0 22px rgba(255,46,67,.95)}
+}
 .report-fade-enter-from{opacity:0}
 .naval-support46{position:absolute;z-index:9;left:14px;bottom:calc(104px * var(--ui-scale, 1));border:2px solid #8ff7e6;border-radius:12px;padding:9px 15px;min-height:38px;background:linear-gradient(135deg,#136a7a,#0a3d52);color:#fff7d6;font-size:13px;font-weight:900;letter-spacing:.3px;box-shadow:0 6px 18px rgba(0,0,0,.55);cursor:pointer;transition:transform .15s ease}
 .naval-support46.ready{animation:salvoGlow 1.6s ease-in-out infinite alternate}

@@ -24,10 +24,12 @@ export function troopDiversityFromCounts(counts: number[], unlockedKinds = 2): A
   return buildDiversity(kinds, unlockedKinds)
 }
 
-export function troopDiversityFromSoldiers(soldiers: { type: number }[], unlockedKinds = 2): ArmyDiversity {
+export function troopDiversityFromSoldiers(soldiers: { type: number; hp?: number }[], unlockedKinds = 2): ArmyDiversity {
   const seen = new Set<number>()
   for (let i = 0; i < soldiers.length; i++) {
-    seen.add(soldiers[i].type)
+    const s = soldiers[i]
+    if (s.hp !== undefined && s.hp <= 0) continue
+    seen.add(s.type)
   }
   return buildDiversity(seen.size, unlockedKinds)
 }
@@ -69,16 +71,19 @@ const CORE_ARCHETYPES = ['infantry', 'cavalry', 'musket', 'sapper', 'cannon'] as
 // Evaluates how closely an army matches the optimal balanced composition for the siege of Istanbul.
 // Never exposes a win-chance percentage; only guides composition & computes an internal combat multiplier.
 export function evaluateIstanbulArmyFit(
-  soldiers: { type: number }[],
+  soldiers: { type: number; hp?: number }[],
   types: readonly { archetype: string }[],
   fleetCount: number,
   fleetReady: boolean,
   requiredShips = 5,
 ): IstanbulFitResult {
   const counts: Record<string, number> = { infantry: 0, cavalry: 0, musket: 0, sapper: 0, cannon: 0 }
-  const total = soldiers.length
-  for (let i = 0; i < total; i++) {
-    const arch = types[soldiers[i].type]?.archetype
+  let total = 0
+  for (let i = 0; i < soldiers.length; i++) {
+    const s = soldiers[i]
+    if (s.hp !== undefined && s.hp <= 0) continue
+    total++
+    const arch = types[s.type]?.archetype
     if (arch && arch in counts) counts[arch]++
   }
   const archetypes = CORE_ARCHETYPES.filter((a) => counts[a] > 0).length
