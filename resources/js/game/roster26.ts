@@ -2,6 +2,32 @@
 
 export type UnitArchetype = 'infantry' | 'cavalry' | 'musket' | 'sapper' | 'cannon'
 
+// Balanced proportional class cap inside the barracks (always lets players fill 100% capacity with a mix!).
+// Example at capacity=10: Infantry <= 4, Cavalry <= 3, Musket <= 3, Cannon <= 3, Sapper <= 1.
+// Left completely open during Istanbul prep (80 provinces conquered) so players discover the optimal ratio!
+export function unitClassCap(
+  unitId: number,
+  capacity: number,
+  unlockedCount: number,
+  types: readonly { archetype: UnitArchetype }[],
+  istanbulOpen = false
+): number {
+  const cap = Math.max(1, Math.floor(capacity || 1))
+  if (istanbulOpen || unlockedCount <= 1) return cap
+  const arch = types[unitId]?.archetype || 'infantry'
+  const baseShare: Record<UnitArchetype, number> = {
+    infantry: 0.4,
+    cavalry: 0.3,
+    musket: 0.3,
+    cannon: 0.3,
+    sapper: 0.15,
+  }
+  if (unlockedCount === 2) return Math.max(1, Math.ceil(cap * 0.6))
+  if (unlockedCount === 3) return Math.max(1, Math.ceil(cap * 0.45))
+  const raw = baseShare[arch] * cap
+  return arch === 'sapper' ? Math.max(1, Math.floor(raw)) : Math.max(1, Math.round(raw))
+}
+
 export interface TroopClass {
   id: number
   name: string

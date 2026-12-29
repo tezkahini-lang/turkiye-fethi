@@ -11,7 +11,7 @@ import {campaign,theater,fronts} from './game/campaign42'
 import {all,district,province,edges,home,groups,provinceCenterByProvince,provinceCenterSet,advance,newRealm,nextHourMark,RAID_JOIN_WINDOW_MS,eventLog,factions,fort,distance,around,isSeaOnly,routeCrossesEnemy,istanbulId} from './game/realm20'
 import {cloud,saveKey,remember,here,action,alerts,rewardRequest93,checkStore93} from './game/cloud22'
 import {RANKS,getRank,ISTANBUL_STAGES,istanbulReady,istanbulPrepsCount,rollCastleDiscovery,makeUnitUnlockDiscovery,type CastleDiscovery,type IstanbulMilestone} from './game/progression22'
-import {ARMY_ROSTER,COMMANDER_CLASSES,WEATHER_SEQUENCE,WEATHER_META,isTroopUnlocked,evaluateOrderCombo} from './game/roster26'
+import {ARMY_ROSTER,COMMANDER_CLASSES,WEATHER_SEQUENCE,WEATHER_META,isTroopUnlocked,evaluateOrderCombo,unitClassCap} from './game/roster26'
 import {victoryGoals47} from './game/victory47'
 import {stars46} from './game/stars46'
 import Harbor46 from './Harbor46.vue'
@@ -836,37 +836,37 @@ function buildingDetailBars(k:string){
  ]
  if(k==='keep'){
   out.push({label:L('Ordu Kapasitesi','Army Cap'),unit:'',cur:9+2*lv+(l.house||0),next:9+2*nextLv+(l.house||0),max:9+162+(l.house||0),tone:'eff'})
-  out.push({label:L('Saldırı Gücü','Attack Power'),unit:'%',cur:4*Math.max(0,lv-1),next:4*Math.max(0,nextLv-1),max:320,tone:'gold'})
+  out.push({label:L('Saldırı Gücü','Attack Power'),unit:'%',cur:4*Math.max(0,lv-1),next:4*Math.max(0,nextLv-1),max:320,tone:'amber'})
   out.push({label:L('İşçi (Sv.3→4 · Sv.5→5)','Workers (Lv.3→4 · Lv.5→5)'),unit:'',cur:Math.min(5,3+Number(lv>=3)+Number(lv>=5)),next:Math.min(5,3+Number(nextLv>=3)+Number(nextLv>=5)),max:5,tone:'mint'})
  }else if(k==='farm'){
   out.push({label:L('Erzak Geliri','Grain/hr'),unit:' 🌾/sa',cur:hr(3,1,lv),next:hr(3,1,nextLv),max:hr(3,1,81),tone:'eff'})
-  out.push({label:L('Erzak Deposu','Grain Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+  out.push({label:L('Erzak Deposu','Grain Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'amber'})
  }else if(k==='wind'){
   out.push({label:L('Erzak Geliri','Grain/hr'),unit:' 🌾/sa',cur:hr(4,1,lv),next:hr(4,1,nextLv),max:hr(4,1,81),tone:'eff'})
-  out.push({label:L('Erzak Deposu','Grain Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+  out.push({label:L('Erzak Deposu','Grain Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'amber'})
  }else if(k==='mill'){
   out.push({label:L('Odun Geliri','Wood/hr'),unit:' 🪵/sa',cur:hr(3,2,lv),next:hr(3,2,nextLv),max:hr(3,2,81),tone:'eff'})
-  out.push({label:L('Odun Deposu','Wood Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+  out.push({label:L('Odun Deposu','Wood Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'amber'})
  }else if(k==='quarry'){
   out.push({label:L('Taş Geliri','Stone/hr'),unit:' 🪨/sa',cur:hr(3,3,lv),next:hr(3,3,nextLv),max:hr(3,3,81),tone:'eff'})
-  out.push({label:L('Taş Deposu','Stone Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+  out.push({label:L('Taş Deposu','Stone Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'amber'})
  }else if(k==='mine'){
   out.push({label:L('Taş Geliri','Stone/hr'),unit:' 🪨/sa',cur:hr(4,3,lv),next:hr(4,3,nextLv),max:hr(4,3,81),tone:'eff'})
-  out.push({label:L('Taş Deposu','Stone Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'gold'})
+  out.push({label:L('Taş Deposu','Stone Cap'),unit:'',cur:lv*160,next:nextLv*160,max:81*160,tone:'amber'})
  }else if(k==='mint'){
   out.push({label:L('Altın Geliri','Gold/hr'),unit:' 🪙/sa',cur:hr(3,0,lv),next:hr(3,0,nextLv),max:hr(3,0,81),tone:'eff'})
-  out.push({label:L('Altın Deposu','Gold Cap'),unit:'',cur:lv*180,next:nextLv*180,max:81*180,tone:'gold'})
+  out.push({label:L('Altın Deposu','Gold Cap'),unit:'',cur:lv*180,next:nextLv*180,max:81*180,tone:'amber'})
  }else if(k==='market'){
   out.push({label:L('Altın Geliri','Gold/hr'),unit:' 🪙/sa',cur:hr(2,0,lv),next:hr(2,0,nextLv),max:hr(2,0,81),tone:'eff'})
   out.push({label:L('Odun Geliri','Wood/hr'),unit:' 🪵/sa',cur:hr(2,2,lv),next:hr(2,2,nextLv),max:hr(2,2,81),tone:'mint'})
-  out.push({label:L('Depo Katkısı','Storage'),unit:'',cur:lv*190,next:nextLv*190,max:81*190,tone:'gold'})
+  out.push({label:L('Depo Katkısı','Storage'),unit:'',cur:lv*190,next:nextLv*190,max:81*190,tone:'amber'})
  }else if(k==='barn'){
   out.push({label:L('Birikim Süresi','Cap Hours'),unit:' sa',cur:8+lv,next:8+nextLv,max:89,tone:'eff'})
-  out.push({label:L('Toplam Depo','Total Cap'),unit:'',cur:lv*620,next:nextLv*620,max:81*620,tone:'gold'})
+  out.push({label:L('Toplam Depo','Total Cap'),unit:'',cur:lv*620,next:nextLv*620,max:81*620,tone:'amber'})
  }else if(k==='house'){
   out.push({label:L('Nüfus Katkısı','Population'),unit:'',cur:lv*8,next:nextLv*8,max:648,tone:'eff'})
   out.push({label:L('Ordu Kapasitesi','Army Cap'),unit:'',cur:lv,next:nextLv,max:81,tone:'mint'})
-  out.push({label:L('Saldırı Gücü','Power'),unit:'%',cur:lv*2,next:nextLv*2,max:162,tone:'gold'})
+  out.push({label:L('Saldırı Gücü','Power'),unit:'%',cur:lv*2,next:nextLv*2,max:162,tone:'amber'})
  }else if(k==='fence'){
   out.push({label:L('Zırh Katkısı','Armor'),unit:'%',cur:Math.round(lv*.94),next:Math.round(nextLv*.94),max:Math.round(81*.94),tone:'eff'})
  }
@@ -939,12 +939,31 @@ function build(){
  s.jobs.push({site:site.value,start:now.value,end:now.value+duration.value,temp:usesTemp})
  reminders();playSfx('build');tell(sites[site.value][0]+' inşaatı başladı!'+(usesTemp?' (Geçici işçi görevde)':'') )
 }
+const deployedByType98=computed(()=>{
+ const out=zeroTroops()
+ for(const m of [s.march,s.march2]){
+  if(m?.troops)for(let i=0;i<out.length;i++)out[i]+=m.troops[i]||0
+ }
+ if(s.war?.status==='active'&&!s.war.board.defending){
+  for(const u of s.war.board.soldiers)if(u.hp>0&&u.type<out.length)out[u.type]++
+ }
+ return out
+})
+const unitCaps98=computed(()=>types.map((_,i)=>
+ unitClassCap(i,capacity.value,unlockedClassCount.value,types,plan.value.completed>=80)
+))
 function train(i:number,auto=false){
  const u=types[i]
  if(!u)return
  if(!unlockedUnits.value[i]){if(!auto){playSfx('error');tell('Kilitli · '+u.unlockLabel)};return}
  const deployedNow=deployedCount91.value
  if(army.value+s.training.length+deployedNow>=capacity.value){if(!auto){playSfx('error');tell('Garnizon dolu. Birliği değiştir veya bir birliği terhis et.')};return}
+ const capForUnit=unitCaps98.value[i]
+ const usedForUnit=(s.troops[i]||0)+(deployedByType98.value[i]||0)+s.training.filter(t=>t.type===i).length
+ if(usedForUnit>=capForUnit){
+  if(!auto){playSfx('error');tell(L(`Bu sınıftan en fazla ${capForUnit} bölük üretilebilir (${usedForUnit}/${capForUnit})!`,`Max ${capForUnit} squads allowed for this class (${usedForUnit}/${capForUnit})!`))}
+  return
+ }
  if(s.bag[0]<u.cost||s.bag[1]<u.food){if(!auto){playSfx('error');tell('Altın veya erzak eksik')};return}
  gain([-u.cost,-u.food])
  // $1 Instant Train package: 0-second instant recruitment straight into castle garrison!
@@ -1264,11 +1283,18 @@ function unconqueredSubs(id:number){
  if(!g)return 0
  return g.ids.filter(x=>x!==id&&!owned.value.has(x)).length
 }
+function provinceSubTotal(id:number){
+ if(!provinceCenterIds.has(id))return 0
+ const g=groups.find(x=>x.id===district(id).province_id)
+ return g?Math.max(1,g.ids.length-1):0
+}
 function provinceSupport(id:number){
  if(!provinceCenterIds.has(id))return 1.0
  const rem=unconqueredSubs(id)
- // Unweakened Province Center (İl Merkezi) gets MASSIVE reinforcements from every unconquered district!
- return rem>0?4.0+rem*1.5:l.keep<=1?1.12:1.3
+ if(rem<=0)return l.keep<=1?1.12:1.3
+ // Exact proportional sub-district support: e.g. 5/5 left = +100% (2.0x), 1/5 left = +20% (1.2x)!
+ const subTotal=provinceSubTotal(id)
+ return 1+rem/Math.max(1,subTotal)
 }
 function ringResistance(provinceId:number){
  if(provinceId===34)return Math.max(1.25,4.0-conquestPct.value*3.0)
@@ -1603,7 +1629,8 @@ const siegeBrief=computed(()=>{
   const rifles=c.level>=4
   const artillery=c.level>=7
   const subLeft=c.subLeft
-  const ringFire=subLeft>0?(4.5+subLeft*1.1):Math.min(2.6,c.ringMult*Math.min(2.4,c.provMult))
+  const subTotal=provinceSubTotal(id)
+  const ringFire=subLeft>0?(1+subLeft/Math.max(1,subTotal))*Math.min(2.6,c.ringMult):Math.min(2.6,c.ringMult*Math.min(2.4,c.provMult))
   const depth=startCount>24?Math.max(.25,Math.sqrt(24/startCount)):1
   const effArm=1-armor.value/100
 
@@ -1679,7 +1706,6 @@ const siegeBrief=computed(()=>{
   let ch=won
    ? Math.round(Math.min(96,58+(Math.min(0.75,survRatio)/0.75)*38))
    : Math.round(Math.max(5,Math.min(52,5+dmgRatio*47)))
-  if(subLeft>0)ch=Math.min(ch,12)
   return {won,survRatio,dmgRatio,chance:ch,estLost,lossPct}
  }
 
@@ -1740,7 +1766,8 @@ const siegeBrief=computed(()=>{
  }else if(navalInfo?.blocked){
   advice=navalInfo.reason
  }else if(subLeft>0){
-  advice=`Hünkârım! ${province(d.province_id)} il merkezine bağlı ${subLeft} ilçe hâlâ düşman elinde. Bu orduyla saldırırsak tamamı şehit olur — önce bağlı ilçeleri fethetmeni arz ederim!`
+  const supPct=Math.round(100*subLeft/Math.max(1,provinceSubTotal(id)))
+  advice=`${province(d.province_id)} il merkezine bağlı ${subLeft}/${provinceSubTotal(id)} ilçe hâlâ düşman elinde (+%${supPct} savunma desteği). Doğrudan saldırabilir veya önce ilçeleri alıp bu desteği düşürebilirsin.`
  }else if(navalInfo&&navalInfo.seaWinPct<55){
   advice=L(`Deniz hattı çok riskli (Filo şansı ${odds98(navalInfo.seaWinPct)}, ~${navalInfo.estShipsLost} gemi kaybı). Limanı/filonu güçlendirip daha büyük bir donanmayla açıl!`,`Sea crossing is risky (Fleet odds ${odds98(navalInfo.seaWinPct)}, ~${navalInfo.estShipsLost} ships lost). Upgrade your harbor and build more ships first!`)
  }else if(tier==='high'){
@@ -2293,7 +2320,7 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
    const u=b.soldiers[i]
    const subLeft=!def?unconqueredSubs(a.id):0
    const earlyDef=1
-   const ringFire=!def?(subLeft>0?(4.5+subLeft*1.1):Math.min(2.6,ringResistance(district(a.id).province_id)*Math.min(2.4,provinceSupport(a.id)))):(1+regionDefPct.value/100)
+   const ringFire=!def?(subLeft>0?(1+subLeft/Math.max(1,provinceSubTotal(a.id)))*Math.min(2.6,ringResistance(district(a.id).province_id)):Math.min(2.6,ringResistance(district(a.id).province_id)*Math.min(2.4,provinceSupport(a.id)))):(1+regionDefPct.value/100)
    const flanking=!def&&(scene==='strait'||scene==='fatih')&&o===4?.5:1
    const shockMult=!def&&wallShock?0.85:1
    const strength=(def?1+boost43(4):1-boost43(8))*flanking*shockMult*(12+Math.min(62,(b.level||1)*1.05)+(def?army.value*.24+l.fence*.35:0))*earlyDef*ringFire
@@ -2710,6 +2737,7 @@ function tick(){
    originProvinceId:s.origin42,
    uprisingIds:uprisingIds.value,
    totalForceSquads,
+   currentGold:s.bag[0],
   })
   if(neg.goldOffer&&neg.acquiredIds.length){
    if(mapCardId.value===eid)mapCardId.value=0
@@ -3909,6 +3937,8 @@ document.addEventListener('click',(e)=>{
         <Army20
           :types="types" :troops="s.troops" :reserve="s.reserve42" @rotate="rotateTroop"
           :unlocked="unlockedUnits"
+          :unit-caps="unitCaps98"
+          :deployed-counts="deployedByType98"
           :capacity="Math.max(0,capacity-deployedCount91)"
           :bag="s.bag" :power="power+(s.boost?15:0)" :keep-level="l.keep"
           :commander-id="s.commander" :faster="edict===2" :instant-train="!!s.entitlements.instantTrain" :drill="boost43(2)"
@@ -4018,7 +4048,7 @@ document.addEventListener('click',(e)=>{
             <div class="t-info">
               <b data-no-i18n>{{d.name}} <small>{{province(d.province_id)}}</small></b>
               <span :title="'İl zorluğu · '+stars46(d.province_id)+'/10 yıldız'">★ {{stars46(d.province_id)}}/10 · {{fronts[theater(d.id)][0]}} · Sv. {{difficulty(d.id)}} · {{castle(d.id).keep}} can</span>
-              <span v-if="castle(d.id).subLeft>0" class="poor">Önce çevre ilçeleri tamamla</span>
+              <span v-if="castle(d.id).subLeft>0" class="poor">İlçe desteği +{{Math.round(100*castle(d.id).subLeft/Math.max(1,provinceSubTotal(d.id)))}}%</span>
               <span v-else-if="castle(d.id).ringMult>1.05" class="poor">Marmara/İstanbul Direnci ×{{castle(d.id).ringMult}} (Harita %{{Math.round(conquestPct*100)}})</span>
               <span v-else-if="d.province_id===34&&provinceCenterSet.has(d.id)&&!canBesiegeIstanbul" class="poor"><Lock :size="12"/> İstanbul Hazırlığı Gerekli ({{fatihDoneCount}}/7)</span>
               <span v-else-if="enemies.has(d.id)" :style="{color:factions[enemies.get(d.id)!].color}">{{rivalDisplayName(enemies.get(d.id)!)}}</span>
@@ -4274,7 +4304,7 @@ document.addEventListener('click',(e)=>{
                 <span>{{L('Kale & İlçe Halkı','District & Castle Pop.')}} {{(realmPop.districts+realmPop.castle).toLocaleString(lang==='en'?'en-US':'tr-TR')}} ({{s.owned.length}}/973)</span>
                 <div><i :style="{width:Math.min(100,100*(realmPop.districts+realmPop.castle)/Math.max(1,realmPop.districtMax+realmPop.castleMax))+'%'}"/><i :style="{width:Math.min(100,100*(realmPop.districts+realmPop.castle)/Math.max(1,realmPop.districtMax+realmPop.castleMax))+'%'}"/></div>
               </div>
-              <div class="level98 gold">
+              <div class="level98 amber">
                 <span>{{L('İl & Bölge Nüfusu','Province & Region Pop.')}} {{realmPop.provinceBonus.toLocaleString(lang==='en'?'en-US':'tr-TR')}} ({{s.crowned.length}}/81 {{L('il','prov.')}})</span>
                 <div><i :style="{width:Math.min(100,100*realmPop.provinceBonus/Math.max(1,realmPop.provinceBonusMax))+'%'}"/><i :style="{width:Math.min(100,100*realmPop.provinceBonus/Math.max(1,realmPop.provinceBonusMax))+'%'}"/></div>
               </div>
@@ -4462,7 +4492,7 @@ document.addEventListener('click',(e)=>{
             <div class="brief-tip-badge" :class="'tier-'+siegeBrief.tier">
               <AlertTriangle v-if="siegeBrief.navalInfo?.blocked||siegeBrief.subLeft>0||siegeBrief.tier==='low'" :size="13"/>
               <Sparkles v-else :size="13"/>
-              <span>{{siegeBrief.navalInfo?.blocked?L('Boğaz/deniz hattı kapalı — önce geçişi aç.','Strait/sea lane blocked.'):siegeBrief.subLeft>0?L(`Önce bağlı ${siegeBrief.subLeft} ilçeyi fethet!`,`Capture ${siegeBrief.subLeft} sub-districts first!`):siegeBrief.tier==='high'?L('Ordu hazır! Kuşatmayı başlatabilirsin.','Army ready for siege!'):siegeBrief.tier==='mid'?L(`${siegeBrief.needMore?siegeBrief.needMore+' birlik daha veya ':''}Tarih +%15 önerilir.`,`${siegeBrief.needMore?'+'+siegeBrief.needMore+' squads or ':''}History +15% advised.`):L('Risk yüksek! Birlik eğit veya komşu ilçeye saldır.','High risk! Train more troops first.')}}</span>
+              <span>{{siegeBrief.navalInfo?.blocked?L('Boğaz/deniz hattı kapalı — önce geçişi aç.','Strait/sea lane blocked.'):siegeBrief.subLeft>0?L(`İlçe desteği +%${Math.round(100*siegeBrief.subLeft/Math.max(1,provinceSubTotal(siegeBrief.id)))} (${siegeBrief.subLeft}/${provinceSubTotal(siegeBrief.id)} ilçe kaldı).`,`Sub-district support +${Math.round(100*siegeBrief.subLeft/Math.max(1,provinceSubTotal(siegeBrief.id)))}% (${siegeBrief.subLeft}/${provinceSubTotal(siegeBrief.id)} left).`):siegeBrief.tier==='high'?L('Ordu hazır! Kuşatmayı başlatabilirsin.','Army ready for siege!'):siegeBrief.tier==='mid'?L(`${siegeBrief.needMore?siegeBrief.needMore+' birlik daha veya ':''}Tarih +%15 önerilir.`,`${siegeBrief.needMore?'+'+siegeBrief.needMore+' squads or ':''}History +15% advised.`):L('Risk yüksek! Birlik eğit veya komşu ilçeye saldır.','High risk! Train more troops first.')}}</span>
             </div>
           </section>
         </div>
@@ -5211,12 +5241,12 @@ html[data-motion="paused"] *{animation:none!important;transition:none!important}
 .game-win.build-win-fixed .build-detail{justify-content:flex-start;gap:5px;padding:5px;overflow:auto}
 .build-win-fixed .build-detail>*{flex-shrink:0}
 .build-win-fixed .bld-info-card{padding:5px;gap:4px}
-.level98{font-size:10.5px;color:#ffe5a2;line-height:1.15}.level98 b{color:#83f4d1}
+.level98{font-size:10.5px;color:#f2f7f5;line-height:1.15;background:transparent}.level98 b{color:#7cf5d0}
 .level98 div{position:relative;background:#041518;height:6px;border-radius:6px;overflow:hidden;margin:3px 0}
 .level98 i{position:absolute;inset:0 auto 0 0;background:#e6cf85;opacity:.75}.level98 i+i{background:#22c997;opacity:1}
-.level98.eff i{background:#8bd2f2;opacity:.72}.level98.eff i+i{background:#1899e0;opacity:1}
-.level98.gold i{background:#f5d27a;opacity:.72}.level98.gold i+i{background:#d95b26;opacity:1}
-.level98.mint i{background:#93e5c7;opacity:.72}.level98.mint i+i{background:#129e6f;opacity:1}
+.level98.eff b{color:#7ee3ff}.level98.eff i{background:#8bd2f2;opacity:.72}.level98.eff i+i{background:#1899e0;opacity:1}
+.level98.amber b{color:#ffd08a}.level98.amber i{background:#f5d27a;opacity:.72}.level98.amber i+i{background:#d95b26;opacity:1}
+.level98.mint b{color:#7cf5c4}.level98.mint i{background:#93e5c7;opacity:.72}.level98.mint i+i{background:#129e6f;opacity:1}
 .keep-bars98{display:grid;gap:3px;padding:4px 6px;border-radius:8px;background:#061a20;border:1px solid #2d5357}
 .pulse-red-hint{border-color:#ff4757 !important;animation:pulseRedAlert .95s ease-in-out infinite !important}
 @keyframes pulseRedAlert{

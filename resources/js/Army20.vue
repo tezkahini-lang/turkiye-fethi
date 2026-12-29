@@ -11,6 +11,8 @@ const props = defineProps<{
   troops: number[]
   reserve?: number[]
   unlocked?: boolean[]
+  unitCaps?: number[]
+  deployedCounts?: number[]
   capacity: number
   bag: number[]
   power: number
@@ -75,6 +77,12 @@ const hit = (u: TroopClass) => {
   const hit=u.damage*cmdMult*(1+props.power/100)
   return Math.round(hit*.86)+'–'+Math.round(hit*1.14)
 }
+const unitUsed = (id: number) =>
+  (props.troops[id] || 0) +
+  (props.deployedCounts?.[id] || 0) +
+  props.training.filter((t) => t.type === id).length
+const unitAtCap = (id: number) =>
+  !!props.unitCaps && props.unitCaps[id] !== undefined && unitUsed(id) >= props.unitCaps[id]
 const waiting = computed(() =>
   props.training.map((item) => {
     const left = Math.max(0, Math.ceil((item.end - props.now) / 1000))
@@ -180,7 +188,7 @@ const waiting = computed(() =>
             <FieldUnit :kind="u.id" :archetype="u.archetype" :tier="u.tier" :id="u.id" :travel="0" :moving="false" :strike="false" :hit="false" :progress="0" :fallen="false"/>
           </g>
         </svg>
-        <strong class="count">×{{troops[u.id] || 0}}</strong>
+        <strong class="count">×{{troops[u.id] || 0}}<small v-if="unitCaps && unitCaps[u.id] !== undefined && (!unlocked || unlocked[u.id])" class="cap-sub">/{{unitCaps[u.id]}}</small></strong>
         <span v-if="autoUnit === u.id" class="auto-badge" :title="L('Otomatik üretim aktif','Auto-training active')">⚡ {{L('Oto','Auto')}}</span>
         <span class="tier-chip" :class="{elite:u.id>=5}">{{u.id>=5?L('ELİT','ELITE'):L('TEMEL','BASIC')}}</span>
         <span v-if="cmdBoostText(u)" class="cmd-tag" :title="translateText(activeCommander.title) + L(' bonusu etkin',' bonus active')">★ {{cmdBoostText(u)}}</span>
@@ -197,8 +205,8 @@ const waiting = computed(() =>
         <div v-if="unlocked && !unlocked[u.id]" class="train locked-bar">
           <Lock :size="10"/>{{translateText(u.unlockLabel)}}
         </div>
-        <div v-else class="train" :class="{dim:full||bag[0]<u.cost||bag[1]<u.food}">
-          <Plus :size="12"/>{{full?L('Dolu','Full'):'+1 '+translateText(armyScale.unitLabel)}}
+        <div v-else class="train" :class="{dim:full||unitAtCap(u.id)||bag[0]<u.cost||bag[1]<u.food}">
+          <Plus :size="12"/>{{full?L('Dolu','Full'):unitAtCap(u.id)?L('Sınır Dolu','Max Reached'):'+1 '+translateText(armyScale.unitLabel)}}
         </div>
       </button>
     </div>
@@ -270,6 +278,7 @@ const waiting = computed(() =>
 .unit.elite{border-color:#e5b964}
 .portrait{display:block;width:100%;flex:1;min-height:32px;max-height:92px}
 .count{position:absolute;right:4px;top:3px;background:#102330ee;padding:1px 5px;border-radius:6px;border:1px solid #ffdb9a;font-size:10px}
+.cap-sub{font-size:8.5px;color:#ffd88a;font-weight:700;margin-left:1px}
 .auto-badge{position:absolute;right:4px;top:21px;background:linear-gradient(135deg,#1d6e5a,#124a42);color:#b7ffdc;padding:1px 4px;border-radius:5px;border:1px solid #79ebb9;font-size:8.5px;font-weight:800;line-height:1.15;pointer-events:none}
 .tier-chip{position:absolute;left:3px;top:3px;background:rgba(7,26,33,.84);padding:1px 4px;border-radius:5px;font-size:8px;color:#8cf0c8;font-weight:800;letter-spacing:.3px}
 .tier-chip.elite{background:rgba(98,58,12,.92);color:#ffe494;border:1px solid rgba(255,212,115,.55)}

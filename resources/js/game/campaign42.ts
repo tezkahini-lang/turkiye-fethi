@@ -23,6 +23,8 @@ export function campaign(owned:Set<number>,origin:number,crowned:number[],ready:
   if(missing.length){
    const entry=missing.filter(x=>neighboring.has(x))
    for(const id of p.have||!entry.length?missing:entry)allowed.add(id)
+   // Non-Istanbul province centers can now be besieged directly (remaining sub-districts grant proportional defense bonus!)
+   if(p.id!==34&&!owned.has(center)&&(p.have>0||neighboring.has(center)||entry.length>0))allowed.add(center)
   }else if(!owned.has(center)&&(p.id!==34||ready))allowed.add(center)
  }
  return {progress,completed,closed,remaining,first,front:all.filter(d=>allowed.has(d.id))}

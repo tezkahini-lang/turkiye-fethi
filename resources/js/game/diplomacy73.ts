@@ -20,6 +20,8 @@ export const METRO_EXCLUDED_PROVINCES = new Set<number>([
 
 // 7 small non-Marmara, non-metropolitan Anatolian provinces (their surrounding districts surrender; İl Kalesi fought!)
 export const SMALL_SURRENDER_PROVINCES = new Set<number>([69, 74, 76, 79, 29, 75, 78])
+// 4 smallest Anatolian provinces (Bayburt 3, Bartın 4, Iğdır 4, Kilis 4): offer 75% current-gold buyout once all sub-districts are conquered!
+export const BUYOUT_SMALL_PROVINCES = new Set<number>([69, 74, 76, 79])
 
 export function isProvinceDiplomacyExcluded(provinceId: number): boolean {
   return MARMARA_EXCLUDED_PROVINCES.has(provinceId) || METRO_EXCLUDED_PROVINCES.has(provinceId)
@@ -80,8 +82,9 @@ export function evaluateEnvoyNegotiation(params: {
   originProvinceId: number
   uprisingIds: number[]
   totalForceSquads: number
+  currentGold?: number
 }): EnvoyOutcome {
-  const { districtId, owned, originProvinceId, uprisingIds, totalForceSquads } = params
+  const { districtId, owned, originProvinceId, uprisingIds, totalForceSquads, currentGold = 0 } = params
   const d = district(districtId)
   const targetName = d?.name || L('Kale', 'Castle')
   const provinceId = d?.province_id || 0
@@ -102,10 +105,6 @@ export function evaluateEnvoyNegotiation(params: {
     xp: 0,
   })
 
-  if (!d || isDistrictDiplomacyExcluded(districtId, uprisingIds)) {
-    return refused()
-  }
-
   const ownedSet = new Set(owned)
   const g = groups.find((x) => x.id === provinceId)
   if (!g) return refused()
@@ -114,6 +113,36 @@ export function evaluateEnvoyNegotiation(params: {
   const remainingSubs = g.ids.filter(
     (id) => !provinceCenterSet.has(id) && !ownedSet.has(id) && !uprisingIds.includes(id)
   )
+
+  // SPECIAL: 4 smallest provinces' center offers peaceful buyout for 75% of current gold once ALL sub-districts are conquered!
+  if (
+    provinceCenterSet.has(districtId) &&
+    BUYOUT_SMALL_PROVINCES.has(provinceId) &&
+    remainingSubs.length === 0 &&
+    !uprisingIds.includes(districtId)
+  ) {
+    const price = Math.max(50, Math.round(Math.max(0, currentGold) * 0.75))
+    return {
+      surrendered: false,
+      goldOffer: price,
+      kind: 'gold_buyout',
+      acquiredIds: [districtId],
+      targetName,
+      provinceName,
+      provinceId,
+      headline: L(`${provinceName} İl Kalesi Barış Teklifi!`, `${provinceName} Fortress Peace Offer!`),
+      message: L(
+        `${provinceName} ilinin tüm ilçeleri fethedildi! İl beyi mevcut altınının %75’i (${price} Altın) karşılığında ${targetName} kalesini savaşmadan teslim etmeyi teklif ediyor.`,
+        `All districts of ${provinceName} are conquered! The lord offers to yield ${targetName} peacefully for 75% of your current gold (${price} Gold).`
+      ),
+      tribute: [0, 30, 30, 25],
+      xp: 45,
+    }
+  }
+
+  if (!d || isDistrictDiplomacyExcluded(districtId, uprisingIds)) {
+    return refused()
+  }
 
   // RARE GOLD BUYOUT (~0.5% of districts): Envoy brings a secret gold-buyout offer!
   if (GOLD_BUYOUT_CASTLES.has(districtId) && owned.length >= 4) {
