@@ -52,6 +52,7 @@ type Board = Frame & {
 }
 
 const props = defineProps<{
+  ambushLoss?: number
   board: Board & { raidDamage?: string; lossAdvice?: string }
   turn?: { before: Board; frames: Frame[] }
   types: { name: string; hp: number; archetype?: 'infantry'|'cavalry'|'musket'|'sapper'|'cannon'; tier?: number }[]
@@ -507,7 +508,12 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
 </script>
 
 <template>
-  <div class="battle-stage" :class="{akin20:akin,fort20:board.defending,calm20:!isPlaying}">
+  <div class="battle-stage" :class="{akin20:akin,fort20:board.defending,calm20:!isPlaying,impact20:isPlaying&&board.hits?.length,shield20:isPlaying&&board.defending&&activeOrder===2,oil20:isPlaying&&board.defending&&activeOrder===0,breach20:isPlaying&&board.wall_shock}">
+    <!-- DYNAMIC ATTACK & DEFENSE FX OVERLAYS (lightweight pure CSS) -->
+    <div v-if="isPlaying && board.hits?.length" class="fx-impact-flash" aria-hidden="true"/>
+    <div v-if="isPlaying && board.wall_shock" class="fx-breach-ring" aria-hidden="true"/>
+    <div v-if="isPlaying && board.defending && activeOrder===2" class="fx-shield-wave" aria-hidden="true"/>
+    <div v-if="isPlaying && board.defending && activeOrder===0" class="fx-oil-glow" aria-hidden="true"/>
     <!-- PROMINENT NAVAL SUPPORT SALVO BUTTON (HIGH-VISIBILITY ABOVE ORDERS!) -->
     <button
       v-if="board.naval46&&status==='active'"
@@ -521,6 +527,7 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
     <!-- TOP IN-SCREEN HUD BAR -->
     <div class="hud-top">
       <div class="hud-left">
+        <span v-if="ambushLoss && round===0" class="hud-chip threat-chip high">{{L('Pusu','Ambush')}} −{{ambushLoss}} · {{L('Kalan','Left')}} {{totalSoldiers}}</span>
         <span v-if="board.boost" class="hud-chip">{{ L('Sefer desteği', 'Campaign Boost') }}</span>
         <span class="hud-title">{{ targetTitle || L('Kuşatma', 'Siege') }}<template v-if="board.level"> · {{ L('Sv.', 'Lv.') }} {{ level }}</template></span>
         <span class="hud-chip fort-tier-chip" :class="{ ist: fortTier.isIstanbul }">{{ fortTier.isIstanbul ? '👑 ' : '🏰 ' }}{{ translateText(fortTier.shortName) }}</span>
@@ -1757,6 +1764,16 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
   .victory { animation: rise8 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
   .victory-rays { animation: raysSpin 18s linear infinite; }
   .spark-float { animation: sparkRise 4.8s ease-in-out infinite; }
+  .fx-impact-flash { position:absolute; inset:0; pointer-events:none; z-index:4; background:radial-gradient(circle at 68% 54%, rgba(255,212,118,.26), transparent 55%); animation:impactFlash .42s ease-out infinite alternate; }
+  .fx-breach-ring { position:absolute; left:68%; top:50%; width:140px; height:140px; margin:-70px 0 0 -70px; border-radius:50%; border:3px solid rgba(255,152,82,.85); pointer-events:none; z-index:5; animation:breachWave .85s ease-out infinite; }
+  .fx-shield-wave { position:absolute; inset:0; pointer-events:none; z-index:4; background:radial-gradient(circle at 72% 52%, rgba(92,238,214,.22), transparent 52%); animation:shieldPulse 1.1s ease-in-out infinite; }
+  .fx-oil-glow { position:absolute; right:12%; bottom:26%; width:220px; height:90px; pointer-events:none; z-index:4; background:radial-gradient(ellipse, rgba(255,98,38,.42), rgba(255,176,56,.16) 55%, transparent 75%); animation:oilFlicker .45s ease-in-out infinite alternate; }
+  .battle-stage.impact20 { animation: microRecoil .24s ease-out; }
+  @keyframes impactFlash { from { opacity:.18 } to { opacity:.85 } }
+  @keyframes breachWave { 0% { transform:scale(.45); opacity:.95 } 100% { transform:scale(2.1); opacity:0 } }
+  @keyframes shieldPulse { 0%,100% { opacity:.3; transform:scale(.96) } 50% { opacity:.85; transform:scale(1.03) } }
+  @keyframes oilFlicker { from { opacity:.55; transform:translateY(2px) scaleX(.95) } to { opacity:1; transform:translateY(-4px) scaleX(1.06) } }
+  @keyframes microRecoil { 0%,100% { transform:translate3d(0,0,0) } 40% { transform:translate3d(-2px,1px,0) } 70% { transform:translate3d(2px,-1px,0) } }
   @keyframes cloudSlide7 { from { transform: translateX(-28px); } to { transform: translateX(36px); } }
   @keyframes drift8 { from { opacity: 0.55; } to { transform: translate(34px, -90px) scale(1.7); opacity: 0; } }
   @keyframes flick8 { to { transform: scaleY(0.65); } }

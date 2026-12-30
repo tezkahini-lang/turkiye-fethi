@@ -1,11 +1,11 @@
 {
-  "versionName": "1.0.4",
-  "versionCode": 103,
-  "releaseDate": "2026-12-29",
+  "versionName": "1.0.5",
+  "versionCode": 104,
+  "releaseDate": "2026-12-30",
   "notes": [
-    "Komşu ilçeler ve 2. il sınırları açıldı; 2. ilde %70 pusu ve +%50 kule savunması eklendi.",
-    "Yanlış tarih sorusu 10 soru ertelenir; Bölge ve Rakip Beylik ünvanları eklendi.",
-    "TR/EN çeviriler (Mağaza, Savaş Kayıtları, Sefer) yenilendi; menü ve Play Games küçültüldü.",
-    "Haritada Başkent Olarak Ata, gerçek çevrimiçi nokta ve oyuncu gün/giriş takibi eklendi."
+    "Haritada canlı elçi simülasyonu, sol alt bildirim ve sağ üst ipucu eklendi.",
+    "Açılır-kapanır üst depo çubuğu (30 sn), kışla Birlik Rehberi ve İl Armaları eklendi.",
+    "İstanbul 8 aşama (Mancınık & Okçu Kuleleri), Ağır Havan/Şahi ayrımı yapıldı.",
+    "Gece bildirim engeli (22-08), üretim dengesi, geniş butonlar ve savaş efektleri eklendi."
   ]
 }

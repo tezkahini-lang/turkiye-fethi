@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { Award, ChevronLeft, ChevronRight, Clock3, Coins, Heart, Lock, Plus, Shield, Swords, Wheat } from 'lucide-vue-next'
+import { Award, ChevronLeft, ChevronRight, Clock3, Coins, Heart, HelpCircle, Lock, Plus, Shield, Swords, Wheat, X } from 'lucide-vue-next'
 import FieldUnit from './FieldUnit.vue'
 import { COMMANDER_CLASSES, type TroopClass } from './game/roster26'
 import { getArmyScale, formatMen } from './game/armyScale70'
@@ -28,6 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{ train: [i: number]; rotate:[i:number]; commander: [id: number] }>()
 const uid = useId()
 const manage = ref(false)
+const guideOpen = ref(false)
 const trackRef = ref<HTMLElement | null>(null)
 const activeGroup = ref<0 | 1>(0)
 const scrollPct = ref(0)
@@ -109,6 +110,7 @@ const waiting = computed(() =>
       <Clock3 :size="13"/><b>{{training.length}}</b>
     </div>
     <div class="tier-tabs">
+      <button type="button" class="info-guide-btn" :class="{on:guideOpen}" @click="guideOpen=!guideOpen" :title="L('Birliklerin görev, güç ve sur bonusu rehberi','Unit roles, power, and wall-bonus guide')"><HelpCircle :size="12"/> {{L('Bilgi','Guide')}}</button>
       <button v-if="reserve" type="button" :class="{on:manage}" @click="manage=!manage">{{manage?L('Eğitim','Training'):L('Garnizon','Garrison')}} · {{reserve.reduce((a,b)=>a+b,0)}}</button>
       <template v-if="!manage">
         <span class="swipe-pill" :class="{on:activeGroup===0}" @click="jumpGroup(0)">{{L('Temel 1–5','Basic 1–5')}}</span>
@@ -139,6 +141,30 @@ const waiting = computed(() =>
     </div>
     <div class="cmd-bonus-bar">
       <Award :size="12"/> {{ translateText(activeCommander.specialty) }}
+    </div>
+  </div>
+
+  <!-- UNIT ENCYCLOPEDIA OVERLAY -->
+  <div v-if="guideOpen" class="unit-guide-overlay">
+    <div class="ug-head">
+      <b><HelpCircle :size="14"/> {{L('Birlik Rehberi — Görev, Hasar & Sur Bonusu','Unit Guide — Role, Damage & Wall Bonus')}}</b>
+      <button type="button" class="ug-x" @click="guideOpen=false"><X :size="14"/></button>
+    </div>
+    <p class="ug-tip">{{L('5 farklı sınıf (Piyade · Süvari · Tüfekçi · Lağımcı · Topçu) +%30 güç verir. Tek sınıf (2+ sınıf açıkken) −%10 zayıf kalır.','Mixing 5 classes (Infantry · Cavalry · Musket · Sapper · Cannon) grants +30% power. Single class suffers −10%.')}}</p>
+    <div class="ug-grid">
+      <div v-for="u in allUnits" :key="'ug_'+u.id" class="ug-card" :class="{locked: unlocked && !unlocked[u.id]}">
+        <div class="ug-top">
+          <b>{{translateText(u.name)}}</b>
+          <span>{{translateText(u.role)}}</span>
+        </div>
+        <div class="ug-stats">
+          <span>⚔ {{hit(u)}}</span>
+          <span>❤ {{u.hp}}</span>
+          <span>🧱 ×{{u.wallMult.toFixed(2)}}</span>
+          <span>🪙 {{u.cost}} · 🌾 {{u.food}} · ⏱ {{u.sec}}s</span>
+        </div>
+        <small>{{u.archetype==='sapper'?L('Çit ve taş surlara karşı en yüksek yıkım hasarı.','Highest demolition damage vs palisades & walls.'):u.archetype==='cannon'?L('Uzaktan kule/sur döver, ön hat ayaktayken korunur.','Long-range siege fire; shielded while vanguard stands.'):u.archetype==='musket'?L('Menzilli yaylım ateşi, düşman garnizonuna etkilidir.','Ranged volley fire effective against defenders.'):u.archetype==='cavalry'?L('Hızlı ilerler; hilal baskını ve kuşatma kanadında güçlü.','Fast strike unit; excels in crescent flank orders.'):L('Ön hattı tutar ve pahalı topçulara kalkan olur.','Holds the vanguard and shields valuable artillery.')}} · {{translateText(u.unlockLabel)}}</small>
+      </div>
     </div>
   </div>
 
@@ -236,6 +262,22 @@ const waiting = computed(() =>
 .capacity div{height:100%;background:#78d2b9}.capacity div+div{background:#edb861}
 .tier-tabs{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .tier-tabs button{padding:3px 8px;font-size:10.5px;border-radius:8px}
+.info-guide-btn{display:inline-flex;align-items:center;gap:3px;background:#103946;border:1px solid rgba(124,245,208,.48);color:#caffef;font-weight:800}
+.info-guide-btn.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);color:#261504;border-color:#fff2c0}
+.unit-guide-overlay{flex:1;min-height:0;overflow-y:auto;padding:7px 9px;border-radius:10px;background:#071d26;border:1px solid rgba(244,200,117,.55);display:grid;gap:6px;align-content:start}
+.ug-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ug-head b{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#ffe4a0}
+.ug-x{padding:2px 5px;min-height:22px;border-radius:6px;background:rgba(255,255,255,.1)}
+.ug-tip{margin:0;font-size:10.5px;color:#9cf2d4;background:rgba(18,90,78,.28);border:1px solid rgba(114,234,196,.35);padding:4px 7px;border-radius:7px}
+.ug-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.ug-card{padding:5px 7px;border-radius:8px;background:#0c2934;border:1px solid #355e68;display:grid;gap:2px}
+.ug-card.locked{opacity:.65}
+.ug-top{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.ug-top b{font-size:11px;color:#ffe3a2}
+.ug-top span{font-size:9.5px;color:#8cf0c8;font-weight:700}
+.ug-stats{display:flex;flex-wrap:wrap;gap:6px;font-size:10px;color:#e8f6f2;font-weight:700}
+.ug-card small{font-size:9.5px;color:#a9ccc6;line-height:1.25}
+@media(max-width:560px){.ug-grid{grid-template-columns:1fr}}
 .swipe-pill{cursor:pointer;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#0b242c;border:1px solid #355e63;color:#9fc9c7;white-space:nowrap}
 .swipe-pill.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);border-color:#fff2c0;color:#261504}
 

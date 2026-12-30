@@ -254,9 +254,9 @@ export const ARMY_ROSTER: TroopClass[] = [
   },
   {
     id: 9,
-    name: 'Büyük Şahi Topu',
-    shortName: 'Şahi Topu',
-    role: 'Dev Kuşatma Topu',
+    name: 'Ağır Kuşatma Havanı',
+    shortName: 'Havan',
+    role: 'Ağır Kale Havanı',
     archetype: 'cannon',
     tier: 3,
     marchOrder: 4,
@@ -268,7 +268,7 @@ export const ARMY_ROSTER: TroopClass[] = [
     sec: 110,
     minKeep: 50,
     minOwned: 110,
-    unlockLabel: 'Sv. 50 + Şahi',
+    unlockLabel: 'İç Kale Sv. 50',
     stopX: 12,
     speed: 4,
     rangeX: 0,
@@ -277,10 +277,10 @@ export const ARMY_ROSTER: TroopClass[] = [
   },
 ]
 
-export function isTroopUnlocked(id: number, keepLevel: number, ownedCount: number, sahiReady = false): boolean {
+export function isTroopUnlocked(id: number, keepLevel: number, ownedCount: number, _sahiReady = false): boolean {
   const u = ARMY_ROSTER[id]
   if (!u) return false
-  return keepLevel >= u.minKeep && (id !== 9 || sahiReady)
+  return keepLevel >= u.minKeep
 }
 
 export interface CommanderClass {

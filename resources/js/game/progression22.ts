@@ -53,8 +53,8 @@ export function isUnitUnlocked(typeIndex: number, keepLevel: number, ownedCount:
   return isTroopUnlocked(typeIndex, keepLevel, ownedCount, sahiReady)
 }
 
-// 7-Stage Historical Istanbul Conquest Chain (NOT a regular 1-battle province!)
-export type IstanbulStageId = 'rumeli' | 'donanma' | 'halic' | 'dis_sur' | 'ic_kale_1' | 'ic_kale_2' | 'fatih_son'
+// 8-Stage Historical Istanbul Conquest Chain (NOT a regular 1-battle province!)
+export type IstanbulStageId = 'rumeli' | 'donanma' | 'halic' | 'mancinik' | 'dis_sur' | 'ic_kale_1' | 'ic_kale_2' | 'fatih_son'
 
 export interface IstanbulMilestone {
   id: IstanbulStageId
@@ -81,7 +81,7 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     effect: 'Ordu gücü +%8 · Boğaz ablukası başlar',
     minKeep: 65,
     minProvinces: 65,
-    cost: [320, 200, 320, 380],
+    cost: [1200, 800, 1400, 1600],
   },
   {
     id: 'donanma',
@@ -93,7 +93,7 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     minKeep: 72,
     minProvinces: 72,
     minShips: 4,
-    cost: [380, 240, 420, 320],
+    cost: [1600, 1000, 2000, 1400],
   },
   {
     id: 'halic',
@@ -105,39 +105,52 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     minKeep: 76,
     minProvinces: 76,
     minShips: 4,
-    cost: [460, 300, 480, 340],
+    cost: [2000, 1200, 2400, 1600],
+  },
+  {
+    id: 'mancinik',
+    step: 4,
+    kind: 'prep',
+    title: '4. Mancınık & Okçu Kulelerinin İnşası',
+    subtitle: 'Sur önüne hareketli kuşatma kuleleri, ağır mancınıklar ve okçu siperleri kurarak dış hattı yumuşat',
+    effect: 'Kule baskısı kurulur · Sur & kule hasarı +%15',
+    minKeep: 78,
+    minProvinces: 78,
+    minMen: 120000,
+    minDiversity: 3,
+    cost: [2400, 1400, 2800, 2000],
   },
   {
     id: 'dis_sur',
-    step: 4,
+    step: 5,
     kind: 'battle',
-    title: '4. Şahi Topları & Dış Surların Yıkılması',
+    title: '5. Şahi Topları & Dış Surların Yıkılması',
     subtitle: 'Edirne’de dev Şahi toplarını döktür; en az 3 farklı birlik çeşidiyle Theodosius Dış Surları’nı yık',
-    effect: 'Büyük Şahi Topu açılır (+%40 hasar) · Dış surlar çöker',
+    effect: 'Şahi Topu doktrini açılır (+%40 top hasarı) · Dış surlar çöker',
     minKeep: 79,
     minProvinces: 79,
     minMen: 150000,
     minDiversity: 3,
-    cost: [520, 300, 380, 440],
+    cost: [2800, 1800, 2400, 2800],
   },
   {
     id: 'ic_kale_1',
-    step: 5,
+    step: 6,
     kind: 'battle',
-    title: '5. 1. İç Kalenin (Orta Sur) Fethi',
+    title: '6. 1. İç Kalenin (Orta Sur) Fethi',
     subtitle: 'Çevre İstanbul ilçelerini güvende tut; en az 4 birlik çeşidiyle 1. İç Kale hattını ele geçir',
     effect: 'Orta sur hattı aşılır · Topkapı gediği açılır',
     minKeep: 80,
     minProvinces: 80,
     minMen: 220000,
     minDiversity: 4,
-    cost: [560, 360, 400, 420],
+    cost: [3200, 2200, 2600, 3000],
   },
   {
     id: 'ic_kale_2',
-    step: 6,
+    step: 7,
     kind: 'battle',
-    title: '6. 2. İç Kalenin (Haliç / Blakhernai) Fethi',
+    title: '7. 2. İç Kalenin (Haliç / Blakhernai) Fethi',
     subtitle: '5+ gemilik Haliç donanması ve 5 çeşit dengeli orduyla 2. İç Kale tabyalarını düşür',
     effect: 'Son iç kalede dev gedikler açılır · Fatih yolu hazır',
     minKeep: 80,
@@ -145,13 +158,13 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     minMen: 260000,
     minShips: 5,
     minDiversity: 5,
-    cost: [620, 420, 440, 460],
+    cost: [3800, 2600, 3000, 3400],
   },
   {
     id: 'fatih_son',
-    step: 7,
+    step: 8,
     kind: 'battle',
-    title: '7. Gedikler Açılmış Son İç Kale — Kostantiniyye Fethi',
+    title: '8. Gedikler Açılmış Son İç Kale — Kostantiniyye Fethi',
     subtitle: '300.000+ kişilik 5 çeşit dengeli ordu ve 5+ gemilik filoyla gir; zafer son stratejine bağlıdır!',
     effect: '81. Fetih tamamlanır · Oran gösterilmez, zafer son taktiğe bağlı!',
     minKeep: 80,
@@ -159,7 +172,7 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     minMen: 300000,
     minShips: 5,
     minDiversity: 5,
-    cost: [700, 500, 500, 500],
+    cost: [4500, 3200, 3600, 4000],
   },
 ]
 
@@ -167,9 +180,9 @@ export function istanbulPrepsCount(fatih: Record<string, boolean>): number {
   return ISTANBUL_STAGES.filter((st) => !!fatih[st.id]).length
 }
 
-// Ready for the final Fatih assault once stages 1..6 are complete!
+// Ready for the final Fatih assault once stages 1..7 are complete!
 export function istanbulReady(fatih: Record<string, boolean>): boolean {
-  return Boolean(fatih.rumeli && fatih.donanma && fatih.halic && fatih.dis_sur && fatih.ic_kale_1 && fatih.ic_kale_2)
+  return Boolean(fatih.rumeli && fatih.donanma && fatih.halic && fatih.mancinik && fatih.dis_sur && fatih.ic_kale_1 && fatih.ic_kale_2)
 }
 
 export interface CastleDiscovery {

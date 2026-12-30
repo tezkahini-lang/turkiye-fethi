@@ -35,6 +35,8 @@ const props = defineProps<{
   front: number[]
   envoys?: number[]
   envoyTripId?: number
+  envoyTripFrom?: number
+  envoyTripProgress?: number
   lands: number[][]
   uprisingIds?: number[]
   focus: number
@@ -609,6 +611,41 @@ if (props.focus && props.target && !props.from) locate(props.target)
       </g>
     </g>
 
+    <!-- ANIMATED ENVOY COURIER SIMULATION ON MAP -->
+    <g v-if="envoyTripId && envoyTripFrom && district(envoyTripId) && district(envoyTripFrom)" pointer-events="none">
+      <line
+        :x1="position(envoyTripFrom).x"
+        :y1="position(envoyTripFrom).y"
+        :x2="position(envoyTripId).x"
+        :y2="position(envoyTripId).y"
+        stroke="#081e2b"
+        :stroke-width="3.6 / z"
+        opacity=".55"
+      />
+      <line
+        :x1="position(envoyTripFrom).x"
+        :y1="position(envoyTripFrom).y"
+        :x2="position(envoyTripId).x"
+        :y2="position(envoyTripId).y"
+        stroke="#7ef7cf"
+        :stroke-width="2.1 / z"
+        :stroke-dasharray="4 / z + ' ' + 3 / z"
+      />
+      <g
+        class="envoy-courier"
+        :style="{ transform: 'translate(' + (position(envoyTripFrom).x + (position(envoyTripId).x - position(envoyTripFrom).x) * Math.max(0, Math.min(1, envoyTripProgress || 0))) + 'px,' + (position(envoyTripFrom).y + (position(envoyTripId).y - position(envoyTripFrom).y) * Math.max(0, Math.min(1, envoyTripProgress || 0))) + 'px)' }"
+      >
+        <g :transform="'scale(' + 1 / z + ')'">
+          <circle r="9" fill="#0d3540" stroke="#7ef7cf" stroke-width="1.8" />
+          <circle r="13" fill="none" stroke="#7ef7cf" stroke-width="1" opacity=".55" class="envoy-pulse" />
+          <rect x="-4" y="-3.5" width="8" height="7" rx="1.2" fill="#ffe8a8" stroke="#4a2e08" stroke-width="1" />
+          <line x1="-2.5" y1="-1" x2="2.5" y2="-1" stroke="#6e4312" stroke-width="0.9" />
+          <line x1="-2.5" y1="1.3" x2="1.8" y2="1.3" stroke="#6e4312" stroke-width="0.9" />
+          <text y="-14" text-anchor="middle" fill="#a8ffe2" stroke="#081d25" stroke-width="2.4" paint-order="stroke" font-size="8.5" font-weight="800">{{ L('Elçi', 'Envoy') }}</text>
+        </g>
+      </g>
+    </g>
+
     <!-- PRIMARY MARCH / MARITIME FLEET -->
     <g v-if="from && target" pointer-events="none">
       <g v-if="sea">
@@ -663,6 +700,9 @@ if (props.focus && props.target && !props.from) locate(props.target)
 </template>
 <style scoped>
 .sea-marker45{transition:transform 1s linear}
+.envoy-courier{transition:transform 1s linear}
+.envoy-pulse{animation:envoyPulse 1.4s ease-out infinite;transform-origin:center}
+@keyframes envoyPulse{0%{transform:scale(.85);opacity:.85}100%{transform:scale(1.55);opacity:0}}
 .castle-pt{cursor:pointer}
 .world{position:relative;width:100%;height:100%;display:flex;flex-direction:column;background:radial-gradient(#204954,#071e2b);border-radius:14px;overflow:hidden;border:1px solid rgba(244,200,117,.4)}
 .world>svg{display:block;flex:1;min-height:0;width:100%;height:100%;touch-action:none}
