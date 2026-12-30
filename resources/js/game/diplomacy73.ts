@@ -20,8 +20,36 @@ export const METRO_EXCLUDED_PROVINCES = new Set<number>([
 
 // 7 small non-Marmara, non-metropolitan Anatolian provinces (their surrounding districts surrender; İl Kalesi fought!)
 export const SMALL_SURRENDER_PROVINCES = new Set<number>([69, 74, 76, 79, 29, 75, 78])
-// 4 smallest Anatolian provinces (Bayburt 3, Bartın 4, Iğdır 4, Kilis 4): offer 75% current-gold buyout once all sub-districts are conquered!
+// 4 smallest Anatolian provinces (Bayburt 3, Bartın 4, Iğdır 4, Kilis 4) — kept as fallback/legacy reference
 export const BUYOUT_SMALL_PROVINCES = new Set<number>([69, 74, 76, 79])
+
+// Per-player unique set of 4 Anatolian non-Marmara, non-Metro province centers eligible for a 60%-storage Gold Buyout!
+const BUYOUT_CANDIDATE_PROVINCES: number[] = groups
+  .filter((g) => g.id !== 34 && !MARMARA_EXCLUDED_PROVINCES.has(g.id) && !METRO_EXCLUDED_PROVINCES.has(g.id) && g.ids.length >= 2)
+  .map((g) => g.id)
+
+export function playerBuyoutProvinces(seed: number | string, originProvinceId = 0): Set<number> {
+  const pool = BUYOUT_CANDIDATE_PROVINCES.filter((pid) => pid !== originProvinceId)
+  let h = 2166136261 >>> 0
+  const sStr = String(seed || 'akin')
+  for (let i = 0; i < sStr.length; i++) {
+    h ^= sStr.charCodeAt(i)
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  const picked = new Set<number>()
+  let idx = 0
+  while (picked.size < Math.min(4, pool.length) && idx < pool.length * 4) {
+    h = (Math.imul(h, 1664525) + 1013904223) >>> 0
+    picked.add(pool[h % pool.length])
+    idx++
+  }
+  return picked
+}
+
+export function calcProvinceBuyoutPrice(goldCap: number): number {
+  const cap = Math.max(0, Number(goldCap) || 0)
+  return Math.max(100, Math.round((cap * 0.60) / 10) * 10)
+}
 
 export function isProvinceDiplomacyExcluded(provinceId: number): boolean {
   return MARMARA_EXCLUDED_PROVINCES.has(provinceId) || METRO_EXCLUDED_PROVINCES.has(provinceId)
@@ -83,8 +111,21 @@ export function evaluateEnvoyNegotiation(params: {
   uprisingIds: number[]
   totalForceSquads: number
   currentGold?: number
+  goldCap?: number
+  buyoutSeed?: number | string
+  buyoutRejected?: number[]
 }): EnvoyOutcome {
-  const { districtId, owned, originProvinceId, uprisingIds, totalForceSquads, currentGold = 0 } = params
+  const {
+    districtId,
+    owned,
+    originProvinceId,
+    uprisingIds,
+    totalForceSquads,
+    goldCap = 1000,
+    buyoutSeed = '',
+    buyoutRejected = [],
+  } = params
+  const rejectedSet = new Set(buyoutRejected)
   const d = district(districtId)
   const targetName = d?.name || L('Kale', 'Castle')
   const provinceId = d?.province_id || 0
@@ -114,14 +155,17 @@ export function evaluateEnvoyNegotiation(params: {
     (id) => !provinceCenterSet.has(id) && !ownedSet.has(id) && !uprisingIds.includes(id)
   )
 
-  // SPECIAL: 4 smallest provinces' center offers peaceful buyout for 75% of current gold once ALL sub-districts are conquered!
+  // SPECIAL: Per-player unique set of 4 Anatolian province centers offer peaceful buyout for 60% of Gold Storage Capacity once ALL sub-districts are conquered!
+  // If previously explicitly rejected by the player, NO second offer is ever made.
+  const myBuyoutProvs = buyoutSeed ? playerBuyoutProvinces(buyoutSeed, originProvinceId) : BUYOUT_SMALL_PROVINCES
   if (
     provinceCenterSet.has(districtId) &&
-    BUYOUT_SMALL_PROVINCES.has(provinceId) &&
+    myBuyoutProvs.has(provinceId) &&
+    !rejectedSet.has(districtId) &&
     remainingSubs.length === 0 &&
     !uprisingIds.includes(districtId)
   ) {
-    const price = Math.max(50, Math.round(Math.max(0, currentGold) * 0.75))
+    const price = calcProvinceBuyoutPrice(goldCap)
     return {
       surrendered: false,
       goldOffer: price,
@@ -132,8 +176,8 @@ export function evaluateEnvoyNegotiation(params: {
       provinceId,
       headline: L(`${provinceName} İl Kalesi Barış Teklifi!`, `${provinceName} Fortress Peace Offer!`),
       message: L(
-        `${provinceName} ilinin tüm ilçeleri fethedildi! İl beyi mevcut altınının %75’i (${price} Altın) karşılığında ${targetName} kalesini savaşmadan teslim etmeyi teklif ediyor.`,
-        `All districts of ${provinceName} are conquered! The lord offers to yield ${targetName} peacefully for 75% of your current gold (${price} Gold).`
+        `${provinceName} ilinin tüm ilçeleri fethedildi! İl beyi altın depo kapasitenin %60’ı (${price} Altın) karşılığında ${targetName} kalesini 24 saat içinde savaşmadan teslim etmeyi teklif ediyor. Reddedersen ikinci bir teklif sunulmaz.`,
+        `All districts of ${provinceName} are conquered! The lord offers to yield ${targetName} peacefully within 24 hours for 60% of your gold storage capacity (${price} Gold). Rejecting ends future offers.`
       ),
       tribute: [0, 30, 30, 25],
       xp: 45,
@@ -144,9 +188,9 @@ export function evaluateEnvoyNegotiation(params: {
     return refused()
   }
 
-  // RARE GOLD BUYOUT (~0.5% of districts): Envoy brings a secret gold-buyout offer!
-  if (GOLD_BUYOUT_CASTLES.has(districtId) && owned.length >= 4) {
-    const price = Math.round((360 + Math.min(540, d.area * 0.55)) / 10) * 10
+  // RARE GOLD BUYOUT (~0.5% of districts): Envoy brings a secret gold-buyout offer based on 60% storage capacity!
+  if (GOLD_BUYOUT_CASTLES.has(districtId) && !rejectedSet.has(districtId) && owned.length >= 4) {
+    const price = Math.max(200, Math.round((goldCap * 0.60) / 10) * 10)
     return {
       surrendered: false,
       goldOffer: price,
@@ -157,8 +201,8 @@ export function evaluateEnvoyNegotiation(params: {
       provinceId,
       headline: L(`${targetName} Kalesinden Altınla Teslim Teklifi!`, `Gold Surrender Offer from ${targetName}!`),
       message: L(
-        `Elçimiz ${targetName} (${provinceName}) kalesinden gizli bir teklifle döndü: Kale beyi ${price} Altın karşılığında kaleyi savaşsız teslim etmeye razı!`,
-        `Our envoy returned from ${targetName} (${provinceName}) with a secret offer: the lord agrees to hand over the fortress without battle for ${price} Gold!`
+        `Elçimiz ${targetName} (${provinceName}) kalesinden gizli bir teklifle döndü: Kale beyi altın depo kapasitenin %60’ı (${price} Altın) karşılığında kaleyi 24 saat içinde savaşsız teslim etmeye razı! Reddedersen bir daha teklif yapılmaz.`,
+        `Our envoy returned from ${targetName} (${provinceName}) with a secret offer: yield without battle within 24 hours for 60% of your gold storage capacity (${price} Gold)! Rejecting ends future offers.`
       ),
       tribute: [0, 20, 20, 18],
       xp: 30,

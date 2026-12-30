@@ -126,7 +126,8 @@ const activeTip=ref('')
 const settingsOpen=ref(false)
 const uprisingAlert=ref<UprisingTickEvent|null>(null)
 const diplomacyModal=ref<{outcome:EnvoyOutcome,paid:number[],crownedNow:boolean,totalDiplomatic:number}|null>(null)
-const goldBuyoutModal=ref<EnvoyOutcome|null>(null)
+const goldBuyoutModal=ref<(EnvoyOutcome&{expiresAt?:number})|null>(null)
+const envoyReturnModal=ref<{id:number,targetName:string,provinceName:string,headline:string,message:string}|null>(null)
 const chestAnim=ref<{id:number,rewards:[number,number,number,number],batchCount?:number}|null>(null)
 const fatihFinaleOpen=ref(false)
 const tourOpen=ref(false)
@@ -185,7 +186,8 @@ const starterLevels=()=>({keep:0,farm:0,house:0,quarry:0,mill:0,mint:0,market:0,
 const MARMARA_RING=new Set([41,59,54,77,16,39,22,17,10,11])
 const MAX_ACTIVE_ENVOYS=5
 const ENVOY_DURATION_MS=24*3600*1000
-type EnvoyTrip={id:number,from:number,sent:number,end:number}
+const ENVOY_PAUSE_MS=3000
+type EnvoyTrip={id:number,from:number,sent:number,end:number,pauseMs?:number}
 const genRefCode=()=>'HAN-'+Math.random().toString(36).slice(2,8).toUpperCase()
 const defaults={
  appVersion:releaseMeta.versionName,appBuild:releaseMeta.versionCode,
@@ -200,6 +202,7 @@ const defaults={
  warHistory:[] as WarLogEntry[],
  regionsAwarded:[] as string[],
  envoys:[] as number[],envoyExpiry:{} as Record<number,number>,envoyTrip:null as EnvoyTrip|null,
+ buyoutSeed:'',buyoutRejected:[] as number[],goldBuyoutOffers:{} as Record<number,EnvoyOutcome&{expiresAt:number}>,
  scoutedIds:[] as number[],scoutTargetId:0,
  refCode:genRefCode(),invitedCount:0,claimedRef:false,spoilsDoubled:false,chestsEarned:0,
  allyShield:0,istanbul:0,cache:0,expedition:{route:0,end:0,day:0},wins:0,weekly:0,week:0,
@@ -268,6 +271,18 @@ function migrate(v:any){
  state.quizCycle=Math.max(0,Math.min(1,Math.trunc(Number(v?.quizCycle)||0)))
  state.quizDefer=(v?.quizDefer&&typeof v.quizDefer==='object'&&!Array.isArray(v.quizDefer))?Object.fromEntries(Object.entries(v.quizDefer).filter(([k,val])=>typeof k==='string'&&Number.isFinite(Number(val))).map(([k,val])=>[k,Number(val)])):{}
  if(!Array.isArray(state.envoys))state.envoys=[]
+ state.buyoutSeed=typeof v?.buyoutSeed==='string'&&v.buyoutSeed?v.buyoutSeed:(state.refCode||('seed-'+(state.origin42||home)))
+ state.buyoutRejected=Array.isArray(v?.buyoutRejected)?[...new Set<number>(v.buyoutRejected.map(Number).filter((n:number)=>n>0))]:[]
+ const rawOffers=(v?.goldBuyoutOffers&&typeof v.goldBuyoutOffers==='object')?v.goldBuyoutOffers:{}
+ const cleanOffers:Record<number,EnvoyOutcome&{expiresAt:number}>={}
+ const nowMigOffer=Date.now()
+ for(const [k,val] of Object.entries(rawOffers)){
+  const id=Number(k),o=val as any
+  if(id>0&&o&&o.goldOffer&&o.expiresAt>nowMigOffer&&!state.owned.includes(id)&&!state.buyoutRejected.includes(id)){
+   cleanOffers[id]=o
+  }
+ }
+ state.goldBuyoutOffers=cleanOffers
  const rawExp=(v?.envoyExpiry&&typeof v.envoyExpiry==='object')?v.envoyExpiry:{}
  const expMap:Record<number,number>={}
  const migNow=Date.now()
@@ -385,6 +400,9 @@ function finishSetup(payload:{hanlik:string,districtId:number}){
  s.founded=true
  s.origin42=district(payload.districtId).province_id
  s.owned=[payload.districtId]
+ s.buyoutSeed=genRefCode()+'-'+Date.now().toString(36)
+ s.buyoutRejected=[]
+ s.goldBuyoutOffers={}
  s.bag=[50,50,50,50]
  s.troops=zeroTroops();s.troops[0]=9;s.auto44=true;s.autoUnit44=0
  Object.assign(l,starterLevels())
@@ -1408,7 +1426,11 @@ function pruneExpiredEnvoys(curNow=now.value){
   }
  }
 }
-function envoySeconds(id:number){return Math.min(180,12+Math.ceil(route(id).km*.25))}
+function envoySeconds(id:number){
+ const base=Math.min(180,12+Math.ceil(route(id).km*.25))
+ const legSec=Math.max(4,Math.ceil(base/2))
+ return legSec*2+3
+}
 function sendEnvoy(id:number){
  now.value=Date.now()
  pruneExpiredEnvoys(now.value)
@@ -1421,9 +1443,17 @@ function sendEnvoy(id:number){
  if(!front.value.some(d=>d.id===id))return
  const r=route(id)
  const sec=envoySeconds(id)
- s.envoyTrip={id,from:r.from,sent:now.value,end:now.value+sec*1000}
+ s.envoyTrip={id,from:r.from,sent:now.value,end:now.value+sec*1000,pauseMs:ENVOY_PAUSE_MS}
  playSfx('scout')
- tell(L(district(id).name+' kalesine Elçi gönderildi — "Ya kaleyi ver, ya savaşarak alalım!" ('+sec+' sn)',`Envoy dispatched to ${district(id).name} (${sec}s)!`))
+ tell(L(`Atlı elçi ${district(id).name} kalesine yola çıktı! Gidiş-dönüş (${sec} sn · 3 sn görüşme) sonunda yanıt getirecek.`,`Mounted envoy dispatched to ${district(id).name}! Round-trip (${sec}s · 3s talks) before returning with their reply.`))
+}
+function openEnvoyReturnSiege(){
+ const m=envoyReturnModal.value
+ envoyReturnModal.value=null
+ if(!m)return
+ switchStage('map')
+ pick(m.id)
+ openModal('targets')
 }
 function pickRegion(id:number){focus.value=border.value.has(id)?id:0;target.value=0;page.value=0}
 function pick(id:number){
@@ -2760,21 +2790,58 @@ function applyDiplomaticAnnex(neg:EnvoyOutcome,goldPaid=0){
  }
  tell('🕊️ '+neg.headline)
 }
+function pruneExpiredBuyouts(curNow=now.value){
+ if(!s.goldBuyoutOffers)return
+ for(const k of Object.keys(s.goldBuyoutOffers)){
+  const id=Number(k),o=s.goldBuyoutOffers[id]
+  if(!o||owned.value.has(id)||o.expiresAt<=curNow||s.buyoutRejected?.includes(id)){
+   delete s.goldBuyoutOffers[id]
+   if(goldBuyoutModal.value?.acquiredIds?.[0]===id)goldBuyoutModal.value=null
+  }
+ }
+}
+function activeBuyoutFor(id:number){
+ const o=s.goldBuyoutOffers?.[id]
+ if(!o||o.expiresAt<=now.value||owned.value.has(id)||s.buyoutRejected?.includes(id))return null
+ return o
+}
+function openActiveBuyout(id:number){
+ const o=activeBuyoutFor(id)
+ if(!o)return
+ mapCardId.value=0
+ goldBuyoutModal.value=o
+}
 function acceptGoldBuyout(){
  const offer=goldBuyoutModal.value
  if(!offer||!offer.goldOffer)return
- if(s.bag[0]<offer.goldOffer){playSfx('error');return tell('Yeterli altının yok! ('+offer.goldOffer+' Altın gerekli)')}
+ const eid=offer.acquiredIds[0]
+ if(offer.expiresAt&&offer.expiresAt<=now.value){
+  if(eid)delete s.goldBuyoutOffers[eid]
+  goldBuyoutModal.value=null
+  return tell(L('Teklif süresi (24 sa) doldu. Yeni elçi gönderebilirsin.','Offer expired (24h). You can send a new envoy.'))
+ }
+ if(s.bag[0]<offer.goldOffer){playSfx('error');return tell(L('Yeterli altının yok! 24 saat içinde '+offer.goldOffer+' Altın biriktirip teklifi kabul edebilirsin.','Not enough gold! Save '+offer.goldOffer+' Gold within 24 hours to accept.'))}
+ if(eid)delete s.goldBuyoutOffers[eid]
  goldBuyoutModal.value=null
  applyDiplomaticAnnex(offer,offer.goldOffer)
+}
+function deferGoldBuyout(){
+ goldBuyoutModal.value=null
+ tell(L('Teklif 24 saat boyunca saklandı. Altının hazır olunca harita veya sefer listesinden kabul edebilirsin.','Offer saved for 24 hours. Accept it from the map or targets list once ready.'))
 }
 function rejectGoldBuyout(){
  const offer=goldBuyoutModal.value
  if(!offer)return
  const eid=offer.acquiredIds[0]
- if(eid)registerEnvoy(eid,now.value)
+ if(eid){
+  delete s.goldBuyoutOffers[eid]
+  if(!Array.isArray(s.buyoutRejected))s.buyoutRejected=[]
+  if(!s.buyoutRejected.includes(eid))s.buyoutRejected.push(eid)
+  registerEnvoy(eid,now.value)
+ }
  goldBuyoutModal.value=null
  playSfx('horn')
- tell(L('Teklif reddedildi! '+offer.targetName+' kalesine 24 saat içinde savaş açabilirsin!','Offer rejected! You have 24 hours to launch a siege on '+offer.targetName+'!'))
+ tell(L('Teklif kesin olarak reddedildi! '+offer.targetName+' kalesine bir daha teklif sunulmaz; 24 saat içinde savaş açabilirsin.','Offer permanently rejected! No further offer will come from '+offer.targetName+'; you have 24 hours to besiege.'))
 }
 
 function launchWaiting95(m:March){
@@ -2835,6 +2902,7 @@ function tick(){
  }
  if(s.envoyTrip&&!front.value.some(d=>d.id===s.envoyTrip!.id))s.envoyTrip=null
  pruneExpiredEnvoys(now.value)
+ pruneExpiredBuyouts(now.value)
  if(s.scout&&s.scoutTargetId&&!owned.value.has(s.scoutTargetId)&&!front.value.some(d=>d.id===s.scoutTargetId)){
   s.scout=0;s.scoutTargetId=0;gain([0,25]);reminders()
  }
@@ -2849,19 +2917,38 @@ function tick(){
    uprisingIds:uprisingIds.value,
    totalForceSquads,
    currentGold:s.bag[0],
+   goldCap:bagCaps.value[0],
+   buyoutSeed:s.buyoutSeed||s.refCode,
+   buyoutRejected:s.buyoutRejected||[],
   })
   if(neg.goldOffer&&neg.acquiredIds.length){
+   const timed={...neg,expiresAt:now.value+ENVOY_DURATION_MS}
+   s.goldBuyoutOffers={...(s.goldBuyoutOffers||{}),[eid]:timed}
+   registerEnvoy(eid,now.value)
    if(mapCardId.value===eid)mapCardId.value=0
    playSfx('coin')
-   goldBuyoutModal.value=neg
-   tell('🪙 '+neg.targetName+' kalesinden altınla teslim teklifi geldi!')
+   goldBuyoutModal.value=timed
+   tell(L('🪙 '+neg.targetName+' kalesinden 24 saatlik altın teklifi geldi ('+neg.goldOffer+' Altın)!','🪙 24h gold offer from '+neg.targetName+' ('+neg.goldOffer+' Gold)!'))
   }else if(neg.surrendered&&neg.acquiredIds.length){
    if(mapCardId.value===eid)mapCardId.value=0
    applyDiplomaticAnnex(neg,0)
   }else{
    registerEnvoy(eid,now.value)
    playSfx('pass')
-   tell(L('Elçi '+district(eid).name+' kalesinden döndü: Teslim olmayı reddettiler — 24 saat içinde savaş açabilirsin!','Envoy returned from '+district(eid).name+': They refused to yield — you have 24 hours to besiege!'))
+   const retMsg=L(
+    `Atlı elçimiz ${district(eid).name} kalesinden döndü. Kale muhafızları teslim olmayı reddetti — savaş kararı alındı! 24 saat içinde kuşatma başlatabilirsin.`,
+    `Our mounted envoy returned from ${district(eid).name}. The garrison refused to yield — war is declared! You have 24 hours to launch a siege.`
+   )
+   if(!s.war&&!startScreen.value&&!intro.value){
+    envoyReturnModal.value={
+     id:eid,
+     targetName:neg.targetName,
+     provinceName:neg.provinceName,
+     headline:neg.headline,
+     message:retMsg,
+    }
+   }
+   tell(L('🐎 Elçi '+district(eid).name+' kalesinden döndü: Savaş kararı (24 saat açık)!','🐎 Envoy returned from '+district(eid).name+': Refused — 24h siege window open!'))
   }
  }
  if(!s.war&&s.founded){
@@ -3649,7 +3736,7 @@ void alerts()
 const overlayActive=computed(()=>Boolean(
  modal.value||hubOpen.value||realm.value||harborOpen46.value||medalsOpen44.value||
  settingsOpen.value||capitalInfoOpen.value||briefTargetId.value||cityOpen44.value||
- uprisingAlert.value||diplomacyModal.value||goldBuyoutModal.value||chestAnim.value||
+ uprisingAlert.value||diplomacyModal.value||goldBuyoutModal.value||envoyReturnModal.value||chestAnim.value||
  fatihFinaleOpen.value||confirmResetOpen.value||notifyBrief.value||ambushModal.value||
  discovery.value||capitalPrompt.value
 ))
@@ -3679,11 +3766,23 @@ function toggleHudDrawer(){
  resetHudAutoClose()
 }
 function markHudTouch(){hudTouchedAt=Date.now();if(hudExpanded.value)resetHudAutoClose()}
-const envoyProgress=computed(()=>{
+const envoyState=computed(()=>{
  const t=s.envoyTrip
- if(!t)return 0
- return Math.max(0,Math.min(1,(now.value-t.sent)/Math.max(1,t.end-t.sent)))
+ if(!t)return {progress:0,phase:'out' as 'out'|'talk'|'back'}
+ const total=Math.max(4000,t.end-t.sent)
+ const pauseMs=Math.min(t.pauseMs??ENVOY_PAUSE_MS,total*0.35)
+ const legMs=(total-pauseMs)/2
+ const elapsed=Math.max(0,Math.min(total,now.value-t.sent))
+ if(elapsed<legMs){
+  return {progress:elapsed/Math.max(1,legMs),phase:'out' as const}
+ }
+ if(elapsed<legMs+pauseMs){
+  return {progress:1,phase:'talk' as const}
+ }
+ const backElapsed=elapsed-legMs-pauseMs
+ return {progress:Math.max(0,1-backElapsed/Math.max(1,legMs)),phase:'back' as const}
 })
+const envoyProgress=computed(()=>envoyState.value.progress)
 function nudgeHudScroll(){
  const el=hudScrollRef.value
  if(!el||document.hidden||startScreen.value||motionPaused.value)return
@@ -3905,7 +4004,10 @@ document.addEventListener('click',(e)=>{
           <button type="button" class="mini-x" :disabled="!!adBusy" @click="recall(true)">Geri Çağır</button>
         </div>
         <div v-if="s.envoyTrip" class="alert-pill job-pill">
-          <ScrollText :size="13"/> Elçi → {{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}
+          <ScrollText :size="13"/>
+          <template v-if="envoyState.phase==='talk'">{{L('Elçi görüşmede','Envoy talking')}}: {{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}</template>
+          <template v-else-if="envoyState.phase==='back'">{{L('Elçi dönüyor','Envoy returning')}} ← {{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}</template>
+          <template v-else>{{L('Elçi gidiyor','Envoy out')}} → {{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}</template>
         </div>
         <div v-for="j in s.jobs" :key="j.site" class="alert-pill job-pill" @click="openBuilding(j.site)">
           <Hammer :size="13"/> {{sites[j.site][0]}} · {{left(j.end)}}
@@ -3928,7 +4030,7 @@ document.addEventListener('click',(e)=>{
         <GpuFxCanvas v-if="skyFxMode!=='none'" class="mapSky43" :mode="skyFxMode" :paused="overlayActive" :intensity="0.82"/>
         <Atlas20
           :paused="overlayActive"
-          :owned="s.owned" :front="frontIds" :envoys="s.envoys" :envoy-trip-id="s.envoyTrip?.id||0" :envoy-trip-from="s.envoyTrip?.from||0" :envoy-trip-progress="envoyProgress" :lands="s.world.lands"
+          :owned="s.owned" :front="frontIds" :envoys="s.envoys" :envoy-trip-id="s.envoyTrip?.id||0" :envoy-trip-from="s.envoyTrip?.from||0" :envoy-trip-progress="envoyProgress" :envoy-trip-phase="envoyState.phase" :lands="s.world.lands"
           :uprising-ids="uprisingIds"
           :capital="s.capital||home"
           :halic-active="!!s.fatih.halic"
@@ -3964,6 +4066,9 @@ document.addEventListener('click',(e)=>{
                 <ScrollText :size="14"/> {{mapCardInfo.envoyBusy?L('Elçi Görüşmede…','Envoy in Talks…'):envoyLimitReached?L('Elçi Sınırı (5/5)','Envoy Limit (5/5)'):L('Elçi Gönder','Send Envoy')}}
               </button>
               <template v-else>
+                <button v-if="activeBuyoutFor(mapCardInfo.id)" class="gold" @click="openActiveBuyout(mapCardInfo.id)">
+                  <Coins :size="14"/> {{activeBuyoutFor(mapCardInfo.id)!.goldOffer}} {{L('Altın Teklifi','Gold Offer')}} · {{left(activeBuyoutFor(mapCardInfo.id)!.expiresAt)}}
+                </button>
                 <button v-if="!mapCardInfo.isIsland" class="gold" @click="attack(mapCardInfo.id,false)">
                   <Swords :size="14"/> {{s.entitlements.instantAttack?L('Anında Kuşat ⚡','Instant Siege ⚡'):L('Kuşat','Besiege')+' · '+clock(route(mapCardInfo.id).sec)}}
                 </button>
@@ -4210,9 +4315,12 @@ document.addEventListener('click',(e)=>{
               <span v-else-if="enemies.has(d.id)" :style="{color:factions[enemies.get(d.id)!].color}">{{rivalDisplayName(enemies.get(d.id)!)}}</span>
               <span v-if="s.envoys.includes(d.id)&&!uprisingIds.includes(d.id)&&envoyLeftText(d.id)" style="color:#8cf0c8;font-weight:700">⏳ {{L('Elçi geçerliliği: '+envoyLeftText(d.id),'Envoy valid: '+envoyLeftText(d.id))}}</span>
             </div>
+            <button v-if="activeBuyoutFor(d.id)" class="gold t-go" @click="openActiveBuyout(d.id)">
+              <Coins :size="14"/> {{activeBuyoutFor(d.id)!.goldOffer}} {{L('Altın · Teklif','Gold Offer')}} ({{left(activeBuyoutFor(d.id)!.expiresAt)}})
+            </button>
             <button v-if="!s.envoys.includes(d.id)" class="mint t-go" :disabled="!!s.envoyTrip||envoyLimitReached" @click="sendEnvoy(d.id)">
               <ScrollText :size="14"/>
-              {{s.envoyTrip?.id===d.id?L('Elçi Yolda · '+left(s.envoyTrip.end),'Envoy En Route · '+left(s.envoyTrip.end)):envoyLimitReached?L('Elçi Sınırı (5/5)','Envoy Limit (5/5)'):L('Elçi Gönder','Send Envoy')}}
+              {{s.envoyTrip?.id===d.id?(envoyState.phase==='talk'?L('Görüşmede · '+left(s.envoyTrip.end),'In Talks · '+left(s.envoyTrip.end)):envoyState.phase==='back'?L('Dönüyor · '+left(s.envoyTrip.end),'Returning · '+left(s.envoyTrip.end)):L('Gidiyor · '+left(s.envoyTrip.end),'En Route · '+left(s.envoyTrip.end))):envoyLimitReached?L('Elçi Sınırı (5/5)','Envoy Limit (5/5)'):L('Elçi Gönder','Send Envoy')}}
             </button>
             <button v-else-if="!army" class="gold t-go" @click="modal='army'">{{L('Kışlaya git','Go to Barracks')}}</button>
             <button v-else-if="!isSeaOnly(d.id)" class="gold t-go" :disabled="!!s.march&&(!s.entitlements.secondArmy||!!s.march2)" @click="attack(d.id)">
@@ -4802,17 +4910,18 @@ document.addEventListener('click',(e)=>{
 
 <!-- RARE GOLD BUYOUT ENVOY OFFER MODAL (~0.5% OF CASTLES!) -->
 <Teleport to="body">
-<div v-if="goldBuyoutModal" class="win-backdrop settings-back" @click.self="rejectGoldBuyout()">
+<div v-if="goldBuyoutModal" class="win-backdrop settings-back" @click.self="deferGoldBuyout()">
   <div class="game-win disc-win diplo-win">
-    <span class="disc-badge"><Coins :size="14"/> 🪙 GİZLİ ELÇİ ANLAŞMASI</span>
+    <span class="disc-badge"><Coins :size="14"/> 🪙 {{L('GİZLİ ELÇİ ANLAŞMASI','SECRET ENVOY OFFER')}} <template v-if="goldBuyoutModal.expiresAt">· {{left(goldBuyoutModal.expiresAt)}}</template></span>
     <h3>{{goldBuyoutModal.headline}}</h3>
     <p>{{goldBuyoutModal.message}}</p>
     <div class="win-costs mini">
-      <span :class="{poor:s.bag[0]<(goldBuyoutModal.goldOffer||0)}"><Coins :size="14"/> Bedel: {{goldBuyoutModal.goldOffer}} Altın (Mevcut: {{Math.floor(s.bag[0])}})</span>
+      <span :class="{poor:s.bag[0]<(goldBuyoutModal.goldOffer||0)}"><Coins :size="14"/> {{L('Bedel:','Price:')}} {{goldBuyoutModal.goldOffer}} {{L('Altın','Gold')}} ({{L('Mevcut:','Have:')}} {{Math.floor(s.bag[0])}} · {{L('Depo:','Cap:')}} {{bagCaps[0]}})</span>
     </div>
-    <div class="win-foot row-foot full">
-      <button class="full" @click="rejectGoldBuyout()">⚔️ Reddet · Savaşarak Al</button>
-      <button class="gold full" :disabled="s.bag[0]<(goldBuyoutModal.goldOffer||0)" @click="acceptGoldBuyout()">🪙 {{goldBuyoutModal.goldOffer}} Altın Öde &amp; Al</button>
+    <div class="win-foot row-foot full wide-foot99">
+      <button class="danger-btn" @click="rejectGoldBuyout()">⚔️ {{L('Reddet (Teklif Kapanır)','Reject Forever')}}</button>
+      <button @click="deferGoldBuyout()">⏳ {{L('Sonra (24 sa)','Later (24h)')}}</button>
+      <button class="gold" :disabled="s.bag[0]<(goldBuyoutModal.goldOffer||0)" @click="acceptGoldBuyout()">🪙 {{goldBuyoutModal.goldOffer}} {{L('Öde & Al','Pay & Take')}}</button>
     </div>
   </div>
 </div>
@@ -4832,6 +4941,22 @@ document.addEventListener('click',(e)=>{
     <small v-if="diplomacyModal.crownedNow" class="ok-txt">👑 {{diplomacyModal.outcome.provinceName}} ili tamamen fethedildi (+1 İç Kale hakkı)!</small>
     <small class="win-sub">Barışçıl Elçi Fethi: <b>{{diplomacyModal.totalDiplomatic}} kale</b> · Tek damla kan dökülmeden sancağımıza katıldı.</small>
     <button class="gold full" @click="diplomacyModal=null">Fetihlere Devam Et!</button>
+  </div>
+</div>
+</Teleport>
+
+<!-- ENVOY RETURN REPORT: REFUSAL / WAR DECISION -->
+<Teleport to="body">
+<div v-if="envoyReturnModal" class="win-backdrop settings-back" @click.self="envoyReturnModal=null">
+  <div class="game-win disc-win">
+    <span class="disc-badge"><Swords :size="14"/> 🐎 {{L('ELÇİ GERİ DÖNDÜ · SAVAŞ KARARI','ENVOY RETURNED · WAR DECISION')}}</span>
+    <h3>{{envoyReturnModal.headline}}</h3>
+    <p>{{envoyReturnModal.message}}</p>
+    <small class="win-sub">{{L('24 saatlik elçi yetkisi aktif. Teklif veya teslimiyet çıkmadı; kuşatma kararı size ait.','24h envoy mandate active. No offer or surrender; the siege decision is yours.')}}</small>
+    <div class="win-foot row-foot full wide-foot99">
+      <button @click="envoyReturnModal=null">{{L('Tamam','OK')}}</button>
+      <button class="gold" @click="openEnvoyReturnSiege()">⚔️ {{L('Seferi Gör','View Siege')}}</button>
+    </div>
   </div>
 </div>
 </Teleport>

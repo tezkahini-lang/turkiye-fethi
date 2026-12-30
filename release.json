@@ -1,11 +1,11 @@
 {
-  "versionName": "1.0.5",
-  "versionCode": 104,
+  "versionName": "1.0.6",
+  "versionCode": 105,
   "releaseDate": "2026-12-30",
   "notes": [
-    "Haritada canlı elçi simülasyonu, sol alt bildirim ve sağ üst ipucu eklendi.",
-    "Açılır-kapanır üst depo çubuğu (30 sn), kışla Birlik Rehberi ve İl Armaları eklendi.",
-    "İstanbul 8 aşama (Mancınık & Okçu Kuleleri), Ağır Havan/Şahi ayrımı yapıldı.",
-    "Gece bildirim engeli (22-08), üretim dengesi, geniş butonlar ve savaş efektleri eklendi."
+    "Atlı elçi animasyonu eklendi: gidiş, 3 sn görüşme ve dönüş.",
+    "Elçi döndüğünde teklif veya savaş kararı açıkça gösteriliyor.",
+    "Altınla il alma bedeli depo kapasitesinin %60’ı olarak yenilendi.",
+    "Her oyuncuya özel 4 Anadolu il merkezi, 24 sa teklif ve kalıcı ret."
   ]
 }

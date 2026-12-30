@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import MarchRiders from './MarchRiders.vue'
+import EnvoyRider from './EnvoyRider.vue'
 import Ship45 from './Ship45.vue'
 import { Plus, Minus, LocateFixed, Flag, HelpCircle } from 'lucide-vue-next'
 import { district, groups, position, factions, home } from './game/realm20'
@@ -37,6 +38,7 @@ const props = defineProps<{
   envoyTripId?: number
   envoyTripFrom?: number
   envoyTripProgress?: number
+  envoyTripPhase?: 'out' | 'talk' | 'back'
   lands: number[][]
   uprisingIds?: number[]
   focus: number
@@ -222,6 +224,25 @@ function handleTap(clientX: number, clientY: number) {
     if (pid) focusRegion(pid)
   }
 }
+
+const envoyGeom = computed(() => {
+  if (!props.envoyTripId || !props.envoyTripFrom || !district(props.envoyTripId) || !district(props.envoyTripFrom)) return null
+  const a = position(props.envoyTripFrom)
+  const b = position(props.envoyTripId)
+  const t = Math.max(0, Math.min(1, props.envoyTripProgress || 0))
+  const phase = props.envoyTripPhase || 'out'
+  return {
+    ax: a.x,
+    ay: a.y,
+    bx: b.x,
+    by: b.y,
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    dx: phase === 'back' ? a.x - b.x : b.x - a.x,
+    dy: phase === 'back' ? a.y - b.y : b.y - a.y,
+    phase,
+  }
+})
 
 const cap = computed(() => props.capital || props.owned[0] || home)
 const start = computed(() => position(props.from || cap.value))
@@ -607,41 +628,36 @@ if (props.focus && props.target && !props.from) locate(props.target)
           stroke-width="2.4"
           paint-order="stroke"
           text-anchor="middle"
-        >{{ envoyTripId === p.id ? L('Elçi Yolda', 'Envoy En Route') : L('Elçi Gönderilecek', 'Send Envoy') }}</text>
+        >{{ envoyTripId === p.id ? (envoyTripPhase === 'talk' ? L('Görüşmede…', 'In Talks…') : envoyTripPhase === 'back' ? L('Elçi Dönüyor', 'Returning') : L('Elçi Yolda', 'Envoy En Route')) : L('Elçi Gönderilecek', 'Send Envoy') }}</text>
       </g>
     </g>
 
-    <!-- ANIMATED ENVOY COURIER SIMULATION ON MAP -->
-    <g v-if="envoyTripId && envoyTripFrom && district(envoyTripId) && district(envoyTripFrom)" pointer-events="none">
+    <!-- ANIMATED ROUND-TRIP ENVOY HORSEMAN ON MAP -->
+    <g v-if="envoyGeom" pointer-events="none">
       <line
-        :x1="position(envoyTripFrom).x"
-        :y1="position(envoyTripFrom).y"
-        :x2="position(envoyTripId).x"
-        :y2="position(envoyTripId).y"
+        :x1="envoyGeom.ax"
+        :y1="envoyGeom.ay"
+        :x2="envoyGeom.bx"
+        :y2="envoyGeom.by"
         stroke="#081e2b"
-        :stroke-width="3.6 / z"
+        :stroke-width="3.4 / z"
         opacity=".55"
       />
       <line
-        :x1="position(envoyTripFrom).x"
-        :y1="position(envoyTripFrom).y"
-        :x2="position(envoyTripId).x"
-        :y2="position(envoyTripId).y"
-        stroke="#7ef7cf"
-        :stroke-width="2.1 / z"
+        :x1="envoyGeom.ax"
+        :y1="envoyGeom.ay"
+        :x2="envoyGeom.bx"
+        :y2="envoyGeom.by"
+        :stroke="envoyGeom.phase === 'back' ? '#ffd978' : '#7ef7cf'"
+        :stroke-width="2 / z"
         :stroke-dasharray="4 / z + ' ' + 3 / z"
       />
       <g
         class="envoy-courier"
-        :style="{ transform: 'translate(' + (position(envoyTripFrom).x + (position(envoyTripId).x - position(envoyTripFrom).x) * Math.max(0, Math.min(1, envoyTripProgress || 0))) + 'px,' + (position(envoyTripFrom).y + (position(envoyTripId).y - position(envoyTripFrom).y) * Math.max(0, Math.min(1, envoyTripProgress || 0))) + 'px)' }"
+        :style="{ transform: 'translate(' + envoyGeom.x + 'px,' + envoyGeom.y + 'px)' }"
       >
         <g :transform="'scale(' + 1 / z + ')'">
-          <circle r="9" fill="#0d3540" stroke="#7ef7cf" stroke-width="1.8" />
-          <circle r="13" fill="none" stroke="#7ef7cf" stroke-width="1" opacity=".55" class="envoy-pulse" />
-          <rect x="-4" y="-3.5" width="8" height="7" rx="1.2" fill="#ffe8a8" stroke="#4a2e08" stroke-width="1" />
-          <line x1="-2.5" y1="-1" x2="2.5" y2="-1" stroke="#6e4312" stroke-width="0.9" />
-          <line x1="-2.5" y1="1.3" x2="1.8" y2="1.3" stroke="#6e4312" stroke-width="0.9" />
-          <text y="-14" text-anchor="middle" fill="#a8ffe2" stroke="#081d25" stroke-width="2.4" paint-order="stroke" font-size="8.5" font-weight="800">{{ L('Elçi', 'Envoy') }}</text>
+          <EnvoyRider :dx="envoyGeom.dx" :dy="envoyGeom.dy" :phase="envoyGeom.phase" :paused="paused" />
         </g>
       </g>
     </g>
@@ -700,9 +716,7 @@ if (props.focus && props.target && !props.from) locate(props.target)
 </template>
 <style scoped>
 .sea-marker45{transition:transform 1s linear}
-.envoy-courier{transition:transform 1s linear}
-.envoy-pulse{animation:envoyPulse 1.4s ease-out infinite;transform-origin:center}
-@keyframes envoyPulse{0%{transform:scale(.85);opacity:.85}100%{transform:scale(1.55);opacity:0}}
+.envoy-courier{transition:transform 0.9s linear}
 .castle-pt{cursor:pointer}
 .world{position:relative;width:100%;height:100%;display:flex;flex-direction:column;background:radial-gradient(#204954,#071e2b);border-radius:14px;overflow:hidden;border:1px solid rgba(244,200,117,.4)}
 .world>svg{display:block;flex:1;min-height:0;width:100%;height:100%;touch-action:none}
