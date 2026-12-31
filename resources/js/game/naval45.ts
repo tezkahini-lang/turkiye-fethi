@@ -66,7 +66,9 @@ export interface FleetStatus {
 
 export function fleetStatus(s: any, maxPortLevel: number): FleetStatus {
   const ships = ensureFleet(s)
-  const maxSlots = maxPortLevel <= 0 ? 0 : Math.min(6, 1 + maxPortLevel + Math.min(2, Number(s.navy45) || 0))
+  const totalPortLevels = Object.values(s.ports46 || {}).reduce((sum: number, p: any) => sum + Math.max(0, Number(p?.level) || 0), 0)
+  // Scale max ship slots cleanly with coastal harbors up to 41 (needed for Haliç overland hauling!)
+  const maxSlots = maxPortLevel <= 0 ? 0 : Math.min(41, Math.max(2 + maxPortLevel + Math.min(2, Number(s.navy45) || 0), totalPortLevels))
   let hpSum = 0
   let maxSum = 0
   let damagedCount = 0
@@ -112,12 +114,21 @@ export function fleetStatus(s: any, maxPortLevel: number): FleetStatus {
   }
 }
 
+export function enemyFleetCountFor(keep: number, corridorEnemyMult = 1): number {
+  const mult = Math.max(1, corridorEnemyMult || 1)
+  return Math.min(18, 4 + Math.floor(Math.max(1, keep) / 7) + (mult >= 1.3 ? 3 : 0))
+}
+
+export function seaAmbushChance(km: number, corridorEnemyMult = 1, hasHistoryBoost = false): number {
+  const base = corridorEnemyMult >= 1.3 ? 0.42 : km >= 180 ? 0.25 : 0.14
+  return Number((hasHistoryBoost ? base * 0.5 : base).toFixed(2))
+}
+
 export function seaStart45(level: number, keep: number, condition: number, style46 = 0, fleet?: FleetShip[], corridorEnemyMult = 1): Sea45 {
   const playerMax = shipMaxHpFor(style46, level)
   const mult = Math.max(1, corridorEnemyMult || 1)
-  const enemyMax = Math.round((88 + Math.min(85, keep)) * mult)
-  const extraShip = mult >= 1.3 ? 1 : 0
-  const enemyCount = Math.min(6, 2 + Math.floor(keep / 22) + extraShip)
+  const enemyMax = Math.round((130 + Math.round(Math.max(1, keep) * 2.4)) * mult)
+  const enemyCount = enemyFleetCountFor(keep, mult)
   const playerArr = fleet && fleet.length
     ? fleet.map((sh) => Math.max(1, sh.hp))
     : Array.from({ length: Math.max(1, level + 1) }, () => Math.max(1, Math.round((playerMax * condition) / 100)))
@@ -133,8 +144,8 @@ export function seaStart45(level: number, keep: number, condition: number, style
     order: 0,
     intent: 0,
     log: [mult >= 1.3
-      ? L('Düşman deniz sınırındaki devriye filosu hattımızı kesti!', 'A rival maritime border fleet intercepted our ships!')
-      : L('Düşman savaş filosu deniz hattımızı kesti!', 'An enemy war fleet intercepted our sea route!')],
+      ? L(`Düşman deniz sınırındaki ${enemyCount} gemilik devriye filosu hattımızı kesti!`, `A ${enemyCount}-ship rival maritime border fleet intercepted our ships!`)
+      : L(`${enemyCount} gemilik düşman savaş filosu deniz hattımızı kesti!`, `A ${enemyCount}-ship enemy war fleet intercepted our sea route!`)],
   }
 }
 
@@ -155,15 +166,15 @@ export function estimateNavalWinPct(
 ): NavalOddsEstimate {
   const fleetCount = fleet.filter((sh) => sh.hp > 0).length
   const mult = Math.max(1, corridorEnemyMult || 1)
-  const enemyCount = Math.min(6, 2 + Math.floor(targetLevel / 22) + (mult >= 1.3 ? 1 : 0))
+  const enemyCount = enemyFleetCountFor(targetLevel, mult)
   if (corridorBlocked || fleetCount <= 0) {
     return { seaWinPct: 0, estShipsLost: fleetCount, enemyShips: enemyCount, fleetCount }
   }
   const sim = seaStart45(navyLevel, Math.max(1, targetLevel), 100, shipStyle, fleet, mult)
   // Simulate balanced autonomous engagement matching offline sea auto-resolution
   let guard = 0
-  while (sim.status === 'active' && guard < 18) {
-    const pickOrder = (sim.intent + 1) % 3 === 1 ? 1 : 1
+  while (sim.status === 'active' && guard < 24) {
+    const pickOrder = (sim.intent + 1) % 3
     seaRound45(sim, pickOrder)
     guard++
   }
@@ -205,7 +216,7 @@ export function seaRound45(b: Sea45, order: number) {
     if (b.enemy[i] <= 0) continue
     const target = b.player.findIndex((x) => x > 0)
     if (target < 0) break
-    const hit = Math.round((b.style46 === 1 ? 0.88 : 1) * (20 + b.enemy.length * 3.5 + ((b.round * 5 + i * 7) % 8)) * (order === 1 ? 0.56 : order === 0 ? 1.15 : 1) * (b.intent === 2 ? 1.15 : 1))
+    const hit = Math.round((b.style46 === 1 ? 0.88 : 1) * (28 + Math.min(26, b.enemy.length * 1.9) + ((b.round * 5 + i * 7) % 10)) * (order === 1 ? 0.56 : order === 0 ? 1.15 : 1) * (b.intent === 2 ? 1.15 : 1))
     const actual = Math.min(hit, b.player[target])
     b.player[target] -= actual
     taken += actual
@@ -232,7 +243,7 @@ export function seaRound45(b: Sea45, order: number) {
   )
   b.log = b.log.slice(0, 3)
   if (!b.enemy.some((x) => x > 0)) b.status = 'won'
-  else if (!b.player.some((x) => x > 0) || b.round >= 6) b.status = 'lost'
+  else if (!b.player.some((x) => x > 0) || b.round >= 10) b.status = 'lost'
   b.intent = b.round % 3
   b.next = Date.now() + 12000
 }

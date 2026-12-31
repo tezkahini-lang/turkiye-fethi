@@ -1,11 +1,13 @@
 {
-  "versionName": "1.0.8",
-  "versionCode": 107,
+  "versionName": "1.0.9",
+  "versionCode": 108,
   "releaseDate": "2026-12-31",
   "notes": [
-    "Bot baskın ve altın devri yalnızca sınır komşusu botlarda çalışır.",
-    "4 bot ortak saat sınırını paylaşır; sınırdaki bot rastgele seçilir.",
-    "Sınırı olmayan bot saldırıp veya altınla bizden kale alamaz.",
-    "v1.0.7’deki tüm denge, yapı ve bildirim iyileştirmeleri dâhildir."
+    "İstanbul 8 aşama ve madalya sayıları tüm ekranlarda düzeltildi.",
+    "15 dk interaktif rehber: Bilgi, Harita, Elçi, Oto Asker, Kale 0→1.",
+    "İlk il fethinde Kale 0→1, sonra diğer işçiler için canlı ipucu.",
+    "Kışla Bilgi/Garnizon pencereleri ve il zorluk rozetleri eklendi.",
+    "26 kıyı limanı Sv.3, 41 gemi, deniz pususu ve %70 batış kaybı.",
+    "İngilizce çeviri eksikleri giderildi; rakip filolar güçlendirildi."
   ]
 }

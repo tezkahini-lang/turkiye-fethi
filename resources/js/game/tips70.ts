@@ -45,7 +45,7 @@ const GENERAL_TIPS_EN: string[] = [
   'Tip: Lead your troops personally during sieges and defenses to give your garrison a decisive edge.',
   'Tip: Build harbors in coastal provinces to command galleys and launch naval landings on shores and islands.',
   'Tip: Repair damaged warships at the Shipyard so your fleet is always seaworthy.',
-  'Tip: Track the 7-stage Conquest of İstanbul from the golden İstanbul goal in the top-left corner.',
+  'Tip: Track the 8-stage Conquest of İstanbul from the golden İstanbul goal in the top-left corner.',
   'Tip: Watch rival beyliks along your borders and answer raid alerts promptly to hold your strongholds.',
   'Tip: Open the Arena on the right to check online commander rankings, rival titles, and your war chronicle.',
   'Tip: Tap your central castle to inspect population, active garrison, and defensive strength.',

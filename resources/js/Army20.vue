@@ -29,6 +29,7 @@ const emit = defineEmits<{ train: [i: number]; rotate:[i:number]; commander: [id
 const uid = useId()
 const manage = ref(false)
 const guideOpen = ref(false)
+const reserveCount = computed(() => (props.reserve || []).reduce((a, b) => a + b, 0))
 const trackRef = ref<HTMLElement | null>(null)
 const activeGroup = ref<0 | 1>(0)
 const scrollPct = ref(0)
@@ -110,12 +111,10 @@ const waiting = computed(() =>
       <Clock3 :size="13"/><b>{{training.length}}</b>
     </div>
     <div class="tier-tabs">
-      <button type="button" class="info-guide-btn" :class="{on:guideOpen}" @click="guideOpen=!guideOpen" :title="L('Birliklerin görev, güç ve sur bonusu rehberi','Unit roles, power, and wall-bonus guide')"><HelpCircle :size="12"/> {{L('Bilgi','Guide')}}</button>
-      <button v-if="reserve" type="button" :class="{on:manage}" @click="manage=!manage">{{manage?L('Eğitim','Training'):L('Garnizon','Garrison')}} · {{reserve.reduce((a,b)=>a+b,0)}}</button>
-      <template v-if="!manage">
-        <span class="swipe-pill" :class="{on:activeGroup===0}" @click="jumpGroup(0)">{{L('Temel 1–5','Basic 1–5')}}</span>
-        <span class="swipe-pill" :class="{on:activeGroup===1}" @click="jumpGroup(1)">{{L('Elit 6–10','Elite 6–10')}}</span>
-      </template>
+      <button type="button" class="info-guide-btn" :class="{on:guideOpen}" @click="manage=false;guideOpen=true" :title="L('Birliklerin görev, güç ve sur bonusu rehberi','Unit roles, power, and wall-bonus guide')"><HelpCircle :size="12"/> {{L('Bilgi','Guide')}}</button>
+      <button type="button" class="garrison-btn" :class="{on:manage}" @click="guideOpen=false;manage=true" :title="L('Garnizon ve yedek birlik yönetimi','Manage garrison and reserve units')"><Shield :size="12"/> {{L('Garnizon','Garrison')}} · {{ready}}<template v-if="reserveCount">+{{reserveCount}}</template></button>
+      <span class="swipe-pill" :class="{on:activeGroup===0}" @click="jumpGroup(0)">{{L('Temel 1–5','Basic 1–5')}}</span>
+      <span class="swipe-pill" :class="{on:activeGroup===1}" @click="jumpGroup(1)">{{L('Elit 6–10','Elite 6–10')}}</span>
     </div>
   </div>
 
@@ -144,30 +143,6 @@ const waiting = computed(() =>
     </div>
   </div>
 
-  <!-- UNIT ENCYCLOPEDIA OVERLAY -->
-  <div v-if="guideOpen" class="unit-guide-overlay">
-    <div class="ug-head">
-      <b><HelpCircle :size="14"/> {{L('Birlik Rehberi — Görev, Hasar & Sur Bonusu','Unit Guide — Role, Damage & Wall Bonus')}}</b>
-      <button type="button" class="ug-x" @click="guideOpen=false"><X :size="14"/></button>
-    </div>
-    <p class="ug-tip">{{L('5 farklı sınıf (Piyade · Süvari · Tüfekçi · Lağımcı · Topçu) +%30 güç verir. Tek sınıf (2+ sınıf açıkken) −%10 zayıf kalır.','Mixing 5 classes (Infantry · Cavalry · Musket · Sapper · Cannon) grants +30% power. Single class suffers −10%.')}}</p>
-    <div class="ug-grid">
-      <div v-for="u in allUnits" :key="'ug_'+u.id" class="ug-card" :class="{locked: unlocked && !unlocked[u.id]}">
-        <div class="ug-top">
-          <b>{{translateText(u.name)}}</b>
-          <span>{{translateText(u.role)}}</span>
-        </div>
-        <div class="ug-stats">
-          <span>⚔ {{hit(u)}}</span>
-          <span>❤ {{u.hp}}</span>
-          <span>🧱 ×{{u.wallMult.toFixed(2)}}</span>
-          <span>🪙 {{u.cost}} · 🌾 {{u.food}} · ⏱ {{u.sec}}s</span>
-        </div>
-        <small>{{u.archetype==='sapper'?L('Çit ve taş surlara karşı en yüksek yıkım hasarı.','Highest demolition damage vs palisades & walls.'):u.archetype==='cannon'?L('Uzaktan kule/sur döver, ön hat ayaktayken korunur.','Long-range siege fire; shielded while vanguard stands.'):u.archetype==='musket'?L('Menzilli yaylım ateşi, düşman garnizonuna etkilidir.','Ranged volley fire effective against defenders.'):u.archetype==='cavalry'?L('Hızlı ilerler; hilal baskını ve kuşatma kanadında güçlü.','Fast strike unit; excels in crescent flank orders.'):L('Ön hattı tutar ve pahalı topçulara kalkan olur.','Holds the vanguard and shields valuable artillery.')}} · {{translateText(u.unlockLabel)}}</small>
-      </div>
-    </div>
-  </div>
-
   <!-- ACTIVE TRAINING QUEUE (fixed single-line strip: zero vertical jump!) -->
   <div class="training" :class="{ empty: !training.length }">
     <template v-if="training.length">
@@ -180,15 +155,7 @@ const waiting = computed(() =>
   </div>
 
   <!-- 5-CARD HORIZONTAL UNIT GRID (ZERO OVERFLOW) -->
-  <section v-if="manage&&reserve" class="reserve42">
-    <p>{{L('Seviye kilitli birlikler yedekte bekler. Yer açılınca uygun yedekler kendiliğinden katılır.','Level-locked units wait in reserve. Eligible reserves join automatically when capacity opens.')}}</p>
-    <div v-for="u in types.filter(v=>troops[v.id]||reserve?.[v.id])" :key="u.id">
-     <b>{{translateText(u.shortName)}}</b><span>{{troops[u.id]}} {{translateText(armyScale.pluralLabel)}} · {{reserve[u.id]}} {{L('yedek','reserve')}}</span>
-     <button v-if="troops[u.id]" @click="emit('rotate',u.id)">{{reserve.some((n,j)=>n&&j!==u.id&&unlocked?.[j])?L('Yedekle değiştir','Swap with reserve'):L('1 terhis · %50 iade','Disband 1 · 50% refund')}}</button>
-     <small v-else>{{translateText(u.unlockLabel)}}</small>
-    </div>
-  </section>
-  <div v-else class="carousel-wrap">
+  <div class="carousel-wrap">
     <button type="button" class="nav-arrow left" :aria-label="L('Sola kaydır','Scroll left')" :disabled="scrollPct <= 0.02" @click="slideTrack(-1)"><ChevronLeft :size="16"/></button>
     <div ref="trackRef" class="card-track" @scroll.passive="onTrackScroll" @wheel="onTrackWheel">
       <button
@@ -242,6 +209,87 @@ const waiting = computed(() =>
       <small>{{L('← Sağa sola kaydırarak 10 birliği gez →','← Swipe to browse all 10 unit classes →')}}</small>
     </div>
   </div>
+
+  <!-- DEDICATED UNIT GUIDE MODAL WINDOW -->
+  <Teleport to="body">
+    <div v-if="guideOpen" class="army-modal-backdrop" @click.self="guideOpen=false">
+      <div class="army-modal-win" role="dialog" :aria-label="L('Birlik Rehberi','Unit Guide')">
+        <div class="am-head">
+          <b><HelpCircle :size="16"/> {{L('Birlik Rehberi — Görev, Hasar & Sur Bonusu','Unit Guide — Role, Damage & Wall Bonus')}}</b>
+          <button type="button" class="am-x" @click="guideOpen=false"><X :size="16"/></button>
+        </div>
+        <p class="ug-tip">{{L('5 farklı sınıf (Piyade · Süvari · Tüfekçi · Lağımcı · Topçu) +%30 güç verir. 4 sınıf +%20, 3 sınıf +%10, 2 sınıf %0; tek sınıf (2+ açıkken) −%10 etki eder.','Mixing 5 classes (Infantry · Cavalry · Musket · Sapper · Cannon) grants +30% power. 4 classes +20%, 3 classes +10%, 2 classes 0%; single class suffers −10%.')}}</p>
+        <div class="am-scroll">
+          <div class="ug-grid">
+            <div v-for="u in allUnits" :key="'ug_'+u.id" class="ug-card" :class="{locked: unlocked && !unlocked[u.id]}">
+              <div class="ug-top">
+                <b>{{translateText(u.name)}}</b>
+                <span class="ug-tier" :class="{elite:u.id>=5}">{{u.id>=5?L('ELİT','ELITE'):L('TEMEL','BASIC')}} · {{translateText(u.role)}}</span>
+              </div>
+              <div class="ug-stats">
+                <span><Swords :size="11"/> {{hit(u)}}</span>
+                <span><Heart :size="11"/> {{u.hp}}</span>
+                <span>🧱 ×{{u.wallMult.toFixed(2)}}</span>
+                <span><Coins :size="11"/> {{u.cost}}</span>
+                <span><Wheat :size="11"/> {{u.food}}</span>
+                <span><Clock3 :size="11"/> {{seconds[u.id]}}s</span>
+              </div>
+              <small>{{u.archetype==='sapper'?L('Çit ve taş surlara karşı en yüksek yıkım hasarı.','Highest demolition damage vs palisades & walls.'):u.archetype==='cannon'?L('Uzaktan kule/sur döver, ön hat ayaktayken korunur.','Long-range siege fire; shielded while vanguard stands.'):u.archetype==='musket'?L('Menzilli yaylım ateşi, düşman garnizonuna etkilidir.','Ranged volley fire effective against defenders.'):u.archetype==='cavalry'?L('Hızlı ilerler; hilal baskını ve kuşatma kanadında güçlü.','Fast strike unit; excels in crescent flank orders.'):L('Ön hattı tutar ve pahalı topçulara kalkan olur.','Holds the vanguard and shields valuable artillery.')}} · <em>{{translateText(u.unlockLabel)}}</em></small>
+            </div>
+          </div>
+        </div>
+        <div class="am-foot">
+          <button type="button" class="am-close-btn" @click="guideOpen=false">{{L('Kapat','Close')}}</button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+
+  <!-- DEDICATED GARRISON & RESERVE MODAL WINDOW -->
+  <Teleport to="body">
+    <div v-if="manage" class="army-modal-backdrop" @click.self="manage=false">
+      <div class="army-modal-win" role="dialog" :aria-label="L('Garnizon & Yedek Yönetimi','Garrison & Reserve Management')">
+        <div class="am-head">
+          <b><Shield :size="16"/> {{L('Garnizon & Yedek Yönetimi','Garrison & Reserve Management')}}</b>
+          <span class="am-pill">{{ready}}/{{capacity}} {{translateText(armyScale.pluralLabel)}} · {{formatMen(ready * armyScale.menPerUnit)}} {{L('nefer','troops')}}</span>
+          <button type="button" class="am-x" @click="manage=false"><X :size="16"/></button>
+        </div>
+        <div class="gar-bar">
+          <div class="gar-meter"><i :style="{width:Math.min(100,100*ready/Math.max(1,capacity))+'%'}"/></div>
+          <small>{{L('Yedek:','Reserve:')}} <b>{{reserveCount}}</b> · {{L('Eğitimde:','Training:')}} <b>{{training.length}}</b></small>
+        </div>
+        <p class="ug-tip">{{L('Seviye kilitli birlikler yedekte bekler; yer açıldığında uygun yedekler otomatik katılır. İsterseniz aktif birlikleri yedekle değiştirebilir veya %50 iadeyle terhis edebilirsiniz.','Level-locked units wait in reserve and auto-join when capacity opens. Swap active squads with reserves or disband for a 50% refund.')}}</p>
+        <div class="am-scroll">
+          <div v-if="!types.some(v=>troops[v.id]||reserve?.[v.id])" class="gar-empty">
+            <Shield :size="24"/>
+            <span>{{L('Garnizonda ve yedekte henüz birlik yok. Kışladan birlik eğiterek ordunu kurabilirsin.','No active or reserve units yet. Train squads in the Barracks to build your army.')}}</span>
+          </div>
+          <div v-else class="gar-grid">
+            <div v-for="u in types.filter(v=>troops[v.id]||reserve?.[v.id])" :key="'gar_'+u.id" class="gar-card">
+              <div class="gar-card-top">
+                <b>{{translateText(u.name)}}</b>
+                <span class="ug-tier" :class="{elite:u.id>=5}">{{translateText(u.role)}}</span>
+              </div>
+              <div class="gar-counts">
+                <span><b>{{troops[u.id] || 0}}</b> {{L('aktif','active')}}</span>
+                <span><b>{{reserve?.[u.id] || 0}}</b> {{L('yedek','reserve')}}</span>
+                <span v-if="unitCaps && unitCaps[u.id] !== undefined">{{unitUsed(u.id)}}/{{unitCaps[u.id]}} {{L('sınır','cap')}}</span>
+              </div>
+              <div class="gar-card-foot">
+                <button v-if="troops[u.id]" type="button" class="gar-action" @click="emit('rotate',u.id)">
+                  {{(reserve||[]).some((n,j)=>n&&j!==u.id&&unlocked?.[j])?L('Yedekle Değiştir','Swap w/ Reserve'):L('1 Terhis · %50 İade','Disband 1 · 50% Refund')}}
+                </button>
+                <small v-else>{{translateText(u.unlockLabel)}}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="am-foot">
+          <button type="button" class="am-close-btn" @click="manage=false">{{L('Kapat','Close')}}</button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </div>
 </template>
 
@@ -262,22 +310,39 @@ const waiting = computed(() =>
 .capacity div{height:100%;background:#78d2b9}.capacity div+div{background:#edb861}
 .tier-tabs{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .tier-tabs button{padding:3px 8px;font-size:10.5px;border-radius:8px}
-.info-guide-btn{display:inline-flex;align-items:center;gap:3px;background:#103946;border:1px solid rgba(124,245,208,.48);color:#caffef;font-weight:800}
-.info-guide-btn.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);color:#261504;border-color:#fff2c0}
-.unit-guide-overlay{flex:1;min-height:0;overflow-y:auto;padding:7px 9px;border-radius:10px;background:#071d26;border:1px solid rgba(244,200,117,.55);display:grid;gap:6px;align-content:start}
-.ug-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.ug-head b{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#ffe4a0}
-.ug-x{padding:2px 5px;min-height:22px;border-radius:6px;background:rgba(255,255,255,.1)}
-.ug-tip{margin:0;font-size:10.5px;color:#9cf2d4;background:rgba(18,90,78,.28);border:1px solid rgba(114,234,196,.35);padding:4px 7px;border-radius:7px}
-.ug-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.ug-card{padding:5px 7px;border-radius:8px;background:#0c2934;border:1px solid #355e68;display:grid;gap:2px}
-.ug-card.locked{opacity:.65}
-.ug-top{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.ug-top b{font-size:11px;color:#ffe3a2}
-.ug-top span{font-size:9.5px;color:#8cf0c8;font-weight:700}
-.ug-stats{display:flex;flex-wrap:wrap;gap:6px;font-size:10px;color:#e8f6f2;font-weight:700}
-.ug-card small{font-size:9.5px;color:#a9ccc6;line-height:1.25}
-@media(max-width:560px){.ug-grid{grid-template-columns:1fr}}
+.info-guide-btn,.garrison-btn{display:inline-flex;align-items:center;gap:3px;background:#103946;border:1px solid rgba(124,245,208,.48);color:#caffef;font-weight:800;cursor:pointer}
+.garrison-btn{border-color:rgba(244,200,117,.5);color:#ffe4a8;background:#1a363c}
+.info-guide-btn.on,.garrison-btn.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);color:#261504;border-color:#fff2c0}
+.army-modal-backdrop{position:fixed;inset:0;z-index:120;background:rgba(3,14,19,.82);display:grid;place-items:center;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.army-modal-win{width:min(760px,100%);max-height:min(88vh,540px);display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:14px;background:linear-gradient(165deg,#0d2e38,#06181f 85%);border:1.5px solid rgba(244,200,117,.62);box-shadow:0 18px 46px rgba(0,0,0,.68);color:#edf8f4;overflow:hidden}
+.am-head{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.am-head b{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:#ffe6a8;margin-right:auto}
+.am-pill{padding:3px 8px;border-radius:999px;background:rgba(18,68,74,.75);border:1px solid rgba(124,245,208,.4);font-size:11px;font-weight:700;color:#c9fff0;white-space:nowrap}
+.am-x{width:28px;height:28px;padding:0;display:grid;place-items:center;border-radius:8px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:#fff2da;cursor:pointer;flex-shrink:0}
+.am-scroll{flex:1;min-height:0;overflow-y:auto;padding-right:2px}
+.am-foot{display:flex;justify-content:flex-end;flex-shrink:0}
+.am-close-btn{min-width:110px;padding:7px 16px;border-radius:9px;background:linear-gradient(135deg,#f8da96,#d7a04f);color:#2a1707;border:1px solid #fff2c4;font-weight:800;font-size:12px;cursor:pointer}
+.ug-tip{margin:0;font-size:11px;line-height:1.35;color:#a8f7dc;background:rgba(18,90,78,.3);border:1px solid rgba(114,234,196,.38);padding:6px 9px;border-radius:8px;flex-shrink:0}
+.ug-grid,.gar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ug-card,.gar-card{padding:8px 10px;border-radius:10px;background:#0b2833;border:1px solid #355e68;display:grid;gap:4px}
+.ug-card.locked{opacity:.68}
+.ug-top,.gar-card-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ug-top b,.gar-card-top b{font-size:12px;color:#ffe4a2}
+.ug-tier{font-size:9.5px;color:#8cf0c8;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(15,62,62,.85);border:1px solid rgba(124,245,208,.28);white-space:nowrap}
+.ug-tier.elite{color:#ffe494;background:rgba(98,58,12,.75);border-color:rgba(255,212,115,.45)}
+.ug-stats{display:flex;flex-wrap:wrap;gap:7px;font-size:10.5px;color:#e8f6f2;font-weight:700}
+.ug-stats span{display:inline-flex;align-items:center;gap:3px}
+.ug-card small{font-size:10px;color:#b4d6d0;line-height:1.3}
+.gar-bar{display:flex;align-items:center;gap:10px;flex-shrink:0;font-size:11px;color:#cdeae2}
+.gar-meter{flex:1;height:7px;border-radius:999px;background:#04151b;overflow:hidden;border:1px solid rgba(120,210,185,.25)}
+.gar-meter i{display:block;height:100%;background:linear-gradient(90deg,#44d4a8,#f5c96b)}
+.gar-counts{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:#c9e8e0}
+.gar-counts b{color:#ffe4a0}
+.gar-card-foot{display:flex;align-items:center;justify-content:flex-end}
+.gar-card-foot small{font-size:10px;color:#ffb499}
+.gar-action{padding:5px 10px;border-radius:8px;background:#204f55;color:#ffe4a4;border:1px solid #967544;font-size:11px;font-weight:700;cursor:pointer}
+.gar-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px 16px;text-align:center;color:#9cc7c3;font-size:12px}
+@media(max-width:560px){.ug-grid,.gar-grid{grid-template-columns:1fr}.am-pill{display:none}}
 .swipe-pill{cursor:pointer;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#0b242c;border:1px solid #355e63;color:#9fc9c7;white-space:nowrap}
 .swipe-pill.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);border-color:#fff2c0;color:#261504}
 

@@ -7,8 +7,8 @@ import { fleetStatus } from './game/naval45'
 import { L, translateText } from './game/i18n'
 import Ship45 from './Ship45.vue'
 
-const p = defineProps<{ s: any; now: number; keep: number; starterPortExempt?: boolean }>()
-const emit = defineEmits<{ close: []; port: [id: number]; design: [id: number]; select: [id: number]; repair: []; buildShip: [] }>()
+const p = defineProps<{ s: any; now: number; keep: number; starterPortExempt?: boolean; pendingTargetId?: number; pendingTargetName?: string }>()
+const emit = defineEmits<{ close: []; port: [id: number]; design: [id: number]; select: [id: number]; repair: []; buildShip: []; upgradeFleet: []; continueSiege: [id: number] }>()
 const tab = ref(0)
 
 // Group owned true-seafront districts strictly by Coastal Province (1 Port Per Province!)
@@ -55,6 +55,7 @@ const harbor = computed(() => (selected.value ? p.s.ports46[selected.value] || {
 const maxPort = computed(() => Math.max(0, ...coastalProvinces.value.map((x) => x.level)))
 const cost = computed(() => portCost46(harbor.value.level + 1))
 const fleet = computed(() => fleetStatus(p.s, maxPort.value))
+const nonTier3Count = computed(() => fleet.value.ships.filter((sh) => sh.kind < 2).length)
 const wait = (end: number) => {
   const n = Math.max(0, Math.ceil((end - p.now) / 1000))
   return Math.floor(n / 60) + L(' dk ', 'm ') + (n % 60) + L(' sn', 's')
@@ -90,6 +91,9 @@ const icons = [Coins, Wheat, Trees, Mountain]
   <div v-else class="fleet-ok">
     <Check :size="16"/>
     <span>{{L(`Filo sağlam ve deniz kuşatmasına hazır! (${fleet.count} × ${ships46[s.ship46]?.name})`,`Fleet intact and ready for naval siege! (${fleet.count} × ${translateText(ships46[s.ship46]?.name || '')})`)}}</span>
+    <button v-if="p.pendingTargetId" type="button" class="gold cont-siege-btn" @click="emit('continueSiege', p.pendingTargetId)">
+      ⚔️ {{L('Kuşatmaya Devam Et','Continue Siege')}} → {{p.pendingTargetName || ''}}
+    </button>
   </div>
 
   <div class="ship-cards70">
@@ -111,15 +115,21 @@ const icons = [Coins, Wheat, Trees, Mountain]
       <div class="cost46">
         <span v-for="(v,i) in fleet.repairCost" :key="i" :class="{poor:s.bag[i]<v}"><component :is="icons[i]" :size="14"/>{{v}}</span>
       </div>
-      <button class="gold" :disabled="!!s.march||!!s.war||fleet.repairCost.some((v,i)=>s.bag[i]<v)" @click="emit('repair')">
+      <button class="gold" :disabled="!!s.march?.sea45||!!s.march2?.sea45||!!s.war||fleet.repairCost.some((v,i)=>s.bag[i]<v)" @click="emit('repair')">
         <Wrench :size="15"/> {{L(`Filoyu Tamir Et (%${fleet.hullPct} → %100)`,`Repair Fleet (${fleet.hullPct}% → 100%)`)}}
+      </button>
+    </div>
+    <div v-if="nonTier3Count>0 && p.s.designs46?.includes(2)" class="act-box">
+      <small>{{L(`${nonTier3Count} adet düşük seviye gemi var. İstanbul seferi için tüm gemiler Sv. 3 Bombardıman Gemisi olmalı.`,`${nonTier3Count} lower-tier ship(s). İstanbul requires all ships to be Lv. 3 Bombardment Ships.`)}}</small>
+      <button class="gold" :disabled="!!s.march?.sea45||!!s.march2?.sea45||!!s.war" @click="emit('upgradeFleet')">
+        <Wrench :size="15"/> {{L(`Tüm Gemileri Sv. 3’e Yükselt (${nonTier3Count})`,`Upgrade All to Lv. 3 (${nonTier3Count})`)}}
       </button>
     </div>
     <div v-if="fleet.count<fleet.maxSlots" class="act-box">
       <div class="cost46">
         <span v-for="(v,i) in fleet.buildCost" :key="i" :class="{poor:s.bag[i]<v}"><component :is="icons[i]" :size="14"/>{{v}}</span>
       </div>
-      <button class="on" :disabled="!!s.march||!!s.war||fleet.buildCost.some((v,i)=>s.bag[i]<v)" @click="emit('buildShip')">
+      <button class="on" :disabled="!!s.march?.sea45||!!s.march2?.sea45||!!s.war||fleet.buildCost.some((v,i)=>s.bag[i]<v)" @click="emit('buildShip')">
         <Plus :size="15"/> {{L(`Yeni ${ships46[s.ship46]?.name} İnşa Et (${fleet.count}/${fleet.maxSlots})`,`Build New ${translateText(ships46[s.ship46]?.name || '')} (${fleet.count}/${fleet.maxSlots})`)}}
       </button>
     </div>
@@ -183,7 +193,8 @@ button{display:flex;align-items:center;justify-content:center;gap:5px;background
 .on,.gold,section>button,.ships46 button{background:#dfb66f;color:#17303b;border-color:#f4d89d}button:disabled{opacity:.55}
 .fleet-tab70{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px}
 .fleet-warn{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:rgba(168,46,46,.32);border:1px solid #ff9c87;color:#ffe4dc;font-size:12.5px;font-weight:600}
-.fleet-ok{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:10px;background:rgba(34,126,96,.3);border:1px solid #6ae6b8;color:#e6fff5;font-size:12.5px;font-weight:600}
+.fleet-ok{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 11px;border-radius:10px;background:rgba(34,126,96,.3);border:1px solid #6ae6b8;color:#e6fff5;font-size:12.5px;font-weight:600}
+.cont-siege-btn{margin-left:auto;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;white-space:nowrap}
 .ship-cards70{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:8px}
 .ship-unit70{background:#0d2c3a;border:1px solid #487382;border-radius:11px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .ship-unit70.dmg{border-color:#ff8f74;background:#281e24}

@@ -18,17 +18,27 @@ const error = ref('')
 
 const featuredProvinces = [58, 38, 44, 46, 28, 1]
 
+function difficultyMeta(count: number) {
+  if (count <= 6) return { key: 'easy', dot: '🟢', label: L('Kolay', 'Easy'), bonus: L('Standart başlangıç (9 Azap)', 'Standard start (9 Azap)') }
+  if (count <= 12) return { key: 'normal', dot: '🟡', label: L('Normal', 'Normal'), bonus: L('+1 Sandık · +30 Altın/Erzak · +20 Odun/Taş', '+1 Chest · +30 Gold/Food · +20 Wood/Stone') }
+  if (count <= 19) return { key: 'hard', dot: '🟠', label: L('Zor', 'Hard'), bonus: L('+2 Azap · +2 Sandık · +70 Altın · +60 Erzak', '+2 Azap · +2 Chests · +70 Gold · +60 Food') }
+  return { key: 'extreme', dot: '🔴', label: L('Çok zor', 'Very Hard'), bonus: L('+4 Azap · +3 Sandık · +120 Altın · 15 dk Talim', '+4 Azap · +3 Chests · +120 Gold · 15m Drill') }
+}
+
 const availableProvinces = computed(() =>
   groups
     .filter((g) => g.id !== 34 && g.ids.length > 0)
     .map((g) => {
       const startId = g.ids.find((id) => !provinceCenterSet.has(id)) || g.ids[0]
       const capDistrict = all.find((d) => d.id === startId)!
+      const count = g.ids.length
       return {
         id: g.id,
         name: g.name,
         districtId: capDistrict.id,
         districtName: capDistrict.name,
+        districtCount: count,
+        diff: difficultyMeta(count),
         km: distance(capDistrict.id, istanbulId),
       }
     })
@@ -108,6 +118,11 @@ function submit() {
           <em v-if="previewName" class="setup-preview"><ShieldCheck :size="13" /> {{ previewName }}</em>
         </label>
 
+        <div v-if="chosen" class="setup-diff-card" :class="'diff-' + chosen.diff.key">
+          <b>{{ chosen.diff.dot }} {{ chosen.name }} — {{ chosen.diff.label }} ({{ chosen.districtCount }} {{ L('ilçe', 'districts') }})</b>
+          <span>{{ chosen.diff.bonus }}</span>
+        </div>
+
         <div class="setup-info">
           <span><Sparkles :size="13" /> {{ L('Kayıt cihazında saklanır; dilediğinde Bulut / Play / Apple hesabına bağlayabilirsin.', 'Saved on your device; optionally link Cloud, Google Play, or Apple anytime.') }}</span>
         </div>
@@ -137,7 +152,8 @@ function submit() {
             @click="selectedProvince = p.id; playSfx('click')"
           >
             <span class="city-title"><Castle :size="12" /> <b>{{ p.name }}</b></span>
-            <small>{{ p.districtName }} · {{ p.km }} km</small>
+            <small>{{ p.districtName }} · {{ p.districtCount }} {{ L('ilçe', 'dist.') }} · {{ p.km }} km</small>
+            <em class="diff-pill" :class="'diff-' + p.diff.key">{{ p.diff.dot }} {{ p.diff.label }}</em>
           </button>
         </div>
       </div>
@@ -283,6 +299,34 @@ function submit() {
   color: #b7d6ce;
 }
 .setup-info span { display: flex; align-items: flex-start; gap: 6px; }
+.setup-diff-card {
+  display: grid;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 32, 38, 0.88);
+  font-size: var(--fs-2xs);
+  line-height: 1.3;
+}
+.setup-diff-card b { font-size: var(--fs-xs); }
+.setup-diff-card.diff-easy { border-color: rgba(84, 224, 152, 0.45); color: #bff7da; }
+.setup-diff-card.diff-normal { border-color: rgba(246, 210, 96, 0.48); color: #ffefb8; }
+.setup-diff-card.diff-hard { border-color: rgba(255, 160, 86, 0.5); color: #ffdbb8; }
+.setup-diff-card.diff-extreme { border-color: rgba(255, 108, 108, 0.55); color: #ffd1d1; }
+.diff-pill {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  margin-top: 1px;
+}
+.diff-pill.diff-easy { color: #7ef0b5; }
+.diff-pill.diff-normal { color: #ffe07e; }
+.diff-pill.diff-hard { color: #ffb36e; }
+.diff-pill.diff-extreme { color: #ff8e8e; }
 .setup-err { margin: 0; font-size: var(--fs-xs); font-weight: 700; color: #ff9c86; line-height: 1.3; }
 .setup-go {
   width: 100%;

@@ -1,4 +1,4 @@
-// Progressive Rank, Unit Unlocks, Per-Castle Discoveries & 7-Stage Epic Istanbul Conquest Chain
+// Progressive Rank, Unit Unlocks, Per-Castle Discoveries & 8-Stage Epic Istanbul Conquest Chain
 import { ARMY_ROSTER, isTroopUnlocked } from './roster26'
 import { L, translateText } from './i18n'
 
@@ -88,11 +88,11 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 2,
     kind: 'prep',
     title: '2. En Son Seviye Donanma Görevi',
-    subtitle: 'Liman Sv. 3’ü kur, Bombardıman Gemisi planını aç ve en az 4 hasarsız gemiyle filonu tamamla',
+    subtitle: 'İstanbul dışındaki 26 kıyı ilinin tamamında Liman Sv. 3 kur; en az 26 hasarsız Sv. 3 Bombardıman Gemisi hazırla',
     effect: 'Haliç çıkarma ve deniz bombardımanı kilidi açılır',
     minKeep: 72,
     minProvinces: 72,
-    minShips: 4,
+    minShips: 26,
     cost: [1600, 1000, 2000, 1400],
   },
   {
@@ -100,11 +100,11 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 3,
     kind: 'prep',
     title: '3. Gemileri Karadan Haliç’e İndirme',
-    subtitle: 'Beyoğlu/Pera sırtlarından yağlı kızaklarla en az 4 gemilik donanmayı karadan Haliç sularına indir',
+    subtitle: 'Beyoğlu/Pera sırtlarından yağlı kızaklarla 41 adet hasarsız Sv. 3 Bombardıman Gemisini karadan Haliç sularına indir',
     effect: 'Karadan kızak rotası açılır · İstanbul sur direnci −%15',
     minKeep: 76,
     minProvinces: 76,
-    minShips: 4,
+    minShips: 41,
     cost: [2000, 1200, 2400, 1600],
   },
   {
@@ -151,12 +151,12 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 7,
     kind: 'battle',
     title: '7. 2. İç Kalenin (Haliç / Blakhernai) Fethi',
-    subtitle: '5+ gemilik Haliç donanması ve 5 çeşit dengeli orduyla 2. İç Kale tabyalarını düşür',
+    subtitle: '26+ hasarsız Sv. 3 gemilik Haliç donanması ve 5 çeşit dengeli orduyla 2. İç Kale tabyalarını düşür',
     effect: 'Son iç kalede dev gedikler açılır · Fatih yolu hazır',
     minKeep: 80,
     minProvinces: 80,
     minMen: 260000,
-    minShips: 5,
+    minShips: 26,
     minDiversity: 5,
     cost: [3800, 2600, 3000, 3400],
   },
@@ -165,12 +165,12 @@ export const ISTANBUL_STAGES: IstanbulMilestone[] = [
     step: 8,
     kind: 'battle',
     title: '8. Gedikler Açılmış Son İç Kale — Kostantiniyye Fethi',
-    subtitle: '300.000+ kişilik 5 çeşit dengeli ordu ve 5+ gemilik filoyla gir; zafer son stratejine bağlıdır!',
+    subtitle: '300.000+ kişilik 5 çeşit dengeli ordu ve 26+ hasarsız Sv. 3 gemilik filoyla gir; zafer son stratejine bağlıdır!',
     effect: '81. Fetih tamamlanır · Oran gösterilmez, zafer son taktiğe bağlı!',
     minKeep: 80,
     minProvinces: 80,
     minMen: 300000,
-    minShips: 5,
+    minShips: 26,
     minDiversity: 5,
     cost: [4500, 3200, 3600, 4000],
   },

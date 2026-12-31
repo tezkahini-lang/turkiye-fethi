@@ -31,9 +31,9 @@ export const MEDALS_44: MedalDef[] = [
   { id: 10, name: 'Tarih Âlimi', desc: 'Tarih Meydanı’nda 15 soruyu doğru bil', icon: 'book', need: 15, chests: 2, gold: 140, progress: (s) => s.record44?.quizRight || 0 },
   { id: 11, name: 'Kaptan-ı Derya', desc: '3 deniz muharebesi veya kıyı kuşatması kazan', icon: 'ship', need: 3, chests: 2, gold: 160, progress: (s) => s.record44?.navalWins || 0 },
   { id: 12, name: 'Yenilmez Ordu', desc: 'Üst üste 5 kuşatma zaferi serisi yakala', icon: 'flame', need: 5, chests: 1, gold: 120, progress: (s) => Math.max(s.wins || 0, s.record44?.bestStreak || 0) },
-  { id: 13, name: 'İstanbul Yolcusu', desc: 'İstanbul’un 7 fetih görevinden 4’ünü tamamla', icon: 'crown', need: 4, chests: 3, gold: 350, progress: (_s, fatihDone) => fatihDone },
+  { id: 13, name: 'İstanbul Yolcusu', desc: 'İstanbul’un 8 fetih görevinden 4’ünü tamamla', icon: 'crown', need: 4, chests: 3, gold: 350, progress: (_s, fatihDone) => fatihDone },
 
-  // NEW 14 MEDALS (14..27) — 7 Regions, Istanbul 7-Stage, Fleet, Islands, Ambush, Massive Army!
+  // NEW 14 MEDALS (14..27) — 7 Regions, Istanbul 8-Stage, Fleet, Islands, Ambush, Massive Army!
   { id: 14, name: 'Karadeniz Fatihi', desc: 'Karadeniz Bölgesi’ndeki tüm 18 ili fethet (+%8 Savunma)', icon: 'crown', need: regionNeed('karadeniz'), chests: 4, gold: 420, progress: (s) => regionDone(s, 'karadeniz') },
   { id: 15, name: 'İç Anadolu Fatihi', desc: 'İç Anadolu Bölgesi’ndeki tüm 13 ili fethet (+%8 Savunma)', icon: 'crown', need: regionNeed('ic_anadolu'), chests: 3, gold: 380, progress: (s) => regionDone(s, 'ic_anadolu') },
   { id: 16, name: 'Ege Fatihi', desc: 'Ege Bölgesi’ndeki tüm 8 ili fethet (+%8 Savunma)', icon: 'crown', need: regionNeed('ege'), chests: 3, gold: 320, progress: (s) => regionDone(s, 'ege') },
@@ -47,5 +47,5 @@ export const MEDALS_44: MedalDef[] = [
   { id: 24, name: 'Sınır Bekçisi', desc: 'Sınır baskınlarında 10 kez düşmanı püskürt', icon: 'shield', need: 10, chests: 2, gold: 220, progress: (s) => s.record44?.defended || 0 },
   { id: 25, name: 'Pusu Atlatan', desc: 'Düşman pususuna rağmen seferi zaferle tamamla', icon: 'swords', need: 1, chests: 2, gold: 150, progress: (s) => s.record44?.ambushSurvived || 0 },
   { id: 26, name: 'Büyük Ordu Serdarı', desc: 'Aynı anda 100.000+ nefer gücünde ordu kur', icon: 'swords', need: 100000, chests: 3, gold: 400, progress: (s) => Math.max(s.record44?.maxMen || 0, headcountOf((s.troops || []).reduce((a: number, b: number) => a + b, 0), s.levels?.keep || 1)) },
-  { id: 27, name: 'Kostantiniyye Fatihi', desc: 'İstanbul’un 7 aşamalı büyük fethini tamamla (300.000+ Ordu)', icon: 'crown', need: 7, chests: 8, gold: 1000, progress: (_s, fatihDone) => fatihDone },
+  { id: 27, name: 'Kostantiniyye Fatihi', desc: 'İstanbul’un 8 aşamalı büyük fethini tamamla (300.000+ Ordu)', icon: 'crown', need: 8, chests: 8, gold: 1000, progress: (_s, fatihDone) => fatihDone },
 ]

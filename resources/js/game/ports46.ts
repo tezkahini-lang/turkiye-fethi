@@ -32,6 +32,10 @@ const names: Record<number, string[]> = {
 }
 
 export const PORT_PROVINCES = new Set(Object.keys(names).map(Number))
+// Coastal provinces outside İstanbul (26 total) required at Harbor Lv. 3 for the İstanbul naval stage
+export const NON_IST_PORT_PROVINCES = [...PORT_PROVINCES].filter((id) => id !== 34)
+export const REQUIRED_IST_PORTS = NON_IST_PORT_PROVINCES.length
+export const HALIC_OVERLAND_SHIPS = 41
 // Starting provinces containing island districts that require Harbor Lv. 1 at Keep Lv. 0 to prevent softlock!
 export const ISLAND_LOCKED_START_PROVINCES = new Set([10, 17])
 export const isPortProvince = (provinceId: number) => PORT_PROVINCES.has(provinceId)
