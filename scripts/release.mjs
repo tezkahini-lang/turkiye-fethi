@@ -26,6 +26,8 @@ const ROOT = path.resolve(__dirname, '..')
 const RELEASE_JSON = path.join(ROOT, 'release.json')
 const PKG_JSON = path.join(ROOT, 'package.json')
 const TAURI_JSON = path.join(ROOT, 'src-tauri', 'tauri.conf.json')
+const WORKER_INDEX = path.join(ROOT, 'cloud-worker', 'src', 'index.ts')
+const WORKER_PKG = path.join(ROOT, 'cloud-worker', 'package.json')
 const GRADLE_PROPS = path.join(ROOT, 'android', 'gradle.properties')
 const GAMES_XML = path.join(ROOT, 'android', 'phone', 'src', 'main', 'res', 'values', 'games.xml')
 const KEYSTORE = path.join(ROOT, '.local', 'akin.p12')
@@ -177,6 +179,21 @@ if (fs.existsSync(TAURI_JSON)) {
   if (tauri.version !== semver) {
     tauri.version = semver
     fs.writeFileSync(TAURI_JSON, JSON.stringify(tauri, null, 2) + '\n', 'utf8')
+  }
+}
+if (fs.existsSync(WORKER_INDEX)) {
+  const wSrc = fs.readFileSync(WORKER_INDEX, 'utf8')
+  const wNext = wSrc.replace(
+    /(service:\s*'turkiye-fethi-cloud',\s*version:\s*')[^']+(')/,
+    `$1${meta.versionName}$2`
+  )
+  if (wNext !== wSrc) fs.writeFileSync(WORKER_INDEX, wNext, 'utf8')
+}
+if (fs.existsSync(WORKER_PKG)) {
+  const wPkg = JSON.parse(fs.readFileSync(WORKER_PKG, 'utf8'))
+  if (wPkg.version !== semver) {
+    wPkg.version = semver
+    fs.writeFileSync(WORKER_PKG, JSON.stringify(wPkg, null, 2) + '\n', 'utf8')
   }
 }
 

@@ -397,7 +397,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return reply({ ok: true, service: 'turkiye-fethi-cloud', version:'0.98', rewardLedger: 1, now: Date.now() })
+      return reply({ ok: true, service: 'turkiye-fethi-cloud', version: '1.0.8', rewardLedger: 1, now: Date.now() })
     }
 
     if (url.pathname === '/api/akin/rankings' && req.method === 'GET') {
