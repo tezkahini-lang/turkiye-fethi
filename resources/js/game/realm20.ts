@@ -52,7 +52,7 @@ export const factions=[
 export const RAID_INTERVAL_MS=3600000
 export const RAID_JOIN_WINDOW_MS=5*60*1000
 export type Raid={bot:number,id:number,end:number,strength:number,sourceName?:string,startedAt?:number}
-export type Realm={lands:number[][],next:number,turn:number,attackAt:number,raid:Raid|null,log:string[],botIdleCapScore?:number,lastActiveAt?:number}
+export type Realm={lands:number[][],next:number,turn:number,attackAt:number,raid:Raid|null,log:string[],botIdleCapScore?:number,lastActiveAt?:number,eliminated?:number[]}
 export type PlayerActivity={active:boolean,playerScore:number,lastActiveAt:number,firstProvinceConquered?:boolean}
 export function nextHourMark(ms:number){
  // Align attacks to the hour.
@@ -149,19 +149,52 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
     anyBotCapped=true
     return
    }
-   const canRaid=r.turn%4===i
-   const frontier=new Set<number>()
-   for(const id of ids)for(const t of around.get(id)!)if(!avoid.has(t)&&(!holders.has(t)||canRaid&&holders.get(t)!==i))frontier.add(t)
-   // Kehribar (Ankara) alternates expanding toward the player's Anatolian frontier so eastern/central players also face live rival pressure!
+   const unclaimed:number[]=[]
+   const rivalBorder:number[]=[]
+   for(const id of ids){
+    for(const t of around.get(id)!){
+     if(avoid.has(t))continue
+     const holder=holders.get(t)
+     if(holder===undefined)unclaimed.push(t)
+     else if(holder!==i)rivalBorder.push(t)
+    }
+   }
+   // Dynamic bot-vs-bot warfare: claim unclaimed castles first; once none border (or on strategic war turns), contest rival castles!
+   const strategicWarTurn=unclaimed.length===0||(r.turn%2===i%2&&rivalBorder.length>0)
    const seekTarget=(i===3&&r.turn%2===1&&capital)?capital:istanbul
-   const score=(id:number)=>distance(id,seekTarget)+(seekTarget===istanbul&&district(id).province_id===34?-150:0)+(holders.has(id)?25:0)
+   const scoreUnclaimed=(id:number)=>distance(id,seekTarget)+(seekTarget===istanbul&&district(id).province_id===34?-150:0)
+   const scoreRival=(id:number)=>{
+    const owner=holders.get(id)!
+    const ownerSize=r.lands[owner]?.length||1
+    // Prefer weaker rival beyliks, smaller border districts, and castles closer to strategic target
+    return distance(id,seekTarget)*0.6+Math.min(180,ownerSize*1.2)+(district(id).area*0.02)+(seekTarget===istanbul&&district(id).province_id===34?-140:0)
+   }
+   const pool=strategicWarTurn&&rivalBorder.length?(unclaimed.length&&r.turn%3!==i%3?unclaimed:rivalBorder):unclaimed
+   if(!pool.length)return
    let best=Infinity,target=0
-   for(const t of frontier){const v=score(t);if(v<best){best=v;target=t}}
+   for(const t of pool){
+    const v=holders.has(t)?scoreRival(t):scoreUnclaimed(t)
+    if(v<best){best=v;target=t}
+   }
    if(!target)return
    const owner=holders.get(target)
-   if(owner!==undefined)r.lands[owner].splice(r.lands[owner].indexOf(target),1)
+   if(owner!==undefined){
+    const owArr=r.lands[owner]
+    const rmIdx=owArr.indexOf(target)
+    if(rmIdx>=0)owArr.splice(rmIdx,1)
+    if(owArr.length===0){
+     if(!Array.isArray(r.eliminated))r.eliminated=[]
+     if(!r.eliminated.includes(owner)){
+      r.eliminated.push(owner)
+      eventLog(r,'⚔️ '+factions[owner].name+' Beyliği tarihten silindi! ('+factions[i].name+' son kalesi '+district(target).name+'’i ele geçirdi)')
+     }
+    }else if(n===turns-1){
+     eventLog(r,factions[i].name+' • '+factions[owner].name+' elinden '+district(target).name+' aldı')
+    }
+   }else if(n===turns-1&&i===r.turn%4){
+    eventLog(r,factions[i].name+' • '+district(target).name+' alındı')
+   }
    ids.push(target);holders.set(target,i)
-   if(n===turns-1&&i===r.turn%4)eventLog(r,factions[i].name+' • '+district(target).name+' alındı')
    if(isIdleCapped&&(ids.length>=maxBotCastles||botConquestScore(ids)>=maxBotScore)){
     anyBotCapped=true
    }

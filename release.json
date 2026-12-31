@@ -1,11 +1,11 @@
 {
-  "versionName": "1.0.6",
-  "versionCode": 105,
-  "releaseDate": "2026-12-30",
+  "versionName": "1.0.7",
+  "versionCode": 106,
+  "releaseDate": "2026-12-31",
   "notes": [
-    "Atlı elçi animasyonu eklendi: gidiş, 3 sn görüşme ve dönüş.",
-    "Elçi döndüğünde teklif veya savaş kararı açıkça gösteriliyor.",
-    "Altınla il alma bedeli depo kapasitesinin %60’ı olarak yenilendi.",
-    "Her oyuncuya özel 4 Anadolu il merkezi, 24 sa teklif ve kalıcı ret."
+    "Kademeli il sınırı (+5 → +1), aşırı fetih direnci ve 20 günlük İç Kale.",
+    "Kademeli yapı açılışı (Kale−2 başlangıç) ve maks. 2 sv. fark şartı.",
+    "Savaş ve savunma ekranlarında asker ve ipucu bildirimleri gizlendi.",
+    "Bilgi çubuğu (30 sn/5 dk), bot savaşları ve günlük altın devri eklendi."
   ]
 }

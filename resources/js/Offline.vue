@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {computed,ref,reactive,provide,watch} from 'vue'
-import {Film,UserRound,BatteryCharging,Play,Landmark,Shield,ShieldCheck,Users,Hammer,Clock3,Flag,MapPin,Castle,Map as Atlas,Swords,Gift,Coins,Wheat,Mountain,TreePine,Volume2,VolumeX,Music,Bell,ChevronRight,Crown,ScrollText,Sparkles,Lock,Check,X,Ship,Flame,Award,HelpCircle,Trophy,ShoppingBag,AlertTriangle,Anchor,Settings} from 'lucide-vue-next'
+import {Film,UserRound,BatteryCharging,Play,Landmark,Shield,ShieldCheck,Users,Hammer,Clock3,Flag,MapPin,Castle,Map as Atlas,Swords,Gift,Coins,Wheat,Mountain,TreePine,Volume2,VolumeX,Music,Bell,ChevronRight,Crown,ScrollText,Sparkles,Lock,Check,X,Ship,Flame,Award,HelpCircle,Trophy,ShoppingBag,AlertTriangle,Anchor,Settings,Info} from 'lucide-vue-next'
 import {banner,classes,grant43,star} from './game/banners43'
 import CastleScene from './CastleScene.vue'
 import Battlefield from './Battlefield.vue'
 import {playSfx,playVoice,unlockAudio,toggleSound,soundEnabled,musicEnabled,toggleMusic,audioPrefs,toggleAudioPref,setMusicMode,setWeatherAudio,motionPaused,toggleMotion,syncMotionAttribute} from './game/fx'
 import {MEDALS_44} from './game/medals44'
 import {nextEnemyCastlePosture,nextEnemyRaidIntent,evaluateAttackTactic,evaluateDefenseTactic} from './game/tactics57'
-import {campaign,theater,fronts} from './game/campaign42'
+import {campaign,theater,fronts,maxAllowedProvinces,requiredKeepForProvince,keepGapDefensePct} from './game/campaign42'
 import {all,district,province,edges,home,groups,provinceCenterByProvince,provinceCenterSet,advance,newRealm,nextHourMark,RAID_JOIN_WINDOW_MS,eventLog,factions,fort,distance,around,isSeaOnly,routeCrossesEnemy,istanbulId} from './game/realm20'
 import {cloud,saveKey,remember,here,action,alerts,rewardRequest93,checkStore93} from './game/cloud22'
 import {RANKS,getRank,ISTANBUL_STAGES,istanbulReady,istanbulPrepsCount,rollCastleDiscovery,makeUnitUnlockDiscovery,type CastleDiscovery,type IstanbulMilestone} from './game/progression22'
@@ -55,17 +55,24 @@ const sites:Record<string,string[]>={
  farm:['Tarla','Erzak +3/dk'],
  house:['Konak','Nüfus +8 · Güç +%2 · Ordu kapasitesi +1'],
  quarry:['Taş ocağı','Taş +3/dk'],
- mill:['Kereste','Odun +3/dk (Kale Sv. 2)'],
- barn:['Ambar','Depolama +1 saat (Kale Sv. 2)'],
- mint:['Darphane','Altın +3/dk (Kale Sv. 3)'],
- fence:['Hisar çiti','Savunma ve zırh artar (Kale Sv. 3)'],
- wind:['Değirmen','Erzak +4/dk (Kale Sv. 4)'],
- market:['Pazar','Altın ve odun +2/dk (Kale Sv. 5)'],
- mine:['Maden','Taş +4/dk (Kale Sv. 6)']
+ mill:['Kereste','Odun +3/dk (Kale Sv. 2 · Sv. 1 başlar)'],
+ fence:['Hisar çiti','Savunma ve zırh artar (Kale Sv. 3 · Sv. 1 başlar)'],
+ barn:['Ambar','Depolama +1 saat (Kale Sv. 4 · Sv. 2 başlar)'],
+ mint:['Darphane','Altın +3/dk (Kale Sv. 5 · Sv. 3 başlar)'],
+ wind:['Değirmen','Erzak +4/dk (Kale Sv. 6 · Sv. 4 başlar)'],
+ market:['Pazar','Altın ve odun +2/dk (Kale Sv. 7 · Sv. 5 başlar)'],
+ mine:['Maden','Taş +4/dk (Kale Sv. 8 · Sv. 6 başlar)']
 }
+// 3 starter buildings at Keep Lv.1, then +1 alternating production/defense/economy building per Keep level!
 const siteMinKeep:Record<string,number>={
  keep:1,farm:1,house:1,quarry:1,
- mill:2,barn:2,mint:3,fence:3,wind:4,market:5,mine:6
+ mill:2,fence:3,barn:4,mint:5,wind:6,market:7,mine:8
+}
+// Newly unlocked buildings start 2 levels below their unlock Keep level (minimum Lv.1) so they never block Keep upgrades on unlock!
+function siteStartLevel(key:string):number{
+ const minK=siteMinKeep[key]||1
+ if(key==='keep'||minK<=1)return 0
+ return Math.max(1,minK-2)
 }
 const materials=[Coins,Wheat,TreePine,Mountain]
 const materialMeta=computed(()=>[
@@ -128,6 +135,7 @@ const uprisingAlert=ref<UprisingTickEvent|null>(null)
 const diplomacyModal=ref<{outcome:EnvoyOutcome,paid:number[],crownedNow:boolean,totalDiplomatic:number}|null>(null)
 const goldBuyoutModal=ref<(EnvoyOutcome&{expiresAt?:number})|null>(null)
 const envoyReturnModal=ref<{id:number,targetName:string,provinceName:string,headline:string,message:string}|null>(null)
+const botBribeModal=ref<{id:number,castleName:string,provinceName:string,rivalName:string,lootSummary:string,count:number,lostCount:number}|null>(null)
 const chestAnim=ref<{id:number,rewards:[number,number,number,number],batchCount?:number}|null>(null)
 const fatihFinaleOpen=ref(false)
 const tourOpen=ref(false)
@@ -203,6 +211,7 @@ const defaults={
  regionsAwarded:[] as string[],
  envoys:[] as number[],envoyExpiry:{} as Record<number,number>,envoyTrip:null as EnvoyTrip|null,
  buyoutSeed:'',buyoutRejected:[] as number[],goldBuyoutOffers:{} as Record<number,EnvoyOutcome&{expiresAt:number}>,
+ botBuyoutsCount:0,nextBotBribeAt:0,
  scoutedIds:[] as number[],scoutTargetId:0,
  refCode:genRefCode(),invitedCount:0,claimedRef:false,spoilsDoubled:false,chestsEarned:0,
  allyShield:0,istanbul:0,cache:0,expedition:{route:0,end:0,day:0},wins:0,weekly:0,week:0,
@@ -283,6 +292,8 @@ function migrate(v:any){
   }
  }
  state.goldBuyoutOffers=cleanOffers
+ state.botBuyoutsCount=Math.max(0,Math.trunc(Number(v?.botBuyoutsCount)||0))
+ state.nextBotBribeAt=Number.isFinite(Number(v?.nextBotBribeAt))?Math.max(0,Number(v.nextBotBribeAt)):0
  const rawExp=(v?.envoyExpiry&&typeof v.envoyExpiry==='object')?v.envoyExpiry:{}
  const expMap:Record<number,number>={}
  const migNow=Date.now()
@@ -580,9 +591,12 @@ const l=s.levels
 function alignBuildings(){
  for(const key of Object.keys(sites)){
   if(key==='keep')continue
-  const saved=Math.max(s.stored42[key]||0,l[key])
-  const ceiling=l.keep>=siteMinKeep[key]?l.keep:0
-  l[key]=Math.min(saved,ceiling)
+  const minK=siteMinKeep[key]||1
+  const unlocked=l.keep>=minK
+  const saved=Math.max(s.stored42[key]||0,l[key]||0)
+  const ceiling=unlocked?l.keep:0
+  const floor=unlocked?siteStartLevel(key):0
+  l[key]=unlocked?Math.min(ceiling,Math.max(saved,floor)):0
   if(saved>ceiling)s.stored42[key]=saved
   else delete s.stored42[key]
  }
@@ -769,7 +783,13 @@ function selectCommander(id:number){
 }
 const duration=computed(()=>{
  const n=l[site.value]
- return Math.round((site.value==='keep'?5:2)*1.72**Math.min(n,7)*1.021**Math.max(0,n-7))*60000*(1-boost43(6))
+ if(site.value==='keep'){
+  // ~20-day active conquest curve: raw 0->80 = 604.3h (25.2d); with daily speedups ~20.1d
+  // Lv.0->7 brisk (5->140m), Lv.8->80 smooth linear (2.5h->13.7h)
+  const mins=n<=0?5:n<=7?Math.round(5*(1.61**n)):Math.min(840,Math.round(140+(n-7)*9.5))
+  return mins*60000*(1-boost43(6))
+ }
+ return Math.round(2*1.72**Math.min(n,7)*1.021**Math.max(0,n-7))*60000*(1-boost43(6))
 })
 function spanTime(ms:number){
  const m=Math.ceil(ms/60000)
@@ -787,13 +807,39 @@ function syncPermits(){
 function syncScore(){
  s.points=computeGeneralScore(s)
 }
-const blocked=computed(()=>jobs.value[site.value]?'İş sürüyor':lockedSites.value[site.value]?'İç Kale Sv. '+siteMinKeep[site.value]+' gerekli':l[site.value]>=81?'Son seviye':site.value==='keep'&&keepPermits.value<=0?(l.keep===0?'İlk ili fethet':'İl fethet'):site.value!=='keep'&&l[site.value]>=l.keep?'İç Kale Sv. '+(l.keep+1)+' gerekli':s.jobs.length>=workers.value?'İşçiler meşgul':'')
+const KEEP_MATERIAL_MAX_GAP=2
+const keepMinMaterialLevel=computed(()=>Math.max(0,l.keep-KEEP_MATERIAL_MAX_GAP))
+const keepLaggingBuildings=computed(()=>{
+ const req=keepMinMaterialLevel.value
+ if(req<=0)return []
+ return Object.keys(sites)
+  .filter(k=>k!=='keep'&&l.keep>=(siteMinKeep[k]||1)&&(l[k]||0)<req)
+  .map(k=>({id:k,name:sites[k][0],cur:l[k]||0,req}))
+  .sort((a,b)=>a.cur-b.cur||a.id.localeCompare(b.id))
+})
+const blocked=computed(()=>{
+ if(jobs.value[site.value])return L('İş sürüyor','In progress')
+ if(lockedSites.value[site.value])return L('İç Kale Sv. '+siteMinKeep[site.value]+' gerekli','Keep Lv. '+siteMinKeep[site.value]+' required')
+ if(l[site.value]>=81)return L('Son seviye','Max level')
+ if(site.value==='keep'&&keepPermits.value<=0)return l.keep===0?L('İlk ili fethet','Conquer 1st province'):L('İl fethet','Conquer a province')
+ if(site.value==='keep'&&keepLaggingBuildings.value.length){
+  const first=keepLaggingBuildings.value[0]
+  return L(`Önce ${first.name} Sv. ${first.req} gerekli (maks. ${KEEP_MATERIAL_MAX_GAP} sv. fark)`,`Need ${translateText(first.name)} Lv. ${first.req} first (max ${KEEP_MATERIAL_MAX_GAP}-lv gap)`)
+ }
+ if(site.value!=='keep'&&l[site.value]>=l.keep)return L('İç Kale Sv. '+(l.keep+1)+' gerekli','Keep Lv. '+(l.keep+1)+' required')
+ if(s.jobs.length>=workers.value)return L('İşçiler meşgul','Workers busy')
+ return ''
+})
 const nextBuildSuggestion=computed(()=>{
  if(l.keep===0){
   if(keepPermits.value>0){
    return {siteId:'keep',action:'focus' as const,text:L('Öneri: İç Kale’yi Sv. 0 → 1 yükselt! Ardından Tarla, Konak ve Taş Ocağı açılır.','Suggestion: Upgrade Keep Lv. 0 → 1 first to unlock Farm, House, and Quarry!')}
   }
   return {siteId:'keep',action:'targets' as const,text:L('Öneri: İlk ilini fethederek İç Kale Sv. 0 → 1 yükseltme hakkını aç!','Suggestion: Conquer your 1st province to unlock the Keep Lv. 0 → 1 upgrade!')}
+ }
+ if(keepLaggingBuildings.value.length){
+  const first=keepLaggingBuildings.value[0]
+  return {siteId:first.id,action:'focus' as const,text:L(`Öneri: İç Kale yükseltmesi için önce ${first.name} yapısını Sv. ${first.cur} → ${first.req} yükselt (maks. ${KEEP_MATERIAL_MAX_GAP} sv. fark).`,`Suggestion: Raise ${translateText(first.name)} Lv. ${first.cur} → ${first.req} to unlock Keep upgrade (max ${KEEP_MATERIAL_MAX_GAP}-lv gap).`)}
  }
  if(keepPermits.value>0&&!jobs.value.keep){
   return {siteId:'keep',action:'focus' as const,text:L(`Öneri: İç Kale’yi Sv. ${l.keep} → ${l.keep+1} yükselt (${keepPermits.value} hak hazır).`,`Suggestion: Upgrade Keep Lv. ${l.keep} → ${l.keep+1} (${keepPermits.value} permit ready).`)}
@@ -1357,6 +1403,22 @@ function towerBonusFor(id:number){
  const depth=plan.value.hops.get(district(id).province_id)??0
  return depth>=2 ? 0.5 : Math.min(0.5,difficulty(id)/162)
 }
+const conqueredNonIstCount=computed(()=>s.firstCrowned.filter(pid=>pid!==34).length)
+function provinceCenterKeepGate(id:number){
+ const d=district(id)
+ const pid=d?.province_id||0
+ const conquered=conqueredNonIstCount.value
+ const maxProvs=maxAllowedProvinces(l.keep)
+ const isNewNonIstCenter=!!d&&provinceCenterSet.has(id)&&!owned.value.has(id)&&id!==istanbulId&&!s.firstCrowned.includes(pid)
+ if(!isNewNonIstCenter){
+  return {locked:false,requiredKeep:0,excess:0,maxProvs,bonusPct:0,conquered}
+ }
+ const requiredKeep=requiredKeepForProvince(conquered+1)
+ const excess=Math.max(0,conquered-l.keep)
+ const bonusPct=keepGapDefensePct(conquered,l.keep)
+ const locked=conquered>=maxProvs
+ return {locked,requiredKeep,excess,maxProvs,bonusPct,conquered}
+}
 function castle(id:number){
  const f=fort(id,difficulty(id),s.owned.length)
  const rings=Math.max(0,l.keep-1)
@@ -1365,12 +1427,14 @@ function castle(id:number){
  const halicCut=isIst&&s.fatih.halic?0.75:1
  const provMult=provinceSupport(id)
  const ringMult=ringResistance(pid)
+ const keepGate=provinceCenterKeepGate(id)
+ const keepGapMult=1+keepGate.bonusPct/100
  const kind=theater(id)
  const late=1+Math.min(3.4,rings*.045)
  const capital=kind==='fatih'?2.15:kind==='strait'?1.3:kind==='citadel'||kind==='port'?1.08:1
  const rival=enemies.value.get(id)
  const reinforcement=rival===undefined?1:1.1+Math.min(.18,s.world.lands[rival].length*.001)
- const mult=(1+(stars46(pid)-4)*.025)*ringMult*provMult*halicCut*late*capital*reinforcement*(kind==='field'?1.07:kind==='fatih'?1.025:1.14)
+ const mult=(1+(stars46(pid)-4)*.025)*ringMult*provMult*keepGapMult*halicCut*late*capital*reinforcement*(kind==='field'?1.07:kind==='fatih'?1.025:1.14)
  // Even a large first province can be taken by the starting garrison.
  const safety=l.keep<=1?Math.min(1,(kind==='field'?1580:1940)/((f.keep+2*f.tower+f.fence)*mult)):1
  // Depth replaces level scaling, so the two tower bonuses never stack.
@@ -1379,6 +1443,9 @@ function castle(id:number){
   ...f,
   ringMult:Number(ringMult.toFixed(2)),
   provMult:Number(provMult.toFixed(2)),
+  keepGapPct:keepGate.bonusPct,
+  keepGateLocked:keepGate.locked,
+  keepGateReq:keepGate.requiredKeep,
   subLeft:unconqueredSubs(id),
   keep:Math.round((f.keep+260*rings)*mult*safety),
   fence:Math.round((f.fence+62*rings)*mult*safety),
@@ -1435,6 +1502,11 @@ function sendEnvoy(id:number){
  now.value=Date.now()
  pruneExpiredEnvoys(now.value)
  if(s.envoys.includes(id))return
+ const keepGate=provinceCenterKeepGate(id)
+ if(keepGate.locked){
+  site.value='keep';modal.value='build';playSfx('error')
+  return tell(L(`Yeni il merkezi için önce İç Kale Sv. ${keepGate.requiredKeep} gerekli! İlçe kalelerini almaya devam edebilirsin.`,`Keep Lv. ${keepGate.requiredKeep} is required before sending an envoy to a new province center! Sub-districts remain open.`))
+ }
  if(s.envoyTrip){playSfx('error');return tell(L('Elçi şu an '+district(s.envoyTrip.id).name+' yolunda!','Envoy is currently heading to '+district(s.envoyTrip.id).name+'!'))}
  if(activeEnvoyIds.value.length>=MAX_ACTIVE_ENVOYS){
   playSfx('error')
@@ -1454,6 +1526,13 @@ function openEnvoyReturnSiege(){
  switchStage('map')
  pick(m.id)
  openModal('targets')
+}
+function openBotBribeOnMap(){
+ const m=botBribeModal.value
+ botBribeModal.value=null
+ if(!m)return
+ switchStage('map')
+ pick(m.id)
 }
 function pickRegion(id:number){focus.value=border.value.has(id)?id:0;target.value=0;page.value=0}
 function pick(id:number){
@@ -1500,7 +1579,8 @@ const mapCardInfo=computed(()=>{
   else if(missing.length&&border.value.has(d.province_id))farMsg=L('İl merkezinden önce '+missing.length+' komşu ilçe fethedilmeli.','Capture '+missing.length+' neighboring district(s) first.')
   else farMsg=L('Bu bölge şu an çok uzak ('+km+' km)! Önce aradaki sınır kalelerini fethetmelisin.','Too far ('+km+' km)! Capture intermediate border castles first.')
  }
- return {id,name:d.name,provName,isOwned,isFront,isIsland,isCoast,hasEnvoy,envoyBusy,activeUprising,isProvCenter,isCurrentCapital,canMoveCapitalHere,capMoveLabel,rival:rivalIdx!==undefined?factions[rivalIdx]:null,rivalTitles:rivalIdx!==undefined?botTitleProfiles.value[rivalIdx]:null,km,farMsg,level:difficulty(id),hp:castle(id).keep}
+ const keepGate=provinceCenterKeepGate(id)
+ return {id,name:d.name,provName,isOwned,isFront,isIsland,isCoast,hasEnvoy,envoyBusy,activeUprising,isProvCenter,isCurrentCapital,canMoveCapitalHere,capMoveLabel,rival:rivalIdx!==undefined?factions[rivalIdx]:null,rivalTitles:rivalIdx!==undefined?botTitleProfiles.value[rivalIdx]:null,km,farMsg,level:difficulty(id),hp:castle(id).keep,keepGate}
 })
 const centerGoal=computed(()=>{
   const p=choices.value[0]?.province_id
@@ -1693,6 +1773,16 @@ function answerOttoman(choiceIdx:number){
 const battleAway46=ref(false)
 let busyAt46=0
 const w=computed(()=>s.war),turn=ref<InstanceType<typeof Battlefield>['$props']['turn']>(),play=ref(0),busy=ref(false)
+// True during active attack, defense, or naval battle screens (keeps them free of troop & tip notifications)
+const inBattleScreen=computed(()=>Boolean(s.war?.status==='active'||s.march?.sea45))
+watch(inBattleScreen,active=>{
+ if(active){
+  activeTip.value=''
+  notice.value=''
+  clearTimeout(timeout)
+  clearTimeout(tipHideTimer)
+ }
+})
 const briefTargetId=ref(0),seaPlan46=ref(false)
 
 function routeRisk(from:number,id:number,sea:boolean,boost:boolean){
@@ -1920,7 +2010,7 @@ const siegeBrief=computed(()=>{
  if(!isIstanbul&&!navalInfo?.blocked&&subLeft===0&&diversity.pct<0){
   advice+=L(' (Tek çeşit birlik −%10 güç verir; farklı sınıflar ekleyerek +%30’a kadar bonus alabilirsin.)',' (Single unit type suffers −10% power; mix classes for up to +30% bonus.)')
  }
- return {risk,towerBonus:Math.round(100*towerBonusFor(id)),fullChance:sim.fullChance,afterChance:sim.afterChance,id,name:d.name,prov:province(d.province_id)||'',level:c.level,fortTier:layers.tier,totalHp,keep:layers.hp[0],towers:layers.hp.slice(1).reduce((a,b)=>a+b,0),towerCount:layers.hp.length-1,fence:layers.outerWall,wall2:layers.innerWall,subLeft,ringMult:c.ringMult,sec:r.sec,km:r.km,troopRows,armyCount:expeditionCount,totalMenNow,unitLbl,isFull,needMore,chance,estLost,lossPct,tier,advice,diversity,navalInfo,isIstanbul,istFit,hop}
+ return {risk,towerBonus:Math.round(100*towerBonusFor(id)),fullChance:sim.fullChance,afterChance:sim.afterChance,id,name:d.name,prov:province(d.province_id)||'',level:c.level,fortTier:layers.tier,totalHp,keep:layers.hp[0],towers:layers.hp.slice(1).reduce((a,b)=>a+b,0),towerCount:layers.hp.length-1,fence:layers.outerWall,wall2:layers.innerWall,subLeft,ringMult:c.ringMult,keepGapPct:c.keepGapPct,sec:r.sec,km:r.km,troopRows,armyCount:expeditionCount,totalMenNow,unitLbl,isFull,needMore,chance,estLost,lossPct,tier,advice,diversity,navalInfo,isIstanbul,istFit,hop}
 })
 
 function attack(id:number,naval=false){
@@ -1941,6 +2031,14 @@ function attack(id:number,naval=false){
   modal.value='istanbul'
   playSfx('horn')
   return tell('İstanbul için 8 Aşamalı Fetih görevlerini tamamla! ('+fatihDoneCount.value+'/8)')
+ }
+ const keepGate=provinceCenterKeepGate(id)
+ if(keepGate.locked){
+  site.value='keep';modal.value='build';playSfx('error')
+  return tell(L(
+   `Yeni il merkezi için İç Kale Sv. ${keepGate.requiredKeep} gerekli! (Mevcut: Sv. ${l.keep} · İl sınırı ${keepGate.conquered}/${keepGate.maxProvs}). İlçe kalelerini almaya devam edebilirsin.`,
+   `Keep Lv. ${keepGate.requiredKeep} is required to conquer a new province center! (Current: Lv. ${l.keep} · Limit ${keepGate.conquered}/${keepGate.maxProvs}). You may still capture sub-districts.`
+  ))
  }
  // Strict port-province & fleet readiness check: ships start ONLY from built coastal ports and stop ONLY at coastal port targets!
  if(useSea){
@@ -2012,6 +2110,8 @@ function confirmAttack(){
  const id=briefTargetId.value
  const canUseSecond=!!s.entitlements.secondArmy&&!!s.march&&!s.march2&&s.march.id!==id
  if(!id||id===s.march2?.id||!army.value||!envoyReady93(id,Date.now())||s.war||(s.march&&!canUseSecond)||!front.value.some(d=>d.id===id)){briefTargetId.value=0;return}
+ const keepGate=provinceCenterKeepGate(id)
+ if(keepGate.locked){briefTargetId.value=0;site.value='keep';modal.value='build';playSfx('error');return tell(L(`İç Kale Sv. ${keepGate.requiredKeep} gerekli! Önce kaleni yükselt.`,`Keep Lv. ${keepGate.requiredKeep} required! Upgrade your Keep first.`))}
  const useSea=seaPlan46.value||isSeaOnly(id)
  if(useSea&&(!activePorts46.value.length||(!coast46.has(id)&&!isSeaOnly(id))||!myFleet.value.ready)){briefTargetId.value=0;harborOpen46.value=true;return tell('Gemiler yalnızca liman illerinden sağlam filoyla kalkabilir!')}
  const r=route(id,useSea)
@@ -2202,6 +2302,132 @@ function repel(manualJoin=true){
  s.world.attackAt=nextHourMark(Math.max(now.value,raid.startedAt||now.value))
  reminders()
 }
+function downgradeTwoStructures(seedVal:number):string[]{
+ // Include Inner Keep down to Lv.0; other buildings drop down to Lv.0 as well (earned permits & stored42 preserved!)
+ const eligible=Object.keys(sites).filter(k=>k==='keep'?l.keep>=1:l[k]>=2)
+ const dropped:string[]=[]
+ const picks:string[]=[]
+ const pool=eligible.slice()
+ let seed=Math.abs(Math.trunc(seedVal))
+ while(pool.length&&picks.length<2){
+  const idx=seed%pool.length
+  picks.push(pool.splice(idx,1)[0])
+  seed=Math.abs(Math.imul(seed+17,2654435761))
+ }
+ let keepDropped=false
+ for(const k of picks){
+  l[k]=Math.max(0,l[k]-1)
+  if(k==='keep'){
+   s.permits++
+   keepDropped=true
+  }else{
+   delete s.stored42[k]
+  }
+  dropped.push(`${sites[k][0]} Sv.${l[k]}`)
+ }
+ if(keepDropped)alignBuildings()
+ return dropped
+}
+const BOT_BUYOUT_COOLDOWN_MS=24*3600*1000
+const BOT_BUYOUT_MAX_CATCHUP=15
+function tryBotGoldBribe(){
+ // Stops permanently once İstanbul is conquered (game finished)!
+ if(!s.founded||!s.firstCrowned.length||s.fatih.fatih_son||s.owned.includes(istanbulId))return
+ if(s.war||inBattleScreen.value||startScreen.value||intro.value)return
+ // Continues until only the very last castle remains (Keep can fall all the way down to Lv.0!)
+ if(s.owned.length<=1)return
+ if(!s.nextBotBribeAt){
+  s.nextBotBribeAt=now.value+BOT_BUYOUT_COOLDOWN_MS
+  return
+ }
+ if(now.value<s.nextBotBribeAt)return
+ let processed=0
+ let lastEvent:{id:number,castleName:string,provinceName:string,rivalName:string,lootSummary:string}|null=null
+ while(now.value>=s.nextBotBribeAt&&s.owned.length>1&&processed<BOT_BUYOUT_MAX_CATCHUP){
+  const cap=s.capital||s.owned[0]||home
+  const busyIds=new Set([s.march?.id||0,s.march2?.id||0,s.world.raid?.id||0])
+  // Both border sub-districts AND province centers (il kaleleri) can be taken via gold!
+  const candidates:{id:number,bot:number}[]=[]
+  for(const id of s.owned){
+   if(isSeaOnly(id)||busyIds.has(id))continue
+   const nbrs=around.get(id)||[]
+   for(let bi=0;bi<s.world.lands.length;bi++){
+    if(!s.world.lands[bi]?.length)continue
+    if(nbrs.some(n=>s.world.lands[bi].includes(n))){
+     candidates.push({id,bot:bi})
+     break
+    }
+   }
+  }
+  // If no direct rival border exists yet, allow the strongest live bot to buy a non-final land castle (when away)
+  if(!candidates.length){
+   const liveBots=s.world.lands.map((arr,bi)=>({bi,len:arr.length})).filter(x=>x.len>0).sort((a,b)=>b.len-a.len)
+   const landNonCap=s.owned.filter(id=>!isSeaOnly(id)&&!busyIds.has(id)&&id!==cap)
+   const pool=landNonCap.length?landNonCap:s.owned.filter(id=>!isSeaOnly(id)&&!busyIds.has(id))
+   if(!liveBots.length||!pool.length){
+    s.nextBotBribeAt=now.value+3600000
+    break
+   }
+   candidates.push({id:pool[0],bot:liveBots[0].bi})
+  }
+  // Prefer non-capital first, then capital/province center if needed
+  const nonCapCands=candidates.filter(c=>c.id!==cap)
+  const usePool=nonCapCands.length?nonCapCands:candidates
+  const pick=usePool[Math.abs(s.world.turn+(s.botBuyoutsCount||0)+s.owned.length+processed)%usePool.length]
+  const isCap=pick.id===cap
+  const castleName=district(pick.id)?.name||''
+  const provId=district(pick.id)?.province_id||0
+  const provName=province(provId)||''
+  const rivalName=rivalDisplayName(pick.bot)
+  const isProvCenter=provinceCenterSet.has(pick.id)
+  // Transfer castle to rival bot without battle; earned rights (permits, firstCrowned, stored42) stay 100% intact!
+  s.owned=s.owned.filter(t=>t!==pick.id)
+  if(!s.world.lands[pick.bot].includes(pick.id))s.world.lands[pick.bot].push(pick.id)
+  if(isCap&&s.owned.length){
+   s.capital=s.owned.slice().sort((x,y)=>distance(pick.id,x)-distance(pick.id,y))[0]
+  }
+  s.crowned=s.crowned.filter(pid=>pid!==provId)
+  s.botBuyoutsCount=(s.botBuyoutsCount||0)+1
+  s.nextBotBribeAt+=BOT_BUYOUT_COOLDOWN_MS
+  processed++
+  // Pillage 30% of ALL stored resources (Gold, Wheat, Wood, Stone)
+  const stolen=s.bag.map(v=>Math.floor(v*0.30))
+  s.bag=s.bag.map((v,idx)=>Math.max(0,v-stolen[idx]))
+  // Downgrade 2 structures (including Keep down to Lv.0; earned permits preserved!)
+  const dropped=downgradeTwoStructures(now.value+pick.id+s.botBuyoutsCount+processed)
+  syncPermits()
+  syncScore()
+  const dmgNote=dropped.length?` · ${dropped.join(', ')}`:''
+  const kindTag=isProvCenter?L('il merkezi','province center'):L('sınır ilçesi','border district')
+  const lootSummary=`−${stolen[0]}🪙 −${stolen[1]}🌾 −${stolen[2]}🪵 −${stolen[3]}🪨 yağmalandı${dmgNote} · ${L('Kazanılmış haklar korundu','Earned rights preserved')}`
+  eventLog(s.world,`🪙 ${rivalName}, ${castleName} (${kindTag}) kalesini savaşsız altınla aldı! ${lootSummary}`)
+  logWar({
+   castle:castleName,
+   province:provName,
+   kind:'castle_lost',
+   menSent:0,
+   menLost:0,
+   note:L(`${rivalName} altınla satın aldı (${kindTag}, savaşsız): ${lootSummary}`,`${rivalName} bought via gold bribe (${kindTag}, no battle): ${lootSummary}`),
+  })
+  lastEvent={id:pick.id,castleName,provinceName:provName,rivalName,lootSummary}
+ }
+ if(s.nextBotBribeAt<=now.value)s.nextBotBribeAt=now.value+BOT_BUYOUT_COOLDOWN_MS
+ if(processed>0&&lastEvent){
+  playSfx('alarm')
+  const extraMsg=processed>1?` (+${processed-1} ${L('ek kale daha devroldu','more castles lost while away')})`:''
+  botBribeModal.value={
+   id:lastEvent.id,
+   castleName:lastEvent.castleName,
+   provinceName:lastEvent.provinceName,
+   rivalName:lastEvent.rivalName,
+   lootSummary:lastEvent.lootSummary+extraMsg,
+   count:s.botBuyoutsCount||processed,
+   lostCount:processed,
+  }
+  tell(L(`🪙 ${lastEvent.rivalName}, ${lastEvent.castleName} kalesini savaşsız altınla aldı!${extraMsg}`,`🪙 ${lastEvent.rivalName} bought ${lastEvent.castleName} via gold!${extraMsg}`))
+  reminders()
+ }
+}
 // Resolves a missed raid (5-minute join window expired while player was offline/busy)
 // strictly according to actual castle defenses, outer/inner walls, and stationed garrison strength!
 function resolveExpiredRaid(raid:{bot:number,id:number,end:number,strength:number,sourceName?:string,startedAt?:number}){
@@ -2242,20 +2468,13 @@ function resolveExpiredRaid(raid:{bot:number,id:number,end:number,strength:numbe
    s.neglect46.count++
    if(s.neglect46.count>=6&&!s.neglect46.penalized){
     s.neglect46.penalized=true
-    if(l.keep>1){l.keep--;s.permits++;alignBuildings();eventLog(s.world,'Altı savunmasız baskın · İç Kale bir seviye düştü. Yeniden yükseltme hakkın korundu.')}
+    if(l.keep>0){l.keep--;s.permits++;alignBuildings();eventLog(s.world,'Altı savunmasız baskın · İç Kale bir seviye düştü. Yeniden yükseltme hakkın korundu.')}
    }
   }
-  const ratio=isCap?0.30:0.20
-  const stolen=s.bag.map(v=>Math.floor(v*ratio))
+  const stolen=s.bag.map(v=>Math.floor(v*0.30))
   s.bag=s.bag.map((v,idx)=>Math.max(0,v-stolen[idx]))
-  const upgraded=Object.keys(sites).filter(k=>k!=='keep'&&l[k]>=2)
-  let damagedNote=''
-  if(upgraded.length){
-   const victim=upgraded[(s.owned.length+seed)%upgraded.length]
-   l[victim]=Math.max(1,l[victim]-1)
-   delete s.stored42[victim]
-   damagedNote=' · '+sites[victim][0]+' Sv.'+l[victim]+'’e düştü!'
-  }
+  const dropped=downgradeTwoStructures(s.owned.length+seed+raid.id)
+  const damagedNote=dropped.length?' · '+dropped.join(', ')+'’e düştü!':''
   const canLoseCastle=s.owned.length>1
   if(canLoseCastle){
    s.owned=s.owned.filter(t=>t!==raid.id)
@@ -2269,7 +2488,7 @@ function resolveExpiredRaid(raid:{bot:number,id:number,end:number,strength:numbe
   }
   syncPermits()
   syncScore()
-  const lootSummary=`−${stolen[0]}🪙 −${stolen[1]}🌾 −${stolen[2]}🪵 −${stolen[3]}🪨 yağmalandı${garrisonLost?` · −${formatMen(headcountOf(garrisonLost,l.keep))} nefer şehit`:''}${canLoseCastle?' · Kale rakibe geçti!':''}${damagedNote}`
+  const lootSummary=`−${stolen[0]}🪙 −${stolen[1]}🌾 −${stolen[2]}🪵 −${stolen[3]}🪨 yağmalandı${garrisonLost?` · −${formatMen(headcountOf(garrisonLost,l.keep))} nefer şehit`:''}${canLoseCastle?' · Kale rakibe geçti!':''}${damagedNote} · ${L('Kazanılmış haklar korundu','Earned rights kept')}`
   eventLog(s.world,`${whenStr} ${castleName} (5 dk doldu): ${foeName} savunmayı aştı! ${lootSummary}`)
   logWar({castle:castleName,province:provName,kind:'castle_lost',menSent:headcountOf(stationed,l.keep),menLost:headcountOf(garrisonLost,l.keep),note:`${whenStr} ${foeName} (${L('katılımsız baskın','missed raid')}): ${lootSummary}`})
   playSfx('defeat')
@@ -2546,28 +2765,19 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
     if(lost){
      const cap=s.capital||s.owned[0]||home
      const isCap=a.id===cap
-     // Pillage stored materials (30% on capital breach, 20% on outer castle breach)
      if(isCap){
       if(s.neglect46.day!==s.day)s.neglect46={day:s.day,count:0,penalized:false}
       if(a.defended46)s.neglect46.count=0
       else s.neglect46.count++
       if(s.neglect46.count>=6&&!s.neglect46.penalized){
        s.neglect46.penalized=true
-       if(l.keep>1){l.keep--;s.permits++;alignBuildings();eventLog(s.world,'Altı savunmasız baskın · İç Kale bir seviye düştü. Yeniden yükseltme hakkın korundu.')}
+       if(l.keep>0){l.keep--;s.permits++;alignBuildings();eventLog(s.world,'Altı savunmasız baskın · İç Kale bir seviye düştü. Yeniden yükseltme hakkın korundu.')}
       }
      }
-     const ratio=isCap?0.30:0.20
-     const stolen=s.bag.map(v=>Math.floor(v*ratio))
+     const stolen=s.bag.map(v=>Math.floor(v*0.30))
      s.bag=s.bag.map((v,idx)=>Math.max(0,v-stolen[idx]))
-     // Sabotage & downgrade 1 random upgraded building (level >= 2)
-     const upgraded=Object.keys(sites).filter(k=>k!=='keep'&&l[k]>=2)
-     let damagedNote=''
-     if(upgraded.length){
-      const victim=upgraded[(a.round+s.owned.length+now.value)%upgraded.length]
-      l[victim]=Math.max(1,l[victim]-1)
-      delete s.stored42[victim]
-      damagedNote=' · '+sites[victim][0]+' Sv.'+l[victim]+'’e düştü!'
-     }
+     const dropped=downgradeTwoStructures(a.round+s.owned.length+now.value)
+     const damagedNote=dropped.length?' · '+dropped.join(', ')+'’e düştü!':''
      const canLoseCastle=s.owned.length>1
      if(canLoseCastle){
       s.owned=s.owned.filter(t=>t!==a.id)
@@ -2581,7 +2791,7 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
      }
      syncPermits()
      syncScore()
-     const lootSummary=`−${stolen[0]}🪙 −${stolen[1]}🌾 −${stolen[2]}🪵 −${stolen[3]}🪨 yağmalandı${garrisonLost?` · −${formatMen(headcountOf(garrisonLost,l.keep))} nefer şehit`:''}${canLoseCastle?' · Kale rakibe geçti!':''}${damagedNote}`
+     const lootSummary=`−${stolen[0]}🪙 −${stolen[1]}🌾 −${stolen[2]}🪵 −${stolen[3]}🪨 yağmalandı${garrisonLost?` · −${formatMen(headcountOf(garrisonLost,l.keep))} nefer şehit`:''}${canLoseCastle?' · Kale rakibe geçti!':''}${damagedNote} · ${L('Kazanılmış haklar korundu','Earned rights kept')}`
      ;(b as any).raidDamage=lootSummary
      eventLog(s.world,district(a.id).name+(canLoseCastle?' rakibe geçti: ':' yağmalandı: ')+lootSummary)
      logWar({castle:district(a.id).name,province:province(district(a.id).province_id)||'',kind:'castle_lost',menSent:headcountOf(stationed,l.keep),menLost:headcountOf(garrisonLost,l.keep),note:(a.bot!==undefined&&a.bot>=0&&factions[a.bot]?factions[a.bot].name:L('Sınır Akıncıları','Frontier Raiders'))+' '+L('saldırısı: ','raid: ')+lootSummary})
@@ -2651,7 +2861,7 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
       }
       const xpGain=35+Math.min(45,(b.level||1)*3)
       s.xp+=xpGain
-      for(const land of s.world.lands){const index=land.indexOf(a.id);if(index>=0)land.splice(index,1)}
+      removeFromBotLands(a.id)
       const equipped=insignia.value
       const goldBefore=s.bag[0]
       const previous=s.crowned.length;crowns()
@@ -2744,13 +2954,34 @@ function dismiss(){
  tick()
 }
 
+function removeFromBotLands(id:number){
+ for(let bi=0;bi<s.world.lands.length;bi++){
+  const land=s.world.lands[bi]
+  const idx=land.indexOf(id)
+  if(idx>=0){
+   land.splice(idx,1)
+   if(land.length===0){
+    if(!Array.isArray(s.world.eliminated))s.world.eliminated=[]
+    if(!s.world.eliminated.includes(bi)){
+     s.world.eliminated.push(bi)
+     const msg=L(
+      `⚔️ ${factions[bi].name} Beyliği tarihten silindi! (${district(id)?.name||''} son kalesi alındı)`,
+      `⚔️ ${factions[bi].name} Beylik has been wiped from history! (last castle ${district(id)?.name||''} captured)`
+     )
+     eventLog(s.world,msg)
+     if(!inBattleScreen.value)tell(msg)
+    }
+   }
+  }
+ }
+}
 function applyDiplomaticAnnex(neg:EnvoyOutcome,goldPaid=0){
  const prevRankTitle=getRank(s.owned.length).current.title
  settle()
  if(goldPaid>0)gain([-goldPaid,0,0,0])
  for(const aid of neg.acquiredIds){
   if(!s.owned.includes(aid))s.owned.push(aid)
-  for(const land of s.world.lands){const idx=land.indexOf(aid);if(idx>=0)land.splice(idx,1)}
+  removeFromBotLands(aid)
   clearEnvoy(aid)
  }
  // Diplomatic conquests count 100% as real conquests (wins, weekly, streak, chests, crowns, permits, score)!
@@ -2821,6 +3052,11 @@ function acceptGoldBuyout(){
   return tell(L('Teklif süresi (24 sa) doldu. Yeni elçi gönderebilirsin.','Offer expired (24h). You can send a new envoy.'))
  }
  if(s.bag[0]<offer.goldOffer){playSfx('error');return tell(L('Yeterli altının yok! 24 saat içinde '+offer.goldOffer+' Altın biriktirip teklifi kabul edebilirsin.','Not enough gold! Save '+offer.goldOffer+' Gold within 24 hours to accept.'))}
+ const keepGate=eid?provinceCenterKeepGate(eid):null
+ if(keepGate?.locked){
+  goldBuyoutModal.value=null;site.value='keep';modal.value='build';playSfx('error')
+  return tell(L(`İl merkezini devralmak için İç Kale Sv. ${keepGate.requiredKeep} gerekli! Teklifin 24 saat boyunca saklandı.`,`Keep Lv. ${keepGate.requiredKeep} required to annex this province center! Your 24h offer is saved.`))
+ }
  if(eid)delete s.goldBuyoutOffers[eid]
  goldBuyoutModal.value=null
  applyDiplomaticAnnex(offer,offer.goldOffer)
@@ -2875,28 +3111,32 @@ function tick(){
    if(j.site==='keep'){
     const unlockedByKeep=types.find(u=>u.id>0&&!isTroopUnlocked(u.id,prevKeep,s.owned.length,!!s.fatih.sahi)&&isTroopUnlocked(u.id,l.keep,s.owned.length,!!s.fatih.sahi))
     const newCmd=COMMANDER_CLASSES.find(c=>c.minKeep===l.keep)
+    const newSites=Object.keys(sites).filter(k=>k!=='keep'&&siteMinKeep[k]===l.keep&&prevKeep<l.keep)
+    const newSiteNote=newSites.length?' · '+L('Yeni yapı: ','New building: ')+newSites.map(k=>`${translateText(sites[k][0])} (Sv.${l[k]})`).join(', '):''
     if(unlockedByKeep){
      s.troops[unlockedByKeep.id]++
      const disc=makeUnitUnlockDiscovery(unlockedByKeep.id,'İç Kale Sv. '+l.keep,false)
      if(!s.war)discovery.value=disc
-     tell(L('İç Kale Sv.'+l.keep+'! Yeni birlik açıldı: '+translateText(unlockedByKeep.name)+(newCmd?' · Yeni Komutan: '+translateText(newCmd.title):''),'Keep Lv.'+l.keep+'! New unit unlocked: '+translateText(unlockedByKeep.name)+(newCmd?' · New Commander: '+translateText(newCmd.title):'')))
+     tell(L('İç Kale Sv.'+l.keep+'! Yeni birlik açıldı: '+translateText(unlockedByKeep.name)+(newCmd?' · Yeni Komutan: '+translateText(newCmd.title):'')+newSiteNote,'Keep Lv.'+l.keep+'! New unit unlocked: '+translateText(unlockedByKeep.name)+(newCmd?' · New Commander: '+translateText(newCmd.title):'')+newSiteNote))
     }else if(newCmd){
-     tell(L('İç Kale Sv.'+l.keep+' tamamlandı! Yeni Komutan açıldı: '+translateText(newCmd.title),'Keep Lv.'+l.keep+' complete! New Commander unlocked: '+translateText(newCmd.title)))
+     tell(L('İç Kale Sv.'+l.keep+' tamamlandı! Yeni Komutan açıldı: '+translateText(newCmd.title)+newSiteNote,'Keep Lv.'+l.keep+' complete! New Commander unlocked: '+translateText(newCmd.title)+newSiteNote))
+    }else if(newSites.length){
+     tell(L('İç Kale Sv.'+l.keep+' tamamlandı!'+newSiteNote,'Keep Lv.'+l.keep+' complete!'+newSiteNote))
     }else{
      tell(L(sites[j.site][0]+' Sv.'+l[j.site]+' tamamlandı!',translateText(sites[j.site][0])+' Lv.'+l[j.site]+' complete!'))
     }
    }else{
-    tell(sites[j.site][0]+' Sv.'+l[j.site]+' tamamlandı!')
+    if(!inBattleScreen.value)tell(sites[j.site][0]+' Sv.'+l[j.site]+' tamamlandı!')
    }
   }
-  s.jobs=s.jobs.filter(j=>j.end>now.value);playSfx('build');reminders()
+  s.jobs=s.jobs.filter(j=>j.end>now.value);if(!inBattleScreen.value)playSfx('build');reminders()
  }
  if(s.training.some(t=>t.end<=now.value)){
   for(const t of s.training)if(t.end<=now.value){
    s.troops[t.type]++
    const menNow=headcountOf(army.value,l.keep)
    if(menNow>(s.record44.maxMen||0))s.record44.maxMen=menNow
-   tell(types[t.type].name+' garnizona katıldı!')
+   if(!inBattleScreen.value)tell(types[t.type].name+' garnizona katıldı!')
   }
   s.training=s.training.filter(t=>t.end>now.value);reminders()
  }
@@ -2966,6 +3206,7 @@ function tick(){
   if(isActivelyPlaying&&(!lastAct||now.value-lastAct<=180000)){
    s.world.lastActiveAt=now.value
   }
+  tryBotGoldBribe()
   if(!raid&&s.world.raid){
    const rNow=s.world.raid
    // If the real 5-minute join window from the scheduled :00 attack has ALREADY expired while offline,
@@ -3714,7 +3955,7 @@ window.addEventListener('akin-notify-open',(e)=>{
 function scheduleTipTicker(){
  clearInterval(tipTimer)
  tipTimer=window.setInterval(()=>{
-  if(document.hidden||!s.founded||startScreen.value||intro.value||s.war||modal.value||hubOpen.value||s.tipsMuted)return
+  if(document.hidden||!s.founded||startScreen.value||intro.value||s.war||inBattleScreen.value||modal.value||hubOpen.value||s.tipsMuted)return
   activeTip.value=pickNextTip({
    ownedCount:s.owned.length,
    hasBoost:s.boost,
@@ -3736,7 +3977,7 @@ void alerts()
 const overlayActive=computed(()=>Boolean(
  modal.value||hubOpen.value||realm.value||harborOpen46.value||medalsOpen44.value||
  settingsOpen.value||capitalInfoOpen.value||briefTargetId.value||cityOpen44.value||
- uprisingAlert.value||diplomacyModal.value||goldBuyoutModal.value||envoyReturnModal.value||chestAnim.value||
+ uprisingAlert.value||diplomacyModal.value||goldBuyoutModal.value||envoyReturnModal.value||botBribeModal.value||chestAnim.value||
  fatihFinaleOpen.value||confirmResetOpen.value||notifyBrief.value||ambushModal.value||
  discovery.value||capitalPrompt.value
 ))
@@ -3750,7 +3991,7 @@ const skyFxMode=computed<GpuFxMode>(()=>{
 })
 window.setInterval(()=>{if(!document.hidden&&!realm.value&&cloud.uid)void alerts()},30000)
 const hudScrollRef=ref<HTMLElement|null>(null)
-const hudExpanded=ref(false)
+const hudExpanded=ref(true)
 let hudTouchedAt=0
 let hudReturnTimer=0
 let hudCloseTimer=0
@@ -3766,6 +4007,19 @@ function toggleHudDrawer(){
  resetHudAutoClose()
 }
 function markHudTouch(){hudTouchedAt=Date.now();if(hudExpanded.value)resetHudAutoClose()}
+// Open top info bar automatically on initial game entry (closes after 30s) and re-peek every 5 minutes!
+watch([startScreen,intro],([st,inT])=>{
+ if(!st&&!inT){
+  hudExpanded.value=true
+  resetHudAutoClose()
+ }
+},{immediate:true})
+window.setInterval(()=>{
+ if(document.hidden||startScreen.value||intro.value||inBattleScreen.value||modal.value||hubOpen.value||hudExpanded.value)return
+ if(Date.now()-hudTouchedAt<60000)return
+ hudExpanded.value=true
+ resetHudAutoClose()
+},300000)
 const envoyState=computed(()=>{
  const t=s.envoyTrip
  if(!t)return {progress:0,phase:'out' as 'out'|'talk'|'back'}
@@ -3873,8 +4127,8 @@ document.addEventListener('click',(e)=>{
       <button type="button" data-tour="istanbul" class="ist-top-pill" :class="{ready:canBesiegeIstanbul}" @click="infoTip=null;openModal('istanbul')" title="İstanbul’un 8 Aşamalı Büyük Fethi">
         <Crown :size="13"/> <b>İstanbul</b> <em>{{fatihDoneCount}}/8</em>
       </button>
-      <button type="button" class="mini-x hud-toggle-btn" :class="{on:hudExpanded}" @click="toggleHudDrawer" :title="hudExpanded?L('Üst çubuğu gizle','Hide top bar'):L('Depo & durum çubuğunu aç (30 sn)','Open resources & status bar (30s)')">
-        {{hudExpanded?'◂':'▸'}} {{L('Depo','Bar')}}
+      <button type="button" class="mini-x hud-toggle-btn" :class="{on:hudExpanded}" @click="toggleHudDrawer" :title="hudExpanded?L('Bilgi çubuğunu gizle','Hide info bar'):L('Bilgi & depo çubuğunu aç (30 sn)','Open info & resources bar (30s)')">
+        <Info :size="13"/> {{L('Bilgi','Info')}}
       </button>
     </div>
     <div v-show="hudExpanded" ref="hudScrollRef" class="hud-scroll" @touchstart.passive="markHudTouch" @pointerdown.passive="markHudTouch" @wheel.passive="markHudTouch">
@@ -4048,6 +4302,12 @@ document.addEventListener('click',(e)=>{
               <div v-if="mapCardInfo.isFront&&!mapCardInfo.isOwned&&!mapCardInfo.activeUprising" class="mac-envoy-tag" :class="{sent:mapCardInfo.hasEnvoy,busy:mapCardInfo.envoyBusy}">
                 {{mapCardInfo.hasEnvoy?L('▲ Elçi Gönderildi · Kuşatmaya Hazır'+(envoyLeftText(mapCardInfo.id)?' ('+envoyLeftText(mapCardInfo.id)+')':''),'▲ Envoy Sent · Ready for Siege'+(envoyLeftText(mapCardInfo.id)?' ('+envoyLeftText(mapCardInfo.id)+')':'')):mapCardInfo.envoyBusy?L('📜 Elçi Yolda · Görüşme Bekleniyor','📜 Envoy En Route · Awaiting Talks'):L('△ Elçi Gönderilecek Kale ('+activeEnvoyIds.length+'/'+MAX_ACTIVE_ENVOYS+')','△ Envoy Required ('+activeEnvoyIds.length+'/'+MAX_ACTIVE_ENVOYS+')')}}
               </div>
+              <div v-if="mapCardInfo.keepGate?.locked" class="mac-envoy-tag" style="color:#ffb3a1;border-color:rgba(255,130,100,.5)">
+                🔒 {{L('İç Kale Sv. '+mapCardInfo.keepGate.requiredKeep+' gerekli (Mevcut '+l.keep+') · İlçeleri alabilirsin','Keep Lv. '+mapCardInfo.keepGate.requiredKeep+' required (Now '+l.keep+') · Sub-districts open')}}
+              </div>
+              <div v-else-if="mapCardInfo.keepGate?.bonusPct" class="mac-envoy-tag" style="color:#ffd982;border-color:rgba(255,204,102,.45)">
+                ⚠ {{L('Aşırı fetih direnci +%' + mapCardInfo.keepGate.bonusPct + ' ('+mapCardInfo.keepGate.conquered+'/'+mapCardInfo.keepGate.maxProvs+')','Overextension defense +' + mapCardInfo.keepGate.bonusPct + '% ('+mapCardInfo.keepGate.conquered+'/'+mapCardInfo.keepGate.maxProvs+')')}}
+              </div>
               <div v-if="mapCardInfo.rivalTitles?.badges?.length" class="mac-titles">
                 <em v-for="b in mapCardInfo.rivalTitles.badges" :key="b" :class="{crown:b==='İstanbul Fatihi'}">{{b==='İstanbul Fatihi'?'👑 ':''}}{{b}}</em>
               </div>
@@ -4062,7 +4322,10 @@ document.addEventListener('click',(e)=>{
               <button v-if="mapCardInfo.isProvCenter&&!mapCardInfo.isCurrentCapital" class="gold" :disabled="!mapCardInfo.canMoveCapitalHere" @click="requestMoveCapital(mapCardInfo.id);mapCardId=0"><Crown :size="14"/> {{mapCardInfo.capMoveLabel}}</button>
             </template>
             <template v-else-if="mapCardInfo.isFront">
-              <button v-if="!mapCardInfo.hasEnvoy" class="mint" :disabled="!!s.envoyTrip||envoyLimitReached" @click="sendEnvoy(mapCardInfo.id);mapCardId=0">
+              <button v-if="mapCardInfo.keepGate?.locked" class="gold" @click="mapCardId=0;site='keep';openModal('build')">
+                <Lock :size="14"/> {{L('İç Kale Sv. '+mapCardInfo.keepGate.requiredKeep+' Yükselt','Upgrade Keep Lv. '+mapCardInfo.keepGate.requiredKeep)}}
+              </button>
+              <button v-else-if="!mapCardInfo.hasEnvoy" class="mint" :disabled="!!s.envoyTrip||envoyLimitReached" @click="sendEnvoy(mapCardInfo.id);mapCardId=0">
                 <ScrollText :size="14"/> {{mapCardInfo.envoyBusy?L('Elçi Görüşmede…','Envoy in Talks…'):envoyLimitReached?L('Elçi Sınırı (5/5)','Envoy Limit (5/5)'):L('Elçi Gönder','Send Envoy')}}
               </button>
               <template v-else>
@@ -4153,6 +4416,14 @@ document.addEventListener('click',(e)=>{
             <div class="win-meta compact">
               <span><Clock3 :size="13"/> {{spanTime(duration)}}</span>
               <span><Hammer :size="13"/> {{Math.max(0,workers-s.jobs.length)}}/{{workers}} işçi</span>
+            </div>
+            <div v-if="site==='keep'&&keepLaggingBuildings.length" class="keep-req-strip">
+              <small><b>⚠ {{L('İç Kale için tüm açık yapılar en az Sv. '+keepMinMaterialLevel+' olmalı (maks. 2 sv. fark):','All unlocked buildings must reach Lv. '+keepMinMaterialLevel+' (max 2-lv gap):')}}</b></small>
+              <div class="keep-req-chips">
+                <button v-for="b in keepLaggingBuildings" :key="b.id" type="button" class="kr-chip" @click="site=b.id">
+                  {{b.name}} <b>{{b.cur}}/{{b.req}}</b> →
+                </button>
+              </div>
             </div>
             <div class="cost-bars98">
               <div v-for="(v,i) in price" :key="i" class="cost-bar-item" :class="{poor:v>s.bag[i],ok:v<=s.bag[i]}">
@@ -4309,6 +4580,8 @@ document.addEventListener('click',(e)=>{
             <div class="t-info">
               <b data-no-i18n>{{d.name}} <small>{{province(d.province_id)}}</small></b>
               <span :title="L('İl zorluğu · ','Difficulty · ')+stars46(d.province_id)+'/10'">★ {{stars46(d.province_id)}}/10 · {{translateText(fronts[theater(d.id)][0])}} · {{L('Sv.','Lv.')}} {{difficulty(d.id)}} · {{castle(d.id).keep}} {{L('can','HP')}}</span>
+              <span v-if="castle(d.id).keepGateLocked" class="poor"><Lock :size="12"/> {{L('İç Kale Sv. '+castle(d.id).keepGateReq+' gerekli · İl sınırı doldu','Keep Lv. '+castle(d.id).keepGateReq+' required · Province cap reached')}}</span>
+              <span v-else-if="castle(d.id).keepGapPct>0" class="poor">⚠ {{L('Aşırı fetih direnci +%' + castle(d.id).keepGapPct,'Overextension defense +' + castle(d.id).keepGapPct + '%')}}</span>
               <span v-if="castle(d.id).subLeft>0" class="poor">{{L('İlçe desteği','Sub-district support')}} +{{Math.round(100*castle(d.id).subLeft/Math.max(1,provinceSubTotal(d.id)))}}%</span>
               <span v-else-if="castle(d.id).ringMult>1.05" class="poor">{{L('Marmara/İstanbul Direnci','Marmara/İstanbul Resistance')}} ×{{castle(d.id).ringMult}} ({{L('Harita','Map')}} %{{Math.round(conquestPct*100)}})</span>
               <span v-else-if="d.province_id===34&&provinceCenterSet.has(d.id)&&!canBesiegeIstanbul" class="poor"><Lock :size="12"/> {{L('İstanbul Hazırlığı Gerekli','İstanbul Prep Required')}} ({{fatihDoneCount}}/8)</span>
@@ -4318,7 +4591,10 @@ document.addEventListener('click',(e)=>{
             <button v-if="activeBuyoutFor(d.id)" class="gold t-go" @click="openActiveBuyout(d.id)">
               <Coins :size="14"/> {{activeBuyoutFor(d.id)!.goldOffer}} {{L('Altın · Teklif','Gold Offer')}} ({{left(activeBuyoutFor(d.id)!.expiresAt)}})
             </button>
-            <button v-if="!s.envoys.includes(d.id)" class="mint t-go" :disabled="!!s.envoyTrip||envoyLimitReached" @click="sendEnvoy(d.id)">
+            <button v-if="castle(d.id).keepGateLocked" class="gold t-go" @click="site='keep';openModal('build')">
+              <Lock :size="14"/> {{L('İç Kale Sv. '+castle(d.id).keepGateReq+' Gerekli','Need Keep Lv. '+castle(d.id).keepGateReq)}}
+            </button>
+            <button v-else-if="!s.envoys.includes(d.id)" class="mint t-go" :disabled="!!s.envoyTrip||envoyLimitReached" @click="sendEnvoy(d.id)">
               <ScrollText :size="14"/>
               {{s.envoyTrip?.id===d.id?(envoyState.phase==='talk'?L('Görüşmede · '+left(s.envoyTrip.end),'In Talks · '+left(s.envoyTrip.end)):envoyState.phase==='back'?L('Dönüyor · '+left(s.envoyTrip.end),'Returning · '+left(s.envoyTrip.end)):L('Gidiyor · '+left(s.envoyTrip.end),'En Route · '+left(s.envoyTrip.end))):envoyLimitReached?L('Elçi Sınırı (5/5)','Envoy Limit (5/5)'):L('Elçi Gönder','Send Envoy')}}
             </button>
@@ -4328,7 +4604,7 @@ document.addEventListener('click',(e)=>{
               <Swords v-else :size="14"/>
               {{d.province_id===34&&provinceCenterSet.has(d.id)&&!canBesiegeIstanbul?L('7 Aşama','7 Stages'):s.entitlements.instantAttack?L('Anında Kuşat ⚡','Instant Siege ⚡'):L('Kuşat','Besiege')+' · '+clock(route(d.id).sec)}}
             </button>
-            <button v-if="army&&(coast46.has(d.id)||isSeaOnly(d.id))&&envoyReady93(d.id)" class="mint naval-target46" :disabled="!!s.march&&(!s.entitlements.secondArmy||!!s.march2)" @click="attack(d.id,true)">
+            <button v-if="!castle(d.id).keepGateLocked&&army&&(coast46.has(d.id)||isSeaOnly(d.id))&&envoyReady93(d.id)" class="mint naval-target46" :disabled="!!s.march&&(!s.entitlements.secondArmy||!!s.march2)" @click="attack(d.id,true)">
               <Ship :size="14"/> {{isSeaOnly(d.id)?L('🏝 Denizden Kuşat (Ada)','🏝 Naval Siege (Island)'):L('Denizden Kuşat','Naval Siege')}}
             </button>
           </article>
@@ -4798,7 +5074,7 @@ document.addEventListener('click',(e)=>{
                 <div class="bg-kpi"><small>{{L('Toplam Sur Canı','Fort HP')}}</small><b>{{siegeBrief.totalHp}}</b><div class="bg-bar gold"><i :style="{width:Math.min(100,100*siegeBrief.totalHp/Math.max(1,siegeBrief.totalHp+siegeBrief.armyCount*18))+'%'}"/></div></div>
               </div>
             </template>
-            <small v-if="!siegeBrief.isIstanbul">{{L('Kule dayanımı','Tower durability')}} +{{siegeBrief.towerBonus}}% · {{L('Pusu riski','Ambush risk')}} {{siegeBrief.risk*100}}% <template v-if="siegeBrief.risk">· {{L('Pususuz zafer','Win without ambush')}} {{odds98(siegeBrief.fullChance)}}</template></small>
+            <small v-if="!siegeBrief.isIstanbul">{{L('Kule dayanımı','Tower durability')}} +{{siegeBrief.towerBonus}}% <template v-if="siegeBrief.keepGapPct>0">· <b>{{L('Aşırı fetih direnci +%' + siegeBrief.keepGapPct,'Overextension +' + siegeBrief.keepGapPct + '%')}}</b></template> · {{L('Pusu riski','Ambush risk')}} {{siegeBrief.risk*100}}% <template v-if="siegeBrief.risk">· {{L('Pususuz zafer','Win without ambush')}} {{odds98(siegeBrief.fullChance)}}</template></small>
             <div class="brief-tip-badge" :class="siegeBrief.hop>=2&&!siegeBrief.navalInfo?'tier-low':'tier-'+siegeBrief.tier">
               <AlertTriangle v-if="siegeBrief.hop>=2&&!siegeBrief.navalInfo||siegeBrief.navalInfo?.blocked||siegeBrief.subLeft>0||siegeBrief.tier==='low'" :size="13"/>
               <Sparkles v-else :size="13"/>
@@ -4891,7 +5167,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- PERIODIC 5-SECOND ON-SCREEN STRATEGY TIP BANNER (Item 7) -->
-    <div v-if="activeTip && !w && !modal && !hubOpen" class="tip-banner70" @click="activeTip=''">
+    <div v-if="activeTip && !inBattleScreen && !w && !modal && !hubOpen" class="tip-banner70" @click="activeTip=''">
       <Sparkles :size="14"/>
       <span>{{activeTip}}</span>
       <X :size="13"/>
@@ -4905,7 +5181,7 @@ document.addEventListener('click',(e)=>{
   <ChestOpenModal v-if="chestAnim" :key="chestAnim.id" :rewards="chestAnim.rewards" :remaining="s.chests" :batch-count="chestAnim.batchCount" @again="openChest" @open-all="openAllChests" @close="chestAnim=null"/>
   <GuidedTour79 :active="tourOpen&&!w&&!modal&&!hubOpen&&!intro&&!startScreen&&s.founded" @switch-view="v=>switchStage(v)" @close="tourOpen=false;s.tourDone=true"/>
   <Alliance22 v-if="realm" :s="s" :limits="bagCaps" :now="now" @close="realm=false" @open-ranks="realm=false;openHub('ranks')"/>
-  <output v-if="notice" class="toast-out">{{notice}}</output>
+  <output v-if="notice && !inBattleScreen" class="toast-out">{{notice}}</output>
 </div>
 
 <!-- RARE GOLD BUYOUT ENVOY OFFER MODAL (~0.5% OF CASTLES!) -->
@@ -4956,6 +5232,22 @@ document.addEventListener('click',(e)=>{
     <div class="win-foot row-foot full wide-foot99">
       <button @click="envoyReturnModal=null">{{L('Tamam','OK')}}</button>
       <button class="gold" @click="openEnvoyReturnSiege()">⚔️ {{L('Seferi Gör','View Siege')}}</button>
+    </div>
+  </div>
+</div>
+</Teleport>
+
+<!-- RIVAL BOT GOLD-BRIBE TAKEOVER REPORT (up to 10 border sub-districts across Keep 1..81) -->
+<Teleport to="body">
+<div v-if="botBribeModal" class="win-backdrop settings-back" @click.self="botBribeModal=null">
+  <div class="game-win disc-win uprising-win">
+    <span class="disc-badge uprising-badge"><Coins :size="14"/> 🪙 {{L('KALE ALTINLA EL DEĞİŞTİRDİ','CASTLE LOST TO GOLD')}} ({{botBribeModal.lostCount>1?botBribeModal.lostCount+' '+L('kale','castles'):L('Toplam','Total')+' '+botBribeModal.count}})</span>
+    <h3>{{botBribeModal.castleName}} · {{botBribeModal.provinceName}}</h3>
+    <p>{{L(botBribeModal.rivalName+' beyliği bu kaleyi savaşsız altınla kendi tarafına çekti. '+botBribeModal.lootSummary,botBribeModal.rivalName+' acquired this castle with gold without battle. '+botBribeModal.lootSummary)}}</p>
+    <small class="win-sub">{{L('Kazanılmış İç Kale hakları ve il geçmişi korundu. Dilersen tekrar saldırıp ilçeyi geri alabilirsin!','Earned Keep permits and province history are preserved. Attack to recapture it anytime!')}}</small>
+    <div class="win-foot row-foot full wide-foot99">
+      <button @click="botBribeModal=null">{{L('Tamam','OK')}}</button>
+      <button class="danger-btn" @click="openBotBribeOnMap()">⚔️ {{L('Haritada Gör','View on Map')}}</button>
     </div>
   </div>
 </div>
@@ -5236,6 +5528,10 @@ button:active{transform:scale(.97)}button:disabled{opacity:.52;cursor:default}
 .build-suggest-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:9px;background:rgba(92,58,18,.52);border:1px solid rgba(255,212,115,.55);font-size:11.5px;color:#ffe9b8;flex-shrink:0}
 .build-suggest-bar span{display:flex;align-items:center;gap:5px;min-width:0}
 .build-suggest-bar button{padding:3px 9px;min-height:24px;font-size:11px;white-space:nowrap;flex-shrink:0}
+.keep-req-strip{display:grid;gap:4px;padding:6px 8px;border-radius:9px;background:rgba(120,42,24,.32);border:1px solid rgba(255,152,110,.45);color:#ffd7c2}
+.keep-req-strip small{font-size:10.5px;line-height:1.25}
+.keep-req-chips{display:flex;flex-wrap:wrap;gap:4px}
+.kr-chip{min-height:24px !important;padding:2px 8px !important;font-size:10.5px !important;border-radius:999px !important;background:rgba(36,22,18,.88) !important;border:1px solid rgba(255,180,120,.5) !important;color:#ffe6b5 !important}
 
 /* INSTANT TAP-TO-EXPLAIN INFO POPOVER */
 .info-popover{position:fixed;top:44px;left:50%;transform:translateX(-50%);z-index:65;display:flex;align-items:flex-start;gap:10px;max-width:min(520px,92vw);padding:9px 13px;border-radius:13px;background:rgba(9,33,41,.97);border:1px solid #f4c875;box-shadow:0 12px 32px rgba(0,0,0,.65);cursor:pointer;color:#fff2d4}
