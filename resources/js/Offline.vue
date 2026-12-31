@@ -2346,34 +2346,31 @@ function tryBotGoldBribe(){
  while(now.value>=s.nextBotBribeAt&&s.owned.length>1&&processed<BOT_BUYOUT_MAX_CATCHUP){
   const cap=s.capital||s.owned[0]||home
   const busyIds=new Set([s.march?.id||0,s.march2?.id||0,s.world.raid?.id||0])
-  // Both border sub-districts AND province centers (il kaleleri) can be taken via gold!
-  const candidates:{id:number,bot:number}[]=[]
-  for(const id of s.owned){
-   if(isSeaOnly(id)||busyIds.has(id))continue
-   const nbrs=around.get(id)||[]
-   for(let bi=0;bi<s.world.lands.length;bi++){
-    if(!s.world.lands[bi]?.length)continue
-    if(nbrs.some(n=>s.world.lands[bi].includes(n))){
-     candidates.push({id,bot:bi})
-     break
-    }
+  // STRICT rule: only bots sharing a DIRECT border with a player castle can buy it with gold!
+  const botPairs:{bot:number,targets:number[]}[]=[]
+  for(let bi=0;bi<s.world.lands.length;bi++){
+   const land=s.world.lands[bi]
+   if(!land?.length)continue
+   const adjIds=new Set<number>()
+   for(const id of s.owned){
+    if(isSeaOnly(id)||busyIds.has(id))continue
+    const nbrs=around.get(id)||[]
+    if(nbrs.some(n=>land.includes(n)))adjIds.add(id)
    }
+   if(adjIds.size)botPairs.push({bot:bi,targets:[...adjIds]})
   }
-  // If no direct rival border exists yet, allow the strongest live bot to buy a non-final land castle (when away)
-  if(!candidates.length){
-   const liveBots=s.world.lands.map((arr,bi)=>({bi,len:arr.length})).filter(x=>x.len>0).sort((a,b)=>b.len-a.len)
-   const landNonCap=s.owned.filter(id=>!isSeaOnly(id)&&!busyIds.has(id)&&id!==cap)
-   const pool=landNonCap.length?landNonCap:s.owned.filter(id=>!isSeaOnly(id)&&!busyIds.has(id))
-   if(!liveBots.length||!pool.length){
-    s.nextBotBribeAt=now.value+3600000
-    break
-   }
-   candidates.push({id:pool[0],bot:liveBots[0].bi})
+  // No bordering bot -> NO castle can be taken! Check again in 1 hour.
+  if(!botPairs.length){
+   s.nextBotBribeAt=now.value+3600000
+   break
   }
+  // Pick a bordering bot randomly (all 4 rival bots eligible if bordering!)
+  const chosenBot=botPairs[Math.floor(Math.random()*botPairs.length)]
   // Prefer non-capital first, then capital/province center if needed
-  const nonCapCands=candidates.filter(c=>c.id!==cap)
-  const usePool=nonCapCands.length?nonCapCands:candidates
-  const pick=usePool[Math.abs(s.world.turn+(s.botBuyoutsCount||0)+s.owned.length+processed)%usePool.length]
+  const nonCapCands=chosenBot.targets.filter(id=>id!==cap)
+  const usePool=nonCapCands.length?nonCapCands:chosenBot.targets
+  const pickId=usePool[Math.floor(Math.random()*usePool.length)]
+  const pick={id:pickId,bot:chosenBot.bot}
   const isCap=pick.id===cap
   const castleName=district(pick.id)?.name||''
   const provId=district(pick.id)?.province_id||0

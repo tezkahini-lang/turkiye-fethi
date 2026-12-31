@@ -220,42 +220,34 @@ export function advance(r:Realm,owned:number[],now:number,reserved:number,level:
   if(activity?.firstProvinceConquered===false)return
   const slot=Math.floor(scheduledAt/RAID_INTERVAL_MS)
 
-  const closeTargets:{bot:number,targetId:number,landCount:number,hasIst:boolean}[]=[]
+  const borderBots:{bot:number,targets:number[],landCount:number,hasIst:boolean}[]=[]
   for(let bot=0;bot<r.lands.length;bot++){
    const land=r.lands[bot]
    if(!land.length)continue
-   let hitId=0
-   // 1. Direct shared border with any player castle
+   // STRICT rule: only bots with a DIRECT shared border with the player can attack/take a player castle!
+   const adjSet=new Set<number>()
    for(const tid of land){
-    const adjPlayer=(around.get(tid)||[]).find(n=>player.has(n)&&!isSeaOnly(n))
-    if(adjPlayer){hitId=adjPlayer;break}
-   }
-   // 2. Close proximity (<= 220 km)
-   if(!hitId){
-    let bestKm=221
-    for(const pid of owned){
-     if(isSeaOnly(pid))continue
-     for(const tid of land){
-      const km=distance(pid,tid)
-      if(km<bestKm){bestKm=km;hitId=pid}
-     }
+    for(const n of (around.get(tid)||[])){
+     if(player.has(n)&&!isSeaOnly(n))adjSet.add(n)
     }
    }
-   if(hitId){
-    closeTargets.push({bot,targetId:hitId,landCount:land.length,hasIst:land.includes(istanbul)})
+   if(adjSet.size){
+    borderBots.push({bot,targets:[...adjSet],landCount:land.length,hasIst:land.includes(istanbul)})
    }
   }
 
-  if(closeTargets.length){
-   const chosen=closeTargets[slot%closeTargets.length]
+  if(borderBots.length){
+   // All 4 rival bots share the same hourly raid timer; pick a bordering bot & target castle RANDOMLY!
+   const chosen=borderBots[Math.floor(Math.random()*borderBots.length)]
+   const targetId=chosen.targets[Math.floor(Math.random()*chosen.targets.length)]
    r.raid={
     bot:chosen.bot,
-    id:chosen.targetId,
+    id:targetId,
     startedAt:scheduledAt,
     end:scheduledAt+RAID_JOIN_WINDOW_MS,
     strength:Math.max(5,Math.min(145,6+Math.floor(level*1.45)+Math.min(level,Math.floor(chosen.landCount/18))+Number(chosen.hasIst)*3))
    }
-   eventLog(r,factions[chosen.bot].name+' → '+district(chosen.targetId).name+' sınır kuşatması!')
+   eventLog(r,factions[chosen.bot].name+' → '+district(targetId).name+' sınır kuşatması!')
    return
   }
 
