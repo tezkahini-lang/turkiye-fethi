@@ -130,22 +130,13 @@ onMounted(() => {
         <div class="next-world-head">
           <Globe :size="22" />
           <div>
-            <strong>{{ L('YENİ HEDEF: DİĞER ÜLKELER VE CİHAN FETİHLERİ!', 'NEXT GOAL: OTHER NATIONS & WORLD CONQUESTS!') }}</strong>
-            <span>{{ L('Türkiye Fethi şanla tamamlandı — sıradaki sefer diğer ülkelere!', 'Conquest of Türkiye completed in glory — the next march leads beyond the borders!') }}</span>
+            <strong>{{L('Osmanlı İmparatorluğu kuruldu','The Ottoman Empire is founded')}}</strong>
+            <span>{{L('Gelecek seferler · Henüz oynanamaz','Future campaigns · Not yet playable')}}</span>
           </div>
         </div>
-        <p v-if="L('tr','en')==='tr'">
-          Anadolu ve Kostantiniyye artık sancağınızın altında birleşti Hünkârım. Fakat büyük yürüyüşünüz burada bitmiyor:
-          Sıradaki büyük hedefiniz <b>Balkanlar, Avrupa, Orta Doğu ve dünyanın diğer ülkeleri</b>!
-          Yeni kıtalar, yeni imparatorluk seferleri ve cihan haritası çok yakında sizlerle olacak!
-        </p>
-        <p v-else>
-          Anatolia and Constantinople now stand united beneath your banner, my Sovereign. Yet your grand march does not end here:
-          Your next frontier awaits across <b>the Balkans, Europe, the Middle East, and the realms beyond</b>!
-          New continents, imperial campaigns, and the world map are coming soon!
-        </p>
+        <p><b>{{L('Balkan Kapısı','Balkan Gate')}}</b> · {{L('Edirne’den yola çık, Filibe üzerinden Sofya’ya uzanan geçitleri tut.','March from Edirne through Plovdiv and secure the passes to Sofia.')}}</p>
+        <p><b>{{L('Mısır Kapısı','Egyptian Gate')}}</b> · {{L('Doğu Akdeniz’de ikmal limanları kur, Sina Yarımadası üzerinden Kahire’ye ilerle.','Establish supply ports in the eastern Mediterranean and advance through Sinai to Cairo.')}}</p>
       </div>
-
       <!-- ACTION FOOTER -->
       <div class="fatih-actions">
         <button type="button" class="fatih-btn share" @click="emit('share')">

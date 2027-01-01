@@ -7,7 +7,7 @@ import {L} from './game/i18n'
 const p=defineProps<{dx?:number,dy?:number,left?:boolean,count?:number,paused?:boolean}>()
 const phase=ref(0),running=ref(false)
 let frame=0,last=0
-const riders=[{x:-36,y:-16,scale:.42,id:3},{x:-38,y:17,scale:.45,id:5},{x:14,y:0,scale:.50,id:1}]
+const riders=[{x:-26,y:12,scale:.45,id:5},{x:16,y:-5,scale:.50,id:1}]
 const dust=(i:number)=>(phase.value/85+i*.26)%1
 
 // Full 360-degree heading calculation: flip left when dx < 0, and pitch riders along vertical slope without flipping upside down

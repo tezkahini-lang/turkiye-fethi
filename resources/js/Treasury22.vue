@@ -10,7 +10,7 @@ import { playSfx } from './game/fx'
 import { L, translateText } from './game/i18n'
 
 const p=defineProps<{state:any,now:number,ready:boolean,scoutTarget?:string,scoutAvailable?:boolean,scoutLeft?:number,scoutReason?:string,scoutQuota?:number}>()
-const emit=defineEmits<{victory:[type:number],open:[],scout:[],claim:[],start:[route:number],collect:[]}>()
+const emit=defineEmits<{victory:[type:number],open:[],scout:[],claim:[],start:[route:number],collect:[],equipTheme:[theme:string]}>()
 const uid=useId()
 const paint=(key:string)=>'url(#'+uid+key+')'
 const tab=ref(0),series=ref(false),expanded=ref(-1),preview=ref(-1)
@@ -38,8 +38,23 @@ const styles=computed(()=>[
  {theme:'voyager',name:L('Denizci','Voyager'),icon:Anchor,count:3},
  {theme:'palace',name:L('Saray','Palace'),icon:Crown,count:6}
 ])
-const equipped=computed(()=>p.state.owned.length>=6?2:p.state.owned.length>=3?1:0)
+const maxUnlocked=computed(()=>p.state.owned.length>=6?2:p.state.owned.length>=3?1:0)
+const equipped=computed(()=>{
+ const saved=p.state.castleTheme
+ const idx=styles.value.findIndex(st=>st.theme===saved)
+ if(idx>=0&&idx<=maxUnlocked.value)return idx
+ return maxUnlocked.value
+})
 const skin=computed(()=>styles.value[preview.value<0?equipped.value:preview.value])
+function pickTheme(i:number){
+ preview.value=i
+ if(i<=maxUnlocked.value){
+  emit('equipTheme',styles.value[i].theme)
+  playSfx('select')
+ }else{
+  playSfx('click')
+ }
+}
 function chest(){
  if(!p.state.chests)return
  const before:number[]=p.state.bag.slice()
@@ -221,9 +236,9 @@ function toggle(i:number){expanded.value=expanded.value===i?-1:i;playSfx('click'
           <Stronghold transform="translate(167 113) scale(.33)" :theme="skin.theme" :health="1" :left="true" :right="true" :level="state.levels.keep"/>
         </svg>
         <div class="tasks">
-          <button v-for="(style,i) in styles" :key="i" :aria-pressed="skin.theme===style.theme" :class="{done:i===equipped}" @click="preview=i">
+          <button v-for="(style,i) in styles" :key="i" :aria-pressed="skin.theme===style.theme" :class="{done:i===equipped}" @click="pickTheme(i)">
             <component :is="style.icon" :size="17"/>{{style.name}}
-            <LockKeyhole class="tick" v-if="i>equipped" :size="13"/><BadgeCheck class="tick" v-if="i===equipped" :size="14"/>
+            <LockKeyhole class="tick" v-if="i>maxUnlocked" :size="13"/><BadgeCheck class="tick" v-if="i===equipped" :size="14"/>
           </button>
         </div>
         <small>{{skin.count>state.owned.length?L((skin.count-state.owned.length)+' ilçe daha fethet.','Conquer '+(skin.count-state.owned.length)+' more districts.'):skin===styles[equipped]?L('Kuşanıldı ✓','Equipped ✓'):L('Açıldı ✓','Unlocked ✓')}}</small>

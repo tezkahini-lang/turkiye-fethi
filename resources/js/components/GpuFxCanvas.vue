@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {particleFps, renderScale} from '../game/renderBudget'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { motionPaused } from '../game/fx'
 
@@ -387,8 +388,7 @@ function resizeCanvas() {
   const rect = c.getBoundingClientRect()
   if (rect.width < 2 || rect.height < 2) return
   // Deliberately cap particle buffer resolution (0.7x mobile, 1.0x desktop) -> ~75% less GPU fillrate & heat!
-  const isTouch = window.matchMedia('(pointer:coarse)').matches
-  const scale = isTouch ? 0.72 : Math.min(window.devicePixelRatio || 1, 1.0)
+  const scale = Math.min(window.devicePixelRatio || 1, renderScale)
   const w = Math.max(64, Math.round(rect.width * scale))
   const h = Math.max(64, Math.round(rect.height * scale))
   if (c.width !== w || c.height !== h) {
@@ -481,8 +481,7 @@ function syncLoop() {
   resizeCanvas()
   if (!startTime) startTime = performance.now()
   // Cap to 28 FPS on mobile touch screens (prevents 120Hz phone heating!) & 40 FPS on desktop
-  const isTouch = window.matchMedia('(pointer:coarse)').matches
-  const minDelta = isTouch ? 1000 / 28 : 1000 / 40
+  const minDelta = 1000 / particleFps - 1
   lastFrame = 0
 
   const frame = (now: number) => {

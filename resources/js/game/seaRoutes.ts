@@ -92,89 +92,131 @@ function isClearWater(px: number, py: number, pad = 1.4): boolean {
 // 100% verified open-water coastal waypoints around Turkey (0 nodes on land!)
 const NODES: SeaNode[] = [
   // Black Sea (Karadeniz — strictly offshore north of coastline)
-  { id: 'bs_hopa', x: 552, y: 48, sea: 'black' },
-  { id: 'bs_rize', x: 525, y: 58, sea: 'black' },
-  { id: 'bs_trabzon', x: 498, y: 63, sea: 'black' },
-  { id: 'bs_giresun', x: 454, y: 62, sea: 'black' },
-  { id: 'bs_ordu', x: 422, y: 60, sea: 'black' },
-  { id: 'bs_samsun', x: 382, y: 50, sea: 'black' },
-  { id: 'bs_sinop', x: 344, y: 23, sea: 'black' },
-  { id: 'bs_inebolu', x: 296, y: 23, sea: 'black' },
-  { id: 'bs_amasra', x: 250, y: 33, sea: 'black' },
-  { id: 'bs_zonguldak', x: 215, y: 45, sea: 'black' },
-  { id: 'bs_akcakoca', x: 186, y: 53, sea: 'black' },
-  { id: 'bs_sile', x: 155, y: 56, sea: 'black' },
-  { id: 'bs_bogaz_n', x: 136, y: 55, sea: 'black' },
-  { id: 'bs_kirklareli', x: 105, y: 36, sea: 'black' },
+  { id: 'bs_hopa', x: 552, y: 46, sea: 'black' },
+  { id: 'bs_rize', x: 525, y: 55, sea: 'black' },
+  { id: 'bs_trabzon', x: 498, y: 58, sea: 'black' },
+  { id: 'bs_giresun', x: 454, y: 58, sea: 'black' },
+  { id: 'bs_ordu', x: 422, y: 54, sea: 'black' },
+  { id: 'bs_samsun', x: 382, y: 38, sea: 'black' },
+  { id: 'bs_sinop', x: 344, y: 18, sea: 'black' },
+  { id: 'bs_gerze', x: 356, y: 28, sea: 'black' },
+  { id: 'bs_inebolu', x: 296, y: 18, sea: 'black' },
+  { id: 'bs_amasra', x: 250, y: 24, sea: 'black' },
+  { id: 'bs_zonguldak', x: 215, y: 36, sea: 'black' },
+  { id: 'bs_akcakoca', x: 186, y: 48, sea: 'black' },
+  { id: 'bs_sile', x: 155, y: 52, sea: 'black' },
+  { id: 'bs_bogaz_n', x: 136, y: 52, sea: 'black' },
+  { id: 'bs_kirklareli', x: 105, y: 22, sea: 'black' },
+  { id: 'bs_off_w', x: 195, y: 14, sea: 'black' },
+  { id: 'bs_off_c', x: 320, y: 10, sea: 'black' },
+  { id: 'bs_off_e', x: 460, y: 32, sea: 'black' },
 
   // Bosphorus & Sea of Marmara (strictly inside Marmara water basin)
   { id: 'mm_bogaz', x: 133, y: 72.5, sea: 'marmara' },
-  { id: 'mm_adalar', x: 135, y: 78.5, sea: 'marmara' },
-  { id: 'mm_izmit', x: 157.5, y: 81.8, sea: 'marmara' },
-  { id: 'mm_yalova', x: 136, y: 85, sea: 'marmara' },
-  { id: 'mm_mudanya', x: 122, y: 92, sea: 'marmara' },
+  { id: 'mm_adalar', x: 135, y: 79.5, sea: 'marmara' },
+  { id: 'mm_izmit', x: 156, y: 81.5, sea: 'marmara' },
+  { id: 'mm_izmit_mid', x: 149, y: 81.3, sea: 'marmara' },
+  { id: 'mm_yalova', x: 134, y: 86, sea: 'marmara' },
+  { id: 'mm_mudanya', x: 122, y: 89.5, sea: 'marmara' },
   { id: 'mm_mid', x: 108, y: 84, sea: 'marmara' },
-  { id: 'mm_bandirma', x: 95.5, y: 90.5, sea: 'marmara' },
+  { id: 'mm_bandirma', x: 96, y: 88, sea: 'marmara' },
   { id: 'mm_marmara', x: 83.5, y: 84.5, sea: 'marmara' },
   { id: 'mm_tekirdag', x: 72.5, y: 87.5, sea: 'marmara' },
-  { id: 'mm_gelibolu', x: 53.5, y: 98, sea: 'marmara' },
+  { id: 'mm_gelibolu', x: 54, y: 98, sea: 'marmara' },
+  { id: 'mm_dardan_mid', x: 43, y: 102, sea: 'marmara' },
   { id: 'mm_canakkale', x: 41, y: 111.5, sea: 'marmara' },
 
-  // Aegean Sea (Ege — strictly offshore west of coastline)
-  { id: 'eg_enez', x: 29, y: 92, sea: 'aegean' },
-  { id: 'eg_gokceada', x: 18, y: 107, sea: 'aegean' },
-  { id: 'eg_bozcaada', x: 25, y: 123, sea: 'aegean' },
-  { id: 'eg_edremit', x: 41, y: 138, sea: 'aegean' },
-  { id: 'eg_ayvalik', x: 46, y: 149, sea: 'aegean' },
-  { id: 'eg_foca', x: 47, y: 172, sea: 'aegean' },
-  { id: 'eg_izmir', x: 56, y: 180, sea: 'aegean' },
-  { id: 'eg_cesme', x: 34, y: 190, sea: 'aegean' },
-  { id: 'eg_kusadasi', x: 59, y: 212, sea: 'aegean' },
-  { id: 'eg_didim', x: 66, y: 228, sea: 'aegean' },
-  { id: 'eg_bodrum', x: 76.5, y: 248.5, sea: 'aegean' },
-  { id: 'eg_datca', x: 86.5, y: 262.5, sea: 'aegean' },
-  { id: 'eg_marmaris', x: 108, y: 265, sea: 'aegean' },
+  // Aegean Sea (Ege — strictly offshore west of coastline & islands)
+  { id: 'eg_enez', x: 24, y: 92, sea: 'aegean' },
+  { id: 'eg_gokceada', x: 16, y: 107, sea: 'aegean' },
+  { id: 'eg_bozcaada', x: 22, y: 124, sea: 'aegean' },
+  { id: 'eg_edremit', x: 28, y: 138, sea: 'aegean' },
+  { id: 'eg_ayvalik', x: 34, y: 152, sea: 'aegean' },
+  { id: 'eg_foca', x: 36, y: 170, sea: 'aegean' },
+  { id: 'eg_izmir_n', x: 48, y: 171, sea: 'aegean' },
+  { id: 'eg_izmir', x: 52, y: 176.5, sea: 'aegean' },
+  { id: 'eg_cesme', x: 26, y: 188, sea: 'aegean' },
+  { id: 'eg_kusadasi', x: 48, y: 214, sea: 'aegean' },
+  { id: 'eg_didim', x: 60, y: 230, sea: 'aegean' },
+  { id: 'eg_bodrum', x: 68, y: 252, sea: 'aegean' },
+  { id: 'eg_datca', x: 82, y: 266, sea: 'aegean' },
+  { id: 'eg_marmaris', x: 108, y: 269, sea: 'aegean' },
 
-  // Mediterranean Sea (Akdeniz — strictly offshore south of coastline)
-  { id: 'md_fethiye', x: 136, y: 271, sea: 'med' },
-  { id: 'md_kas', x: 155, y: 287, sea: 'med' },
-  { id: 'md_kemer', x: 184.5, y: 273, sea: 'med' },
-  { id: 'md_antalya', x: 198, y: 263, sea: 'med' },
-  { id: 'md_alanya', x: 238, y: 277, sea: 'med' },
-  { id: 'md_anamur', x: 262, y: 291, sea: 'med' },
-  { id: 'md_silifke', x: 302, y: 281, sea: 'med' },
-  { id: 'md_mersin', x: 332, y: 265, sea: 'med' },
-  { id: 'md_karatas', x: 354, y: 271, sea: 'med' },
-  { id: 'md_iskenderun', x: 368, y: 264, sea: 'med' },
-  { id: 'md_samandag', x: 356, y: 285, sea: 'med' },
+  // Mediterranean Sea (Akdeniz — strictly offshore south of every peninsula!)
+  { id: 'md_fethiye', x: 134, y: 274, sea: 'med' },
+  { id: 'md_kas', x: 155, y: 292, sea: 'med' },
+  { id: 'md_kemer', x: 186, y: 286, sea: 'med' },
+  { id: 'md_antalya', x: 202, y: 268, sea: 'med' },
+  { id: 'md_alanya', x: 238, y: 284, sea: 'med' },
+  { id: 'md_anamur', x: 262, y: 296, sea: 'med' },
+  { id: 'md_silifke', x: 298, y: 291, sea: 'med' },
+  { id: 'md_mersin', x: 332, y: 272, sea: 'med' },
+  { id: 'md_karatas', x: 350, y: 279, sea: 'med' },
+  { id: 'md_iskenderun', x: 364, y: 270, sea: 'med' },
+  { id: 'md_samandag', x: 354, y: 296, sea: 'med' },
+  { id: 'md_off_w', x: 162, y: 300, sea: 'med' },
+  { id: 'md_off_c', x: 264, y: 304, sea: 'med' },
+  { id: 'md_off_e', x: 338, y: 298, sea: 'med' },
 ]
 
 const LINKS: [string, string][] = [
   ['bs_hopa', 'bs_rize'], ['bs_rize', 'bs_trabzon'], ['bs_trabzon', 'bs_giresun'],
-  ['bs_giresun', 'bs_ordu'], ['bs_ordu', 'bs_samsun'], ['bs_samsun', 'bs_sinop'],
+  ['bs_giresun', 'bs_ordu'], ['bs_ordu', 'bs_samsun'], ['bs_samsun', 'bs_gerze'], ['bs_gerze', 'bs_sinop'],
   ['bs_sinop', 'bs_inebolu'], ['bs_inebolu', 'bs_amasra'], ['bs_amasra', 'bs_zonguldak'],
   ['bs_zonguldak', 'bs_akcakoca'], ['bs_akcakoca', 'bs_sile'], ['bs_sile', 'bs_bogaz_n'],
   ['bs_bogaz_n', 'bs_kirklareli'],
-  ['bs_trabzon', 'bs_samsun'], ['bs_samsun', 'bs_inebolu'], ['bs_inebolu', 'bs_bogaz_n'],
+  ['bs_bogaz_n', 'bs_off_w'], ['bs_off_w', 'bs_off_c'], ['bs_off_c', 'bs_off_e'], ['bs_off_e', 'bs_trabzon'],
+  ['bs_amasra', 'bs_off_w'], ['bs_sinop', 'bs_off_c'], ['bs_inebolu', 'bs_off_c'], ['bs_samsun', 'bs_off_e'], ['bs_ordu', 'bs_off_e'],
 
-  ['bs_bogaz_n', 'mm_bogaz'], ['mm_bogaz', 'mm_adalar'], ['mm_adalar', 'mm_izmit'],
-  ['mm_adalar', 'mm_yalova'], ['mm_adalar', 'mm_mid'], ['mm_yalova', 'mm_mudanya'],
-  ['mm_mudanya', 'mm_mid'], ['mm_mudanya', 'mm_bandirma'], ['mm_mid', 'mm_marmara'],
-  ['mm_bandirma', 'mm_marmara'], ['mm_marmara', 'mm_tekirdag'], ['mm_mid', 'mm_tekirdag'],
-  ['mm_tekirdag', 'mm_gelibolu'], ['mm_marmara', 'mm_gelibolu'], ['mm_gelibolu', 'mm_canakkale'],
+  ['bs_bogaz_n', 'mm_bogaz'], ['mm_bogaz', 'mm_adalar'], ['mm_adalar', 'mm_izmit_mid'],
+  ['mm_izmit_mid', 'mm_izmit'], ['mm_adalar', 'mm_yalova'], ['mm_adalar', 'mm_mid'],
+  ['mm_yalova', 'mm_mudanya'], ['mm_mudanya', 'mm_mid'], ['mm_mid', 'mm_bandirma'],
+  ['mm_mid', 'mm_marmara'], ['mm_bandirma', 'mm_marmara'], ['mm_marmara', 'mm_tekirdag'],
+  ['mm_mid', 'mm_tekirdag'], ['mm_tekirdag', 'mm_gelibolu'], ['mm_marmara', 'mm_gelibolu'],
+  ['mm_gelibolu', 'mm_dardan_mid'], ['mm_dardan_mid', 'mm_canakkale'],
 
   ['mm_canakkale', 'eg_gokceada'], ['mm_canakkale', 'eg_bozcaada'], ['eg_gokceada', 'eg_enez'],
   ['eg_gokceada', 'eg_bozcaada'], ['eg_bozcaada', 'eg_edremit'], ['eg_edremit', 'eg_ayvalik'],
-  ['eg_ayvalik', 'eg_foca'], ['eg_foca', 'eg_izmir'], ['eg_foca', 'eg_cesme'],
-  ['eg_izmir', 'eg_cesme'], ['eg_cesme', 'eg_kusadasi'], ['eg_kusadasi', 'eg_didim'],
+  ['eg_ayvalik', 'eg_foca'], ['eg_foca', 'eg_izmir_n'], ['eg_izmir_n', 'eg_izmir'], ['eg_foca', 'eg_cesme'],
+  ['eg_cesme', 'eg_kusadasi'], ['eg_kusadasi', 'eg_didim'],
   ['eg_didim', 'eg_bodrum'], ['eg_bodrum', 'eg_datca'], ['eg_datca', 'eg_marmaris'],
 
   ['eg_marmaris', 'md_fethiye'], ['md_fethiye', 'md_kas'], ['md_kas', 'md_kemer'],
   ['md_kemer', 'md_antalya'], ['md_antalya', 'md_alanya'], ['md_alanya', 'md_anamur'],
   ['md_anamur', 'md_silifke'], ['md_silifke', 'md_mersin'], ['md_mersin', 'md_karatas'],
   ['md_karatas', 'md_iskenderun'], ['md_karatas', 'md_samandag'], ['md_iskenderun', 'md_samandag'],
-  ['md_kas', 'md_alanya'], ['md_alanya', 'md_silifke'], ['md_silifke', 'md_karatas'],
+  ['md_kas', 'md_off_w'], ['md_kemer', 'md_off_w'], ['md_off_w', 'md_off_c'],
+  ['md_anamur', 'md_off_c'], ['md_silifke', 'md_off_c'], ['md_off_c', 'md_off_e'],
+  ['md_karatas', 'md_off_e'], ['md_samandag', 'md_off_e'],
 ]
+
+function segmentHitsLand(a: SeaPt, b: SeaPt, step = 0.7): boolean {
+  const len = Math.hypot(b.x - a.x, b.y - a.y)
+  const steps = Math.max(4, Math.ceil(len / step))
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps
+    if (isOnLand(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return true
+  }
+  return false
+}
+
+function polylineHitsLand(pts: SeaPt[]): boolean {
+  for (let i = 1; i < pts.length; i++) {
+    if (segmentHitsLand(pts[i - 1], pts[i])) return true
+  }
+  return false
+}
+
+// Auto-detour any straight water segment that grazes a coastal cape or peninsula
+function detourSegmentWater(a: SeaPt, b: SeaPt, sea: SeaNode['sea'], depth = 0): SeaPt[] {
+  if (depth >= 4 || !segmentHitsLand(a, b)) return [b]
+  const mx = (a.x + b.x) / 2
+  const my = (a.y + b.y) / 2
+  const fallback = nearestSeaNode({ x: mx, y: my })
+  const pushed = pushPointToWater({ x: mx, y: my }, sea, fallback)
+  if (Math.hypot(pushed.x - mx, pushed.y - my) < 0.5) return [b]
+  return [...detourSegmentWater(a, pushed, sea, depth + 1), ...detourSegmentWater(pushed, b, sea, depth + 1)]
+}
 
 const nodeById = new Map<string, SeaNode>(NODES.map((n) => [n.id, n]))
 const adj = new Map<string, { to: string; w: number }[]>(NODES.map((n) => [n.id, []]))
@@ -182,6 +224,9 @@ for (const [a, b] of LINKS) {
   const na = nodeById.get(a)
   const nb = nodeById.get(b)
   if (!na || !nb) continue
+  // Reject any direct link that cuts across land (except the Bosphorus/Dardanelles narrow channels)
+  const isStrait = (a === 'bs_bogaz_n' && b === 'mm_bogaz') || (a === 'mm_gelibolu' && b === 'mm_dardan_mid') || (a === 'mm_dardan_mid' && b === 'mm_canakkale') || (a === 'mm_canakkale' && b === 'eg_gokceada') || (a === 'mm_canakkale' && b === 'eg_bozcaada') || (a === 'mm_izmit_mid' && b === 'mm_izmit') || (a === 'mm_adalar' && b === 'mm_izmit_mid')
+  if (!isStrait && segmentHitsLand(na, nb, 0.8)) continue
   const w = Math.hypot(na.x - nb.x, na.y - nb.y)
   adj.get(a)!.push({ to: b, w })
   adj.get(b)!.push({ to: a, w })
@@ -352,17 +397,25 @@ export function computeSeaRoute(fromDistrictId: number, toDistrictId: number): S
       n2.sea,
       n2
     )
-    return [start, q1, q2, q3, end]
+    const arc = [start, q1, q2, q3, end]
+    if (!polylineHitsLand(arc)) return arc
   }
 
   const mid = dijkstra(n1.id, n2.id)
-  const pts: SeaPt[] = [start, ...mid.map((n) => ({ x: n.x, y: n.y })), end]
-  const clean: SeaPt[] = [pts[0]]
-  for (let i = 1; i < pts.length; i++) {
-    const last = clean[clean.length - 1]
-    if (Math.hypot(pts[i].x - last.x, pts[i].y - last.y) > 0.6) clean.push(pts[i])
+  const raw: SeaPt[] = [start, ...mid.map((n) => ({ x: n.x, y: n.y })), end]
+  const pts: SeaPt[] = [raw[0]]
+  for (let i = 1; i < raw.length; i++) {
+    const prev = pts[pts.length - 1]
+    const next = raw[i]
+    if (Math.hypot(next.x - prev.x, next.y - prev.y) <= 0.6) continue
+    const sea = i === raw.length - 1 ? n2.sea : (i === 1 ? n1.sea : nearestSeaNode(next).sea)
+    const seg = detourSegmentWater(prev, next, sea)
+    for (const sp of seg) {
+      const last = pts[pts.length - 1]
+      if (Math.hypot(sp.x - last.x, sp.y - last.y) > 0.6) pts.push(sp)
+    }
   }
-  return clean
+  return pts
 }
 
 // Special ONLY-overland ship route: Fatih Sultan Mehmed pulling ships across Beyoğlu/Pera into Haliç!

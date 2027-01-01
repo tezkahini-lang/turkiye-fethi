@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,ref,reactive,provide,watch} from 'vue'
+import {computed,ref,reactive,provide,watch,defineAsyncComponent} from 'vue'
 import {Film,UserRound,BatteryCharging,Play,Landmark,Shield,ShieldCheck,Users,Hammer,Clock3,Flag,MapPin,Castle,Map as Atlas,Swords,Gift,Coins,Wheat,Mountain,TreePine,Volume2,VolumeX,Music,Bell,ChevronRight,Crown,ScrollText,Sparkles,Lock,Check,X,Ship,Flame,Award,HelpCircle,Trophy,ShoppingBag,AlertTriangle,Anchor,Settings,Info} from 'lucide-vue-next'
 import {banner,classes,grant43,star} from './game/banners43'
 import CastleScene from './CastleScene.vue'
@@ -14,23 +14,25 @@ import {RANKS,getRank,ISTANBUL_STAGES,istanbulReady,istanbulPrepsCount,rollCastl
 import {ARMY_ROSTER,COMMANDER_CLASSES,WEATHER_SEQUENCE,WEATHER_META,isTroopUnlocked,evaluateOrderCombo,unitClassCap} from './game/roster26'
 import {victoryGoals47} from './game/victory47'
 import {stars46} from './game/stars46'
-import Harbor46 from './Harbor46.vue'
+
 import {coast46,ships46,portCost46,portKeep46,portTime46,provincePortDistrict,ISLAND_LOCKED_START_PROVINCES,NON_IST_PORT_PROVINCES,REQUIRED_IST_PORTS,HALIC_OVERLAND_SHIPS} from './game/ports46'
 import SeaBattle45 from './SeaBattle45.vue'
-import {seaStart45,seaRound45,estimateNavalWinPct,hull45,ensureFleet,fleetStatus,applySeaOutcomeToFleet,shipMaxHpFor,seaAmbushChance,type Sea45,type FleetShip} from './game/naval45'
-import CityCampaign44 from './CityCampaign44.vue'
+import SeaAmbush from './SeaAmbush.vue'
+import {seaStart45,seaRound45,estimateNavalWinPct,hull45,ensureFleet,fleetStatus,syncFleetTier,applySeaOutcomeToFleet,shipMaxHpFor,seaAmbushChance,type Sea45,type FleetShip,type NavalHit} from './game/naval45'
+import {troopTierForKeep,shipTierForKeep,scaleTroop,troopExtraMaterials} from './game/tierScaling'
+
 import {cities44,islands44,cityTask44,projectCost44} from './game/cities44'
-import Medals44 from './Medals44.vue'
+
 import {pickOttomanQuestion, QUIZ_BANK_SIZE, OTTOMAN_QUESTIONS_ALL} from './game/ottomanQuiz'
-import Alliance22 from './Alliance22.vue'
+
 import PlayGamesAccount from './PlayGamesAccount.vue'
-import Treasury22 from './Treasury22.vue'
+
 import Opening20 from './Opening20.vue'
 import Atlas20 from './Atlas20.vue'
-import Army20 from './Army20.vue'
+
 import Stronghold from './Stronghold.vue'
 import SetupWizard23 from './components/SetupWizard23.vue'
-import CompetitionHub70, {type WarLogEntry} from './components/CompetitionHub70.vue'
+import type {WarLogEntry} from './components/CompetitionHub70.vue'
 import {getArmyScale,headcountOf,formatMen,formatForce,ISTANBUL_REQUIRED_MEN} from './game/armyScale70'
 import {completedRegions,regionDefenseBonusPct,REGIONS_7} from './game/regions7'
 import {computeSeaRoute,seaRouteKm,checkSeaCorridor,type SeaCorridorInfo} from './game/seaRoutes'
@@ -44,7 +46,7 @@ import {evaluateEnvoyNegotiation,type EnvoyOutcome} from './game/diplomacy73'
 import {computeGeneralScore} from './game/scoring76'
 import {computeRealmTitles,BOT_CONQUERED_TITLES} from './game/titles78'
 import {lang,setLang,toggleLang,L,installLanguageEngine,translateText} from './game/i18n'
-import FatihFinale72 from './components/FatihFinale72.vue'
+
 import ChestOpenModal from './components/ChestOpenModal.vue'
 import GuidedTour79, { type TourStepId } from './components/GuidedTour79.vue'
 import GpuFxCanvas, { type GpuFxMode } from './components/GpuFxCanvas.vue'
@@ -111,6 +113,16 @@ function openResourceInfo(i:number){
 const types=ARMY_ROSTER
 function odds98(n:number){const low=Math.max(0,Math.min(95,5*Math.floor(n/5)));return n<=0?'—':L('%'+low+'–'+(low+5),low+'–'+(low+5)+'%')}
 const orders=['Hücum','Kuleleri sustur','Kalkan düzeni','Topçu barajı','Hilal baskını']
+
+// Local packaged screens load on first use.
+const Harbor46=defineAsyncComponent(()=>import('./Harbor46.vue'))
+const Medals44=defineAsyncComponent(()=>import('./Medals44.vue'))
+const CityCampaign44=defineAsyncComponent(()=>import('./CityCampaign44.vue'))
+const Alliance22=defineAsyncComponent(()=>import('./Alliance22.vue'))
+const CompetitionHub70=defineAsyncComponent(()=>import('./components/CompetitionHub70.vue'))
+const FatihFinale72=defineAsyncComponent(()=>import('./components/FatihFinale72.vue'))
+const Treasury22=defineAsyncComponent(()=>import('./Treasury22.vue'))
+const Army20=defineAsyncComponent(()=>import('./Army20.vue'))
 
 type Board=InstanceType<typeof Battlefield>['$props']['board'] & {level?:number,sortie?:boolean,defending?:boolean,max_rounds?:number,low_odds_penalty?:boolean}
 type War={ambushLoss?:number,defended46?:boolean,unattended?:boolean,id:number,round:number,start:number,next:number,status:'active'|'won'|'lost',board:Board,order:number,usedOrders:number[],orderHistory:number[],lastCombo?:string,bounty:boolean,volley?:number,bot?:number,ambushed?:boolean,istanbulStage?:string}
@@ -190,6 +202,11 @@ const pendingOutcome=ref<{
 const quizResult=ref<{ok:boolean,fact:string}|null>(null)
 const quizFails=ref(0)
 const quizLockedSession=ref(false)
+// Ad-Blocker / Private-DNS & Failed-Reward Guard state
+const adFailStreak=ref(0)
+const adBlockUntil=ref(0)
+const adBlockWarn=ref('')
+let adAttemptStartedAt=0
 
 const zeroTroops=()=>Array(ARMY_ROSTER.length).fill(0) as number[]
 const starterLevels=()=>({keep:0,farm:0,house:0,quarry:0,mill:0,mint:0,market:0,wind:0,mine:0,barn:0,fence:0} as Record<string,number>)
@@ -203,10 +220,10 @@ const defaults={
  appVersion:releaseMeta.versionName,appBuild:releaseMeta.versionCode,
  victory47:{series:0,weekly:0,mission:0,bank:0},neglect46:{day:0,count:0,penalized:false},ports46:{} as Record<number,{level:number,end:number}>,designs46:[0] as number[],yards46:{} as Record<number,number>,ship46:0,navy45:1,hull45:100,fleet70:[] as FleetShip[],prepared44:[] as number[],projects44:{} as Record<number,number>,fleet44:false,auto44:false,autoUnit44:0,medals44:[] as number[],record44:{defended:0,tactics:0,quizRight:0,navalWins:0,bestStreak:0,islandsWon:0,ambushSurvived:0,maxMen:0,diplomaticWins:0},
  awarded43:[] as number[],flag43:0,master43:{} as Record<number,number>,mission43:0,
- scoutProvince42:0,origin42:0,stored42:{} as Record<string,number>,reserve42:zeroTroops(),hanlik:'',founded:false,introSeen:false,tourDone:false,coachFlags:{keep0:false,keep1Workers:false,autoTrain:false},tipsMuted:false,notifyPrefs:{raids:true,march:true,build:true,train:true,daily:true,quietHours:true},capital:home,capitalMoveDay:-1,commander:0,adWorkers:0,askedQuiz:[] as string[],correctQuiz:[] as string[],quizCycle:0,quizPending:'',quizTicket:false,quizExtras:[] as string[],quizDefer:{} as Record<string,number>,
+ scoutProvince42:0,origin42:0,stored42:{} as Record<string,number>,reserve42:zeroTroops(),hanlik:'',castleTheme:'' as ''|'classic'|'voyager'|'palace',founded:false,introSeen:false,tourDone:false,coachFlags:{keep0:false,keep1Workers:false,autoTrain:false},tipsMuted:false,notifyPrefs:{raids:true,march:true,build:true,train:true,daily:true,quietHours:true},capital:home,capitalMoveDay:-1,commander:0,adWorkers:0,askedQuiz:[] as string[],correctQuiz:[] as string[],quizCycle:0,quizPending:'',quizTicket:false,quizExtras:[] as string[],quizDefer:{} as Record<string,number>,
  entitlements:defaultEntitlements() as Entitlements,
  delivery93:[0,0,0,0],speedCredits93:0,travelCredits93:0,video93:{shown:0,requested:0,completed:0,delivered:0,free:0},
- buildSpeedDaily:{day:0,sites:{} as Record<string,number>},
+ buildSpeedDaily:{day:0,total:0,sites:{} as Record<string,number>},
  rewardLimits91:normalizeRewards91(null),
  march2:null as March|null,
  warHistory:[] as WarLogEntry[],
@@ -248,7 +265,14 @@ function migrate(v:any){
  state.entitlements={...defaultEntitlements(),...(v.entitlements||{})}
  state.delivery93=[0,1,2,3].map(i=>Math.max(0,Math.trunc(Number(v.delivery93?.[i])||0)))
  state.speedCredits93=Math.max(0,Number(v.speedCredits93)||0)
- state.buildSpeedDaily=(v?.buildSpeedDaily&&typeof v.buildSpeedDaily==='object'&&v.buildSpeedDaily.day===rewardDay91())?{day:v.buildSpeedDaily.day,sites:{...(v.buildSpeedDaily.sites||{})}}:{day:rewardDay91(),sites:{}}
+ if(v?.buildSpeedDaily&&typeof v.buildSpeedDaily==='object'&&v.buildSpeedDaily.day===rewardDay91()){
+  const sites={...(v.buildSpeedDaily.sites||{})}
+  const rawTotal=Math.max(0,Math.trunc(Number(v.buildSpeedDaily.total)||0))
+  const sumSites=Object.values(sites).reduce((acc:number,n:any)=>acc+Math.max(0,Math.trunc(Number(n)||0)),0)
+  state.buildSpeedDaily={day:v.buildSpeedDaily.day,total:Math.min(5,Math.max(rawTotal,sumSites)),sites}
+ }else{
+  state.buildSpeedDaily={day:rewardDay91(),total:0,sites:{}}
+ }
  state.travelCredits93=Math.max(0,Number(v.travelCredits93)||0)
  state.video93={shown:0,requested:0,completed:0,delivered:0,free:0,...v.video93}
  state.rewardLimits91=normalizeRewards91(v.rewardLimits91)
@@ -269,6 +293,7 @@ function migrate(v:any){
  if(!state.origin42)state.origin42=district(state.owned[0])?.province_id||1
  if(isExisting&&v.founded===undefined)state.founded=true
  state.tourDone=typeof v?.tourDone==='boolean'?v.tourDone:isExisting
+ state.castleTheme=(v?.castleTheme==='classic'||v?.castleTheme==='voyager'||v?.castleTheme==='palace')?v.castleTheme:''
  const rawCoach=v?.coachFlags&&typeof v.coachFlags==='object'?v.coachFlags:null
  state.coachFlags={
   keep0:rawCoach?Boolean(rawCoach.keep0):(isExisting&&(v?.levels?.keep||0)>=1),
@@ -514,6 +539,7 @@ function handleTourAction(stepId:TourStepId){
  }
  if(stepId==='quiz'){
   if(!s.boost&&!s.march&&!s.war)openModal('quiz')
+  else tell(s.boost?L('Tarih bonusun zaten hazır (+%15)!','Your History bonus is already active (+15%)!'):L('Sefer bitince yeni tarih sorusu açılır.','A new question unlocks after your march.'))
   return
  }
  if(stepId==='treasury'){
@@ -530,26 +556,15 @@ function handleTourAction(stepId:TourStepId){
   return
  }
  if(stepId==='workers'){
-  if(coachStep.value==='workers'){
-   const pick=Object.keys(sites).find(k=>k!=='keep'&&!lockedSites.value[k]&&!jobs.value[k]&&l[k]<81)||'farm'
-   site.value=pick
-   modal.value='build'
-  }else{
-   modal.value='istanbul'
-  }
+  const pick=Object.keys(sites).find(k=>k!=='keep'&&!lockedSites.value[k]&&!jobs.value[k]&&l[k]<81)||'farm'
+  site.value=pick
+  modal.value='build'
+  return
+ }
+ if(stepId==='istanbul'){
+  modal.value='istanbul'
  }
 }
-watch(()=>[w.value,modal.value,hubOpen.value,intro.value,startScreen.value,tourOpen.value,coachStep.value] as const,([warOn,modOn,hubOn,intOn,stOn,tOn,cOn])=>{
- if(!warOn&&!modOn&&!hubOn&&!intOn&&!stOn&&!tOn&&!cOn&&coachPending.value){
-  const nextId=coachPending.value
-  coachPending.value=null
-  if(nextId==='keep'&&!s.coachFlags.keep0){
-   coachStep.value='keep'
-  }else if(nextId==='workers'&&!s.coachFlags.keep1Workers){
-   coachStep.value='workers'
-  }
- }
-})
 function openBuilding(id:string){
  site.value=id
  playSfx('click')
@@ -672,7 +687,14 @@ function tell(msg:string){notice.value=translateText(msg);clearTimeout(timeout);
 const sky=computed(()=>s.war?.board?.sky??WEATHER_SEQUENCE[Math.floor(now.value/90000)%WEATHER_SEQUENCE.length])
 const weatherInfo=computed(()=>WEATHER_META[sky.value]||WEATHER_META[0])
 provide('sky15',sky)
-provide('wear18',computed(()=>s.owned.length>=6?'palace':s.owned.length>=3?'voyager':'classic'))
+provide('wear18',computed(()=>{
+ const maxT=s.owned.length>=6?'palace':s.owned.length>=3?'voyager':'classic'
+ const chosen=s.castleTheme
+ if(chosen==='classic')return 'classic'
+ if(chosen==='voyager'&&s.owned.length>=3)return 'voyager'
+ if(chosen==='palace'&&s.owned.length>=6)return 'palace'
+ return maxT
+}))
 
 const l=s.levels
 function alignBuildings(){
@@ -756,7 +778,7 @@ function rotateTroop(i:number){
   s.troops[i]--;s.reserve42[i]++;s.troops[alt]++;s.reserve42[alt]--
   tell(L(types[alt].shortName+' göreve katıldı.',translateText(types[alt].shortName)+' joined active duty.'))
  }else{
-  s.troops[i]--;gain([Math.floor(types[i].cost/2),Math.floor(types[i].food/2)])
+  s.troops[i]--;gain([Math.floor(scaledTypes.value[i].cost/2),Math.floor(scaledTypes.value[i].food/2)])
   tell(L('Bir asker terhis edildi. Eğitim bedelinin yarısı depoya döndü.','One squad disbanded. Half of training cost refunded.'))
  }
 }
@@ -769,6 +791,19 @@ const playerHasCannon=computed(()=>(s.troops[4]+s.troops[9])>0||((s.march?.troop
 reconcileTroops()
 watch(()=>[...s.troops,capacity.value,s.training.length,s.war?.status,s.march?.id,s.march2?.id,l.keep,s.fatih.sahi],reconcileTroops)
 const CAPITAL_MAX_KM=300
+// Honorifics are derived from the existing conquest record, independent of combat ranks.
+const throne=computed(()=>{
+ const won=!!(s.fatih.fatih_son||s.istanbulConqueredAt||s.owned.includes(istanbulId))
+ const count=new Set(s.firstCrowned.filter(id=>id!==34)).size
+ const steps=[
+  {min:0,name:L('Bey','Bey')},{min:1,name:L('Gazi','Ghazi')},
+  {min:8,name:L('Hüdavendigâr','Hüdavendigâr')},{min:20,name:L('Yıldırım','Thunderbolt')},
+  {min:40,name:L('Sultan','Sultan')},{min:60,name:L('Han','Khan')},
+  {min:80,name:L('Padişah','Padishah')},{min:81,name:L('Fatih','The Conqueror')}
+ ]
+ const index=won?steps.length-1:steps.filter(x=>x.min<=count).length-1
+ return {won,count,steps,index,title:steps[index].name,next:steps[index+1]}
+})
 const canMoveCapitalToday=computed(()=>s.capitalMoveDay!==s.day)
 const ownedProvinceCapitals=computed(()=>{
  const cap=s.capital||s.owned[0]||home
@@ -783,11 +818,19 @@ const ownedProvinceCapitals=computed(()=>{
  const nearest=list.find(x=>!x.isCurrent&&x.inRange)
  return list.map(x=>({...x,isNearest:!!nearest&&x.id===nearest.id}))
 })
+const moveNotice=computed(()=>{
+ const options=ownedProvinceCapitals.value.filter(c=>!c.isCurrent)
+ if(!options.length)return L('Taşınmak için başka bir il merkezi fethet.','Capture another provincial capital to relocate.')
+ if(s.world.raid||s.war||s.march||s.march2)return L('Sefer veya kuşatma bitince taşınabilirsin.','Wait until the march or siege ends.')
+ if(!canMoveCapitalToday.value)return L('Bugünkü hakkını kullandın. Yarın yeniden açılır.','Daily move used. Available again tomorrow.')
+ if(!options.some(c=>c.inRange))return L('300 km içinde başka bir il merkezi fethet.','Capture another provincial capital within 300 km.')
+ return ''
+})
 function requestMoveCapital(id:number){
  const cap=s.capital||s.owned[0]||home
  if(!owned.value.has(id)||!provinceCenterSet.has(id))return tell('Başkent yalnızca fethedilmiş bir il merkezine taşınabilir.')
  if(id===cap)return
- if(s.world.raid||s.war||s.march)return tell('Sefer veya kuşatma sırasında başkent taşınamaz.')
+ if(s.world.raid||s.war||s.march||s.march2)return tell(L('Sefer veya kuşatma sırasında başkent taşınamaz.','Cannot relocate during a march or siege.'))
  if(s.capitalMoveDay===s.day){playSfx('error');return tell('Başkent günde yalnızca 1 kez taşınabilir. Yarın tekrar deneyebilirsin.')}
  const km=distance(cap,id)
  if(km>CAPITAL_MAX_KM){playSfx('error');return tell('Bu il merkezi '+km+' km uzakta! Başkent en fazla '+CAPITAL_MAX_KM+' km mesafedeki en yakın fethedilmiş il merkezine taşınabilir.')}
@@ -798,7 +841,7 @@ function moveCapitalTo(id:number){
  const cap=s.capital||s.owned[0]||home
  if(!owned.value.has(id)||!provinceCenterSet.has(id))return tell('Başkent yalnızca fethedilmiş bir il merkezine taşınabilir.')
  if(id===cap)return
- if(s.world.raid||s.war||s.march)return tell('Sefer veya kuşatma sırasında başkent taşınamaz.')
+ if(s.world.raid||s.war||s.march||s.march2)return tell(L('Sefer veya kuşatma sırasında başkent taşınamaz.','Cannot relocate during a march or siege.'))
  if(s.capitalMoveDay===s.day){playSfx('error');return tell('Başkent günde yalnızca 1 kez taşınabilir. Yarın tekrar deneyebilirsin.')}
  const km=distance(cap,id)
  if(km>CAPITAL_MAX_KM){playSfx('error');return tell('Bu il merkezi '+km+' km uzakta! Başkent en fazla '+CAPITAL_MAX_KM+' km mesafedeki en yakın fethedilmiş il merkezine taşınabilir.')}
@@ -958,7 +1001,7 @@ const bagCaps=computed(()=>[
 ])
 const starterBoost=computed(()=>s.owned.length===1&&total(s.bag)<90?3:1)
 // Diminishing returns after Lv.10: early progression stays brisk while late-game resources & ad rewards remain meaningful!
-const effProdLv=(lv:number)=>lv<=10?lv:10+Math.pow(lv-10,0.72)
+const effProdLv=(lv:number)=>lv<=10?lv:10+Math.pow(lv-10,0.65)
 // Rebalanced per-minute production: Gold -10% (1.20 -> 1.08), Food/Wood/Stone -30%, soft diminishing curve above Lv.10
 const rate=computed(()=>{
  const raw=[
@@ -1114,7 +1157,16 @@ function left(end:number){
  const t=Math.max(0,Math.ceil((end-now.value)/1000))
  return (t>=3600?Math.floor(t/3600)+'∶':'')+String(Math.floor(t/60)%60).padStart(2,'0')+'∶'+String(t%60).padStart(2,'0')
 }
-const price=computed(()=>[24,12,30,28].map(v=>Math.ceil(v*(1+l[site.value])**1.24)))
+// Balanced per-resource upgrade curve: gentle for Sv.0–10, real Wheat/Wood/Stone demand in mid/late game!
+const price=computed(()=>{
+ const n=1+l[site.value]
+ return [
+  Math.ceil(24*Math.pow(n,1.24)), // Gold
+  Math.ceil(16*Math.pow(n,1.36)), // Wheat
+  Math.ceil(30*Math.pow(n,1.31)), // Wood
+  Math.ceil(32*Math.pow(n,1.38)), // Stone
+ ]
+})
 function build(){
  if(blocked.value){playSfx('error');return tell(blocked.value)}
  if(price.value.some((v,i)=>v>s.bag[i])){playSfx('error');return tell('Malzeme eksik · Otomatik üretimi bekle veya sandık aç')}
@@ -1144,8 +1196,22 @@ const deployedByType98=computed(()=>{
 const unitCaps98=computed(()=>types.map((_,i)=>
  unitClassCap(i,capacity.value,unlockedClassCount.value,types,plan.value.completed>=80)
 ))
+const troopTier=computed(()=>troopTierForKeep(l.keep))
+const shipTier=computed(()=>shipTierForKeep(l.keep))
+const scaledTypes=computed(()=>ARMY_ROSTER.map(u=>scaleTroop(u,l.keep)))
+syncFleetTier(s,l.keep)
+watch(()=>l.keep,(nextK,prevK)=>{
+ if(typeof prevK==='number'&&nextK!==prevK){
+  syncFleetTier(s,nextK)
+  s.hull45=fleetStatus(s,maxPortLevel.value,nextK).hullPct
+  const nt=troopTierForKeep(nextK),ot=troopTierForKeep(prevK)
+  if(nt.tier>ot.tier&&!inBattleScreen.value){
+   tell(L(`⚡ Kademe ${nt.label}! Tüm birlik ve gemiler otomatik güçlendi (×${nt.power.toFixed(2)})`,`⚡ Tier ${nt.label}! All troops and ships auto-upgraded (×${nt.power.toFixed(2)})`))
+  }
+ }
+})
 function train(i:number,auto=false){
- const u=types[i]
+ const u=scaledTypes.value[i]
  if(!u)return
  if(!unlockedUnits.value[i]){if(!auto){playSfx('error');tell('Kilitli · '+u.unlockLabel)};return}
  const deployedNow=deployedCount91.value
@@ -1156,8 +1222,22 @@ function train(i:number,auto=false){
   if(!auto){playSfx('error');tell(L(`Bu sınıftan en fazla ${capForUnit} bölük üretilebilir (${usedForUnit}/${capForUnit})!`,`Max ${capForUnit} squads allowed for this class (${usedForUnit}/${capForUnit})!`))}
   return
  }
- if(s.bag[0]<u.cost||s.bag[1]<u.food){if(!auto){playSfx('error');tell('Altın veya erzak eksik')};return}
- gain([-u.cost,-u.food])
+ const extraMat=troopExtraMaterials(u,l.keep)
+ const needFood=u.food+extraMat.extraFood
+ if(s.bag[0]<u.cost||s.bag[1]<needFood||s.bag[2]<extraMat.wood||s.bag[3]<extraMat.stone){
+  if(!auto){
+   playSfx('error')
+   const miss=[
+    s.bag[0]<u.cost?L('Altın','Gold'):'',
+    s.bag[1]<needFood?L('Buğday','Wheat'):'',
+    s.bag[2]<extraMat.wood?L('Odun','Timber'):'',
+    s.bag[3]<extraMat.stone?L('Taş','Stone'):'',
+   ].filter(Boolean).join(', ')
+   tell(L('Malzeme eksik: '+miss,'Missing resources: '+miss))
+  }
+  return
+ }
+ gain([-u.cost,-needFood,-extraMat.wood,-extraMat.stone])
  // $1 Instant Train package: 0-second instant recruitment straight into castle garrison!
  if(s.entitlements.instantTrain){
   s.troops[i]++
@@ -1892,6 +1972,17 @@ const battleAway46=ref(false)
 let busyAt46=0
 const w=computed(()=>s.war),turn=ref<InstanceType<typeof Battlefield>['$props']['turn']>(),play=ref(0),busy=ref(false)
 // True during active attack, defense, or naval battle screens (keeps them free of troop & tip notifications)
+watch(()=>[w.value,modal.value,hubOpen.value,intro.value,startScreen.value,tourOpen.value,coachStep.value] as const,([warOn,modOn,hubOn,intOn,stOn,tOn,cOn])=>{
+ if(!warOn&&!modOn&&!hubOn&&!intOn&&!stOn&&!tOn&&!cOn&&coachPending.value){
+  const nextId=coachPending.value
+  coachPending.value=null
+  if(nextId==='keep'&&!s.coachFlags.keep0){
+   coachStep.value='keep'
+  }else if(nextId==='workers'&&!s.coachFlags.keep1Workers){
+   coachStep.value='workers'
+  }
+ }
+})
 const inBattleScreen=computed(()=>Boolean(s.war?.status==='active'||s.march?.sea45))
 watch(inBattleScreen,active=>{
  if(active){
@@ -1944,7 +2035,7 @@ const siegeBrief=computed(()=>{
  const isNonIstCenter=provinceCenterSet.has(id)&&id!==istanbulId
  const simulate=(unitCounts:number[],extraMight=0)=>{
   const ordered=types.map((_,i)=>i).sort((a,b)=>types[a].marchOrder-types[b].marchOrder)
-  const units=ordered.flatMap(type=>Array.from({length:unitCounts[type]||0},()=>({type,hp:types[type].hp,x:0})))
+  const units=ordered.flatMap(type=>Array.from({length:unitCounts[type]||0},()=>({type,hp:scaledTypes.value[type].hp,x:0})))
   const startCount=units.length
   if(!startCount)return {won:false,survRatio:0,dmgRatio:0,chance:0,estLost:0,lossPct:0}
   const hp=layers.hp.slice()
@@ -1977,7 +2068,7 @@ const siegeBrief=computed(()=>{
     for(let idx=0;idx<units.length;idx++){
      const u=units[idx]
      if(!u.hp)continue
-     const spec=types[u.type]||types[0]
+     const spec=scaledTypes.value[u.type]||scaledTypes.value[0]
      u.x=Math.min(spec.stopX,u.x+spec.speed)
      if(u.x<spec.rangeX||(spec.slowFire&&(j+round-1)%2))continue
      const mult=[1.2,aim?1.28:1,.85,1.2,1.15][o]
@@ -2015,7 +2106,7 @@ const siegeBrief=computed(()=>{
      const factor=(o===0?1.2:1)*effArm
      const stIdx=['infantry','cavalry','musket','sapper','cannon'].indexOf(types[u.type].archetype)
      const impact=(k===5?[1.05,.84,1.18,1.21,1.55]:k>=3&&k<=4?[1.02,1.45,1.08,1.25,.72]:[1.16,.97,1.2,1.08,.7])[stIdx]||1
-     const volley=round===1&&j===0&&k===0?Math.ceil(types[u.type].hp*.42):0
+     const volley=round===1&&j===0&&k===0?Math.ceil(scaledTypes.value[u.type].hp*.42):0
      const portScale=[.92,1,1,.74,.74,1.4,.62,.62][k]??.8
      const shot=volley+strength*factor*impact*portScale*(counter&&k>=3&&k<=4?1.5:1)
      u.hp=Math.max(0,u.hp-Math.max(1,Math.round(shot)))
@@ -2073,7 +2164,7 @@ const siegeBrief=computed(()=>{
   const fleetList=ensureFleet(s)
   const fleetReady=myFleet.value.ready
   const blocked=corridor.blocked||!fleetReady
-  const odds=estimateNavalWinPct(fleetList,s.navy45,s.ship46,difficulty(id),corridor.blocked||!fleetReady,corridor.enemyMult)
+  const odds=estimateNavalWinPct(fleetList,s.navy45,s.ship46,difficulty(id),corridor.blocked||!fleetReady,corridor.enemyMult,l.keep)
   const reason=corridor.blocked?corridor.reason:!fleetReady?L('Filo hasarlı veya boş! Önce Tersane’de onar/inşa et.','Fleet is damaged or empty! Repair or build ships first.'):corridor.reason
   navalInfo={corridor,seaWinPct:odds.seaWinPct,landChance:sim.chance,estShipsLost:odds.estShipsLost,enemyShips:odds.enemyShips,fleetCount:odds.fleetCount,fleetReady,blocked,reason}
  }
@@ -2197,8 +2288,12 @@ function applyTroopLossRatio(troops:number[],ratio:number):number{
  }
  return lost
 }
+const encounter=ref<{target:string,player:number[],hulls:number[],kinds:number[],losses:number,sunk:number,hits:NavalHit[]}|null>(null)
+const navalHits=ref<NavalHit[]>([])
+let encounterTimer=0
+function dismissEncounter(){window.clearTimeout(encounterTimer);encounter.value=null}
 function checkMarchAmbush(m:March,notifyModal=true):boolean{
- if(m.ambushChecked)return false
+ if(m.ambushChecked||m.seaDone45||m.sea45)return false
  if(m.seaRoute45){
   if(notifyModal&&now.value<m.sent+(m.end-m.sent)*0.45)return false
   m.ambushChecked=true
@@ -2209,13 +2304,15 @@ function checkMarchAmbush(m:March,notifyModal=true):boolean{
   const fleet=ensureFleet(s)
   if(!fleet.length)return false
   let sunk=0
-  for(const sh of fleet){
+  const hits:NavalHit[]=[]
+  for(const [index,sh] of fleet.entries()){
    const cut=Math.max(12,Math.round(sh.maxHp*(0.16+Math.random()*0.16)))
+   hits.push({enemy:true,from:index%3,to:index,amount:Math.min(sh.hp,cut)})
    sh.hp=Math.max(0,sh.hp-cut)
    if(sh.hp===0)sunk++
   }
   s.fleet70=fleet.filter(sh=>sh.hp>0)
-  s.hull45=fleetStatus(s,maxPortLevel.value).hullPct
+  s.hull45=fleetStatus(s,maxPortLevel.value,l.keep).hullPct
   m.ambushed=true
   const allSunk=s.fleet70.length===0
   const lostSquads=allSunk?applyTroopLossRatio(m.troops,0.70):0
@@ -2226,7 +2323,12 @@ function checkMarchAmbush(m:March,notifyModal=true):boolean{
   )
   eventLog(s.world,msg)
   logWar({castle:district(m.id).name,province:province(district(m.id).province_id)||'',kind:'ambush',menSent:allSunk?headcountOf(lostSquads+total(m.troops),l.keep):0,menLost:lostMen,note:msg})
-  if(!inBattleScreen.value){playSfx('alarm');tell(msg)}
+  if(notifyModal&&!document.hidden&&!inBattleScreen.value&&!intro.value&&!startScreen.value){
+   dismissEncounter()
+   encounter.value={target:district(m.id).name,player:fleet.map(sh=>sh.hp),hulls:fleet.map(sh=>sh.maxHp),kinds:fleet.map(sh=>sh.kind),losses:lostSquads,sunk,hits}
+   playSfx('ship_broadside')
+   encounterTimer=window.setTimeout(dismissEncounter,3800)
+  }else if(!inBattleScreen.value){playSfx('alarm');tell(msg)}
   return allSunk
  }
  const cross=routeRisk(m.from,m.id,false,!!m.boost)
@@ -2300,6 +2402,7 @@ function confirmAttack(){
  }
  if(!s.march)s.march=marchObj
  else {marchObj.queue95=true;s.march2=marchObj}
+ scheduleMarchInterstitial()
  reminders()
  if(useSea){
   playSfx('ship_depart')
@@ -2349,7 +2452,7 @@ function estimateDefenseEnemyWinPct(
    for(let idx=0;idx<list.length;idx++){
     const u=list[idx]
     if(!u.hp)continue
-    const spec=types[u.type]||types[0]
+    const spec=scaledTypes.value[u.type]||scaledTypes.value[0]
     u.x=Math.min(spec.stopX,u.x+spec.speed)
     if(u.x<spec.rangeX||(spec.slowFire&&(j+r-1)%2))continue
     const wallBonus=aim?spec.wallMult:1
@@ -2436,7 +2539,7 @@ function battle(id:number,units:number[],bot?:number,march?:March){
  const wall2=layers.innerWall
  // Logical tactical marching order: 0 Vanguard Azap -> 1 Sipahi Cavalry -> 2 Lağımcı/Humbaracı -> 3 Yeniçeri/Solak -> 4 Balyemez/Şahi Topu
  const orderedTypes=types.map((_,i)=>i).sort((a,b)=>types[a].marchOrder-types[b].marchOrder)
- const soldiers=orderedTypes.flatMap(type=>Array.from({length:units[type]||0},()=>({type,hp:types[type].hp,x:0})))
+ const soldiers=orderedTypes.flatMap(type=>Array.from({length:units[type]||0},()=>({type,hp:scaledTypes.value[type].hp,x:0})))
  const might=defending?Math.floor(Math.sqrt(s.owned.length)*7+l.keep*4+s.world.turn%12):power.value+(march?.boost?15:0)+(s.prepared44.includes(district(id).province_id)?8:0)
  const hasStructs=wall>0||wall2>0||max.slice(1).some(h=>h>0)
  const firstPosture=defending?nextEnemyRaidIntent(1,id+s.world.turn):nextEnemyCastlePosture(1,id+s.owned.length,hasStructs)
@@ -2693,6 +2796,9 @@ function order(i:number){
  if(a.board.defending){
   if(i===0){playSfx('oil');playVoice('gecmesin',true)}
   else if(i===1)playVoice('gecmesin',true)
+  else if(i===3){playSfx('cavalry');playVoice('saldirin',true)}
+  else if(i===4){playSfx('cannon');playVoice('ates',true)}
+  else if(i===5){playSfx('shield');playVoice('kalkan',true)}
   else if(a.board.hp[0]<a.board.max[0]*0.5){playSfx('heartbeat');playVoice('koruyun',true)}
   else playVoice('kalkan',true)
  }else if(a.volley!==a.round+1){
@@ -2774,6 +2880,17 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
    b.hp[part]=Math.min(b.max[part],b.hp[part]+Math.ceil(b.max[part]*(part?.14:.07)*repScale))
   }
  }
+ if(def&&a.order===5){
+  // Nöbet & Tahkimat: reinforces outer fence / 2nd wall / keep by +5%
+  const fortScale=defEval?Math.max(1,defEval.repairMult*0.95):1
+  if(b.fence&&b.fence_max)b.fence=Math.min(b.fence_max,b.fence+Math.ceil(b.fence_max*.05*fortScale))
+  else if(b.wall2&&b.wall2_max)b.wall2=Math.min(b.wall2_max,b.wall2+Math.ceil(b.wall2_max*.05*fortScale))
+  else{
+   const firstT=b.hp.findIndex((h,idx)=>idx>0&&h>0)
+   const part=firstT>0?firstT:0
+   b.hp[part]=Math.min(b.max[part],b.hp[part]+Math.ceil(b.max[part]*.05*fortScale))
+  }
+ }
  const scene=b.scenario||'field'
  if(!def&&scene==='port'&&a.round===2&&o!==1){
   for(let k=1;k<b.hp.length;k++)if(b.hp[k])b.hp[k]=Math.min(b.max[k],b.hp[k]+Math.ceil(b.max[k]*.2))
@@ -2802,7 +2919,7 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
   const aim=(b.fence||0)>0?6:(b.wall2||0)>0?5:tower?tower:0
   b.soldiers.forEach((u,i)=>{
    if(!u.hp)return
-   const spec=types[u.type]||types[0]
+   const spec=scaledTypes.value[u.type]||scaledTypes.value[0]
    if(!j&&buff==='spring')u.hp=Math.min(spec.hp,u.hp+35)
    const close=spec.archetype==='infantry'||spec.archetype==='cavalry'||spec.archetype==='sapper'
    u.x=Math.min(spec.stopX,u.x+spec.speed)
@@ -2853,7 +2970,7 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
    const style=types[u.type].archetype
    const index=['infantry','cavalry','musket','sapper','cannon'].indexOf(style)
    const impact=(k===5?[1.05,.84,1.18,1.21,1.55]:k>=3&&k<=4?[1.02,1.45,1.08,1.25,.72]:[1.16,.97,1.2,1.08,.7])[index]||1
-   const volley=a.round===1&&j===0&&k===0?Math.ceil(types[u.type].hp*.42):0
+   const volley=a.round===1&&j===0&&k===0?Math.ceil(scaledTypes.value[u.type].hp*.42):0
    const portScale=[.92,1,1,.74,.74,1.4,.62,.62][k]??.8
    const shot=volley+strength*factor*impact*portScale*(counter&&k>=3&&k<=4?1.5:1)
    u.hp=Math.max(0,u.hp-Math.max(1,Math.round(shot)))
@@ -2863,8 +2980,34 @@ function stage(a:War,show=true,combo:ReturnType<typeof evaluateOrderCombo>=null,
    const targets=b.soldiers.map((u,i)=>({u,i})).filter(x=>x.u.hp>0).sort((a,b)=>b.u.x-a.u.x).slice(0,3)
    for(const {u,i} of targets){
     const burn=(u.x>=65?.115:.04)*(types[u.type].archetype==='cannon'?.65:1)*oilScale
-    u.hp=Math.max(0,u.hp-Math.ceil(types[u.type].hp*burn+l.fence*.45*oilScale))
+    u.hp=Math.max(0,u.hp-Math.ceil(scaledTypes.value[u.type].hp*burn+l.fence*.45*oilScale))
     b.shots.push([0,i])
+   }
+  }
+  if(def&&a.order===3){
+   // Hurûç Baskını: hits up to 4 frontline attackers and pushes them back
+   const alive=b.soldiers.map((u,i)=>({u,i})).filter(x=>x.u.hp>0)
+   const front=alive.filter(x=>x.u.x>=35).sort((x,y)=>y.u.x-x.u.x)
+   const targets=(front.length?front:alive.sort((x,y)=>y.u.x-x.u.x)).slice(0,4)
+   const sortieScale=defEval?Math.max(0.85,defEval.fireMult):1
+   for(const {u,i} of targets){
+    const hit=Math.ceil(scaledTypes.value[u.type].hp*(u.x>=55?.095:.065)*sortieScale+l.fence*.35*sortieScale)
+    u.hp=Math.max(0,u.hp-hit)
+    if(j===0)u.x=Math.max(0,u.x-14)
+    b.shots.push([1,i])
+   }
+  }
+  if(def&&a.order===4){
+   // Karşı Topçu: precision barrage targeting up to 3 rear cannon/musket units
+   const alive=b.soldiers.map((u,i)=>({u,i})).filter(x=>x.u.hp>0)
+   const ranged=alive.filter(x=>types[x.u.type]?.archetype==='cannon'||types[x.u.type]?.archetype==='musket').sort((x,y)=>y.u.x-x.u.x)
+   const targets=(ranged.length?ranged:alive.sort((x,y)=>y.u.x-x.u.x)).slice(0,3)
+   const counterScale=defEval?Math.max(0.9,defEval.fireMult):1
+   for(const {u,i} of targets){
+    const isGun=types[u.type]?.archetype==='cannon'||types[u.type]?.archetype==='musket'
+    const dmg=Math.ceil(scaledTypes.value[u.type].hp*(isGun?.12:.06)*counterScale+l.keep*.45*counterScale)
+    u.hp=Math.max(0,u.hp-dmg)
+    b.shots.push([5,i])
    }
   }
   frames.push(copy(b))
@@ -3280,6 +3423,7 @@ function tick(){
     if(l.keep===1&&!s.coachFlags.keep1Workers){
      coachPending.value='workers'
     }
+    syncFleetTier(s,l.keep)
     const unlockedByKeep=types.find(u=>u.id>0&&!isTroopUnlocked(u.id,prevKeep,s.owned.length,!!s.fatih.sahi)&&isTroopUnlocked(u.id,l.keep,s.owned.length,!!s.fatih.sahi))
     const newCmd=COMMANDER_CLASSES.find(c=>c.minKeep===l.keep)
     const newSites=Object.keys(sites).filter(k=>k!=='keep'&&siteMinKeep[k]===l.keep&&prevKeep<l.keep)
@@ -3429,7 +3573,7 @@ function tick(){
 function resolveSeaLegOffline(m:March):'won'|'lost'{
  const cor=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
  if(!m.sea45){
-  m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1)
+  m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep)
  }
  let guard=0
  while(m.sea45&&m.sea45.status==='active'&&guard<20){
@@ -3488,6 +3632,9 @@ function autoResolveExpiredMarch(m:March){
   stage(s.war,false,null,false)
   guard++
  }
+ if(m.seaRoute45){
+  tell(L(`${district(m.id).name} seferi (Deniz + Kara) çevrimdışı/gecikme nedeniyle otomatik sonuçlandı.`,`${district(m.id).name} expedition (Naval + Land) auto-resolved while away/delayed.`))
+ }
  pendingOutcome.value=null
  s.war=null
  reminders()
@@ -3496,35 +3643,49 @@ function autoResolveExpiredMarch(m:March){
    const first=s.march;s.march=s.march2;s.march2=first
   }
   const m=s.march
-  if(m&&!front.value.some(d=>d.id===m.id)){
+  const foreground=!document.hidden&&!startScreen.value&&!intro.value
+  // An open engagement owns the clock until the player continues or leaves.
+  if(m?.sea45&&foreground){
+   if(m.sea45.status==='active'&&now.value>=m.sea45.next)seaAction45(1)
+  }
+  else if(encounter.value&&foreground){ /* Let the ambush finish before opening combat. */ }
+  else if(m&&!front.value.some(d=>d.id===m.id)){
    s.troops=s.troops.map((n,i)=>n+(m.troops[i]||0));s.boost ||= m.boost;s.march=null;reminders();tell('Kapalı hedeften ordun geri döndü.')
   }
   else if(m&&m.seaRoute45&&!m.seaDone45&&!m.sea45&&(()=>{const c=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands);return c.bosphorusBlocked||c.dardanellesBlocked})()){
    s.troops=s.troops.map((n,i)=>n+(m.troops[i]||0));s.boost ||= m.boost;s.march=null;reminders();tell(L('Boğaz geçişi düşman kontrolünde olduğu için donanma geri çağrıldı!','Fleet recalled because the strait passage is blocked by rivals!'))
+  }
+  else if(m?.seaRoute45&&!m.seaDone45&&!m.sea45&&!m.ambushChecked&&foreground&&now.value>=m.sent+(m.end-m.sent)*.45){
+   if(checkMarchAmbush(m,true)){
+    s.troops=s.troops.map((n,i)=>n+(m.troops[i]||0));s.boost ||= m.boost;s.march=null;reminders()
+   }
   }
   else if(m&&m.end<=now.value&&m.queue95&&!m.sea45){
    // The player chooses when to begin this siege, including after a reload.
    if(s.world.raid&&s.world.raid.end<=now.value)repel(false)
   }
   else if(m&&m.end<=now.value){
-   // March arrived: resolve automatically without waiting for player input!
-   const missed=document.hidden||startScreen.value||intro.value||now.value-m.end>5000
+   // March arrived: resolve automatically when backgrounded/away; grant 60s freeze grace in foreground.
+   const missed=document.hidden||startScreen.value||intro.value||now.value-m.end>60000
    s.march=null
    if(missed){
     autoResolveExpiredMarch(m)
    }else{
+    let wiped=false
     if(!m.ambushChecked&&!m.seaRoute45){
-     if(checkMarchAmbush(m,false)){reminders();tell('Ordu pusuda imha oldu!');return}
+     if(checkMarchAmbush(m,false)){reminders();tell('Ordu pusuda imha oldu!');wiped=true}
     }
-    if(m.seaRoute45&&!m.seaDone45){
-     s.march=m
-     const cor=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
-     if(!m.sea45){
-      m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1);m.halt45=now.value
-      modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
-     }else if(m.sea45.status==='active'&&now.value>=m.sea45.next)seaAction45(1)
-    }else{
-     battle(m.id,m.troops,undefined,m);reminders()
+    if(!wiped){
+     if(m.seaRoute45&&!m.seaDone45){
+      s.march=m
+      const cor=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
+      if(!m.sea45){
+       m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m.halt45=now.value
+       modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
+      }else if(m.sea45.status==='active'&&now.value>=m.sea45.next)seaAction45(1)
+     }else{
+      battle(m.id,m.troops,undefined,m);reminders()
+     }
     }
    }
   }
@@ -3541,35 +3702,67 @@ function autoResolveExpiredMarch(m:March){
     reminders()
    }else if(!m.sea45){
     const cor=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
-    m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1);m.halt45=now.value
+    m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m.halt45=now.value
     modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
    }else if(m.sea45.status==='active'&&now.value>=m.sea45.next)seaAction45(1)
   }
-  else if(s.march2){
+  // Independent 2nd army checks: always run regardless of 1st army's ambush/sea/arrival state!
+  if(s.march2){
    const m2=s.march2
+   const liveBusy=!!s.war||!!s.march?.sea45||!!(encounter.value&&foreground)
    if(!front.value.some(d=>d.id===m2.id)){s.troops=s.troops.map((n,i)=>n+(m2.troops[i]||0));s.boost ||= m2.boost;s.march2=null}
+   else if(m2.seaRoute45&&!m2.seaDone45&&!m2.sea45&&(()=>{const c=checkSeaCorridor(m2.from,m2.id,s.owned,s.world.lands);return c.bosphorusBlocked||c.dardanellesBlocked})()){
+    s.troops=s.troops.map((n,i)=>n+(m2.troops[i]||0));s.boost ||= m2.boost;s.march2=null;reminders();tell(L('Boğaz geçişi düşman kontrolünde olduğu için 2. donanma geri çağrıldı!','2nd fleet recalled because the strait passage is blocked by rivals!'))
+   }
+   else if(m2.seaRoute45&&!m2.seaDone45&&!m2.sea45&&!m2.ambushChecked&&foreground&&now.value>=m2.sent+(m2.end-m2.sent)*.45){
+    if(checkMarchAmbush(m2,true)){
+     s.troops=s.troops.map((n,i)=>n+(m2.troops[i]||0));s.boost ||= m2.boost;s.march2=null;reminders()
+    }
+   }
    else if(m2.end<=now.value&&m2.queue95){ /* waiting for player */ }
    else if(m2.end<=now.value){
-    const missed2=document.hidden||startScreen.value||intro.value||now.value-m2.end>5000
-    s.march2=null
+    const missed2=document.hidden||startScreen.value||intro.value||now.value-m2.end>60000
     if(missed2){
+     s.march2=null
      autoResolveExpiredMarch(m2)
-    }else{
-     if(!m2.ambushChecked&&!m2.seaRoute45){
-      if(checkMarchAmbush(m2,false)){reminders();tell('2. Ordu pusuda imha oldu!');return}
+    }else if(!liveBusy){
+     s.march2=null
+     if(m2.seaRoute45&&!m2.seaDone45){
+      // Promote 2nd fleet to primary slot so its live SeaBattle45 opens instead of skipping the naval battle!
+      const first=s.march;s.march=m2;s.march2=first
+      const cor=checkSeaCorridor(m2.from,m2.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
+      m2.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m2.id)),s.hull45,m2.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m2.halt45=now.value
+      modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
+     }else{
+      let wiped2=false
+      if(!m2.ambushChecked&&!m2.seaRoute45){
+       if(checkMarchAmbush(m2,false)){reminders();tell('2. Ordu pusuda imha oldu!');wiped2=true}
+      }
+      if(!wiped2){battle(m2.id,m2.troops,undefined,m2);reminders()}
      }
-     battle(m2.id,m2.troops,undefined,m2);reminders()
+    }
+   }
+   else if(m2.seaRoute45&&!m2.seaDone45&&now.value>=m2.sent+(m2.end-m2.sent)*.55){
+    const inactive2=document.hidden||startScreen.value||intro.value
+    if(inactive2){
+     if(resolveSeaLegOffline(m2)==='lost')s.march2=null
+     reminders()
+    }else if(!liveBusy){
+     const first=s.march;s.march=m2;s.march2=first
+     const cor=checkSeaCorridor(m2.from,m2.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
+     m2.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m2.id)),s.hull45,m2.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m2.halt45=now.value
+     modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
     }
    }
    else if(!m2.ambushChecked&&!m2.seaRoute45){
     if(checkMarchAmbush(m2,true)){s.march2=null;reminders()}
    }
   }
-  else if(s.world.raid&&s.world.raid.end<=now.value)repel(false)
+  if(!s.war&&!s.march?.sea45&&!(encounter.value&&foreground)&&s.world.raid&&s.world.raid.end<=now.value)repel(false)
  }
  const a=s.war
  if(a?.status==='active'&&!busy.value&&now.value>=a.next){
-  if(!a.board.defending&&(document.hidden||startScreen.value||intro.value||now.value-a.next>12000)){
+  if(!a.board.defending&&(document.hidden||startScreen.value||intro.value||now.value-a.next>45000)){
    let guard=0
    while(s.war&&s.war.status==='active'&&guard<8){stage(s.war,false,null,false);guard++}
    pendingOutcome.value=null;s.war=null;reminders()
@@ -3648,7 +3841,9 @@ function settleSea45(){
 function seaAction45(order:number){
  const b=s.march?.sea45
  if(!b||b.status!=='active'||Date.now()<b.next-11000)return
- seaRound45(b,order)
+ const hits:NavalHit[]=[]
+ seaRound45(b,order,hit=>hits.push(hit))
+ navalHits.value=hits
  playSfx(order===0?'ship_broadside':order===1?'ship_shield':'ship_maneuver')
  settleSea45()
 }
@@ -3665,9 +3860,16 @@ function continueSea45(){
  }else{
   const pause=Date.now()-(m.halt45||Date.now())
   m.sent+=pause;m.end+=pause;m.seaDone45=true
-  if(m.fast45)m.end=Date.now()
   delete m.sea45;delete m.halt45
-  tell('Deniz güvenli · Çıkarma yolculuğu sürüyor')
+  if(m.fast45&&!document.hidden&&!startScreen.value&&!intro.value){
+   // Launch the landing siege immediately while the player is watching so timer lag can never auto-skip it!
+   s.march=null
+   battle(m.id,m.troops,undefined,m)
+   tell(L('Deniz yolu açıldı · Çıkarma kuşatması başladı!','Sea lane cleared · Landing siege begun!'))
+  }else{
+   if(m.fast45)m.end=Date.now()
+   tell(L('Deniz güvenli · Çıkarma yolculuğu sürüyor','Seas cleared · Landing approach underway'))
+  }
  }
  reminders()
 }
@@ -3690,7 +3892,7 @@ function continuePendingNavalSiege(tid:number){
 const starterPortExempt=computed(()=>ISLAND_LOCKED_START_PROVINCES.has(s.origin42))
 const activePorts46=computed(()=>s.owned.filter(id=>coast46.has(id)&&(s.ports46[id]?.level||0)>0))
 const maxPortLevel=computed(()=>Math.max(0,...activePorts46.value.map(id=>s.ports46[id]?.level||0)))
-const myFleet=computed(()=>fleetStatus(s,maxPortLevel.value))
+const myFleet=computed(()=>fleetStatus(s,maxPortLevel.value,l.keep))
 function repairFleet70(){
  if(s.march?.sea45||s.march2?.sea45||s.war)return tell(L('Filo deniz seferindeyken tamir yapılamaz!','Cannot repair while your fleet is at sea!'))
  const st=myFleet.value
@@ -3711,9 +3913,9 @@ function buildShip70(){
  gain(st.buildCost.map(v=>-v))
  const list=ensureFleet(s)
  const nextId=list.reduce((m,x)=>Math.max(m,x.id),0)+1
- const mhp=shipMaxHpFor(s.ship46,s.navy45)
+ const mhp=shipMaxHpFor(s.ship46,s.navy45,l.keep)
  list.push({id:nextId,kind:s.ship46,hp:mhp,maxHp:mhp})
- s.hull45=fleetStatus(s,maxPortLevel.value).hullPct
+ s.hull45=fleetStatus(s,maxPortLevel.value,l.keep).hullPct
  playSfx('ship_depart')
  tell('Yeni '+ships46[s.ship46].name+' suya indirildi! ('+list.length+'/'+st.maxSlots+')')
 }
@@ -3723,8 +3925,8 @@ function upgradeFleetToTier3(){
  const list=ensureFleet(s)
  const toUpgrade=list.filter(sh=>sh.kind<2)
  if(!toUpgrade.length)return
- const mhp=shipMaxHpFor(2,s.navy45)
- const costPer=[120,60,160,90]
+ const mhp=shipMaxHpFor(2,s.navy45,l.keep)
+ const costPer=[120,60,160,90].map(v=>Math.round(v*shipTier.value.cost))
  const totalCost=costPer.map(v=>v*toUpgrade.length)
  if(totalCost.some((v,i)=>s.bag[i]<v)){
   playSfx('error')
@@ -3735,7 +3937,7 @@ function upgradeFleetToTier3(){
   sh.kind=2;sh.maxHp=mhp;sh.hp=mhp
  }
  s.ship46=2
- s.hull45=fleetStatus(s,maxPortLevel.value).hullPct
+ s.hull45=fleetStatus(s,maxPortLevel.value,l.keep).hullPct
  playSfx('build')
  tell(L(`${toUpgrade.length} gemi Sv. 3 Bombardıman Gemisi seviyesine yükseltildi!`,`${toUpgrade.length} ship(s) upgraded to Lv. 3 Bombardment Ships!`))
 }
@@ -3755,8 +3957,10 @@ function portBuild46(id:number){
 function shipDesign46(id:number){
  if(![1,2].includes(id)||s.designs46.includes(id)||s.yards46[id])return
  const ship=ships46[id],max=Math.max(0,...activePorts46.value.map(p=>s.ports46[p].level))
- if(max<ship.port||ship.cost.some((v,i)=>s.bag[i]<v))return
- gain(ship.cost.map(v=>-v));s.yards46[id]=Date.now()+ship.seconds*1000;playSfx('build')
+ const scCost=ship.cost.map(v=>Math.round(v*shipTier.value.cost))
+ const scSec=Math.round(ship.seconds*shipTier.value.time)
+ if(max<ship.port||scCost.some((v,i)=>s.bag[i]<v))return
+ gain(scCost.map(v=>-v));s.yards46[id]=Date.now()+scSec*1000;playSfx('build')
 }
 function shipSelect46(id:number){
  if(!s.designs46.includes(id)||s.march||s.war)return
@@ -3807,7 +4011,7 @@ function medalClaim44(id:number){
  tell(m.name+' madalyası'+(gotMed?' · +'+gotMed+' sandık':'')+(addedGold?' · +'+addedGold+' altın!':m.gold?' · Altın deposu dolu!':'!'))
 }
 const autoMenuOpen=ref(false)
-const selectedAutoUnit=computed(()=>types[s.autoUnit44]||types[0])
+const selectedAutoUnit=computed(()=>scaledTypes.value[s.autoUnit44]||scaledTypes.value[0])
 watch(modal,v=>{if(v!=='army')autoMenuOpen.value=false})
 function toggleAutoMenu(){
  autoMenuOpen.value=!autoMenuOpen.value
@@ -3849,11 +4053,12 @@ function selectAutoUnit(uid:number){
 function replenish44(){
  if(!s.founded||!s.auto44||s.war||s.training.length)return
  const uid=s.autoUnit44>=0&&s.autoUnit44<types.length?s.autoUnit44:0
- const u=types[uid]
+ const u=scaledTypes.value[uid]
  if(!u||!unlockedUnits.value[uid])return
  const deployedNow=deployedCount91.value
  if(army.value+s.training.length+deployedNow>=capacity.value)return
- if(s.bag[0]<u.cost||s.bag[1]<u.food)return
+ const extraMat=troopExtraMaterials(u,l.keep)
+ if(s.bag[0]<u.cost||s.bag[1]<u.food+extraMat.extraFood||s.bag[2]<extraMat.wood||s.bag[3]<extraMat.stone)return
  train(uid,true)
 }
 const fastJob=ref('')
@@ -3878,19 +4083,26 @@ const unownedPackages=computed(()=>STORE_PACKAGES.filter(p=>!s.entitlements[p.ke
 const rewardVerb91=computed(()=>s.entitlements.noAds?L('Al','Claim'):L('İzle','Watch'))
 const BUILD_SPEED_AD_MAX = 5
 function buildSpeedAdsUsed(job:any){ return Number.isInteger(job?.speedAds) ? job.speedAds : (job?.video44 ? 1 : 0) }
-function buildSpeedDailyUsed(siteId:string,at=now.value):number{
+function buildSpeedDailyUsed(_siteId?:string,at=now.value):number{
  const day=rewardDay91(at)
  if(!s.buildSpeedDaily||s.buildSpeedDaily.day!==day)return 0
- return Math.max(0,Math.trunc(Number(s.buildSpeedDaily.sites?.[siteId])||0))
+ const rawTotal=Math.max(0,Math.trunc(Number(s.buildSpeedDaily.total)||0))
+ const sumSites=Object.values(s.buildSpeedDaily.sites||{}).reduce((acc,n)=>acc+Math.max(0,Math.trunc(Number(n)||0)),0)
+ return Math.max(rawTotal,sumSites)
 }
 function consumeBuildSpeedDaily(siteId:string,at=Date.now()):number{
  const day=rewardDay91(at)
  if(!s.buildSpeedDaily||s.buildSpeedDaily.day!==day){
-  s.buildSpeedDaily={day,sites:{}}
+  s.buildSpeedDaily={day,total:0,sites:{}}
  }
- const next=Math.max(0,Math.trunc(Number(s.buildSpeedDaily.sites[siteId])||0))+1
- s.buildSpeedDaily.sites[siteId]=next
- return next
+ const current=Math.max(
+  Math.max(0,Math.trunc(Number(s.buildSpeedDaily.total)||0)),
+  Object.values(s.buildSpeedDaily.sites||{}).reduce((acc,n)=>acc+Math.max(0,Math.trunc(Number(n)||0)),0)
+ )
+ const nextTotal=current+1
+ s.buildSpeedDaily.total=nextTotal
+ s.buildSpeedDaily.sites[siteId]=Math.max(0,Math.trunc(Number(s.buildSpeedDaily.sites[siteId])||0))+1
+ return nextTotal
 }
 let adTimeout=0
 const chestLeft93=computed(()=>Math.max(0,FREE_CHEST_DAILY_LIMIT91-rewardLimits91(s,now.value).freeChest))
@@ -3936,13 +4148,16 @@ function closeHold93(success:boolean){
 async function reward(kind:string,k=''){
  if(adBusy.value)return
  if(kind==='history'&&(!historyComplete.value||s.quizTicket||s.boost||s.war||s.march||quizLockedSession.value))return
+ if(kind==='quiz_retry'&&!quizLockedSession.value)return
  if(kind==='speed'){
-  if(buildSpeedDailyUsed(k,Date.now())>=BUILD_SPEED_AD_MAX)return tell(L('Bu yapı için günlük 5 hızlandırma hakkın doldu. Türkiye saatiyle 00.00’da yenilenir.','Daily limit of 5 speed-ups reached for this building. Resets at midnight (TR).'))
+  if(buildSpeedDailyUsed(k,Date.now())>=BUILD_SPEED_AD_MAX)return tell(L('Tüm inşaatlar için ortak günlük 5 hızlandırma hakkın doldu. Türkiye saatiyle 00.00’da yenilenir.','Shared daily limit of 5 speed-ups across all buildings reached. Resets at midnight (TR).'))
   const job=s.jobs.find(j=>j.site===k&&buildSpeedAdsUsed(j)<BUILD_SPEED_AD_MAX&&j.end>Date.now())
   if(!job||job.end-Date.now()<45000)return tell(L('İnşaat bitmek üzere.','Construction is almost finished.'))
   k=job.site+'-'+job.start
  }
  if(kind==='march'){
+  // Player clicked "Hemen Ulaş" within 10s -> cancel any pending march interstitial!
+  clearMarchInterstitial()
   const trip=k==='second'?s.march2:s.march
   if(!trip||trip.sea45||trip.end<=Date.now()||s.war)return
   k=trip.id+'-'+trip.sent
@@ -3956,7 +4171,11 @@ async function reward(kind:string,k=''){
  if(kind==='chest'&&!chestLeft93.value)return tell('Bugünkü 3 sandığını aldın. Yarın yenilenir.')
  credited93=(kind==='speed'&&s.speedCredits93>0)||(kind==='march'&&s.travelCredits93>0)
  free93=!!s.entitlements.noAds||credited93
- if(!free93&&navigator.onLine===false)return tell('Reklam için internet bağlantısı gerekli.')
+ if(!free93&&navigator.onLine===false)return tell(L('Reklam için internet bağlantısı gerekli.','Internet connection required for ads.'))
+ if(!free93&&adBlockUntil.value>Date.now()){
+  const waitS=Math.ceil((adBlockUntil.value-Date.now())/1000)
+  return tell(L(`Reklam engelleyici / Özel DNS algılandı. Ödül verilmedi! (${waitS} sn sonra tekrar dene)`,`Ad-blocker / Private DNS detected. Reward denied! (Retry in ${waitS}s)`))
+ }
  if(kind==='double'&&(!s.war||s.war.status!=='won'||s.war.board.defending||s.spoilsDoubled))return
  if(kind==='helper'&&s.adWorkers>=maxAdWorkers.value)return tell(maxAdWorkers.value===0?'5/5 kalıcı işçi zaten açık!':'En fazla 5 işçi çalışabilir ('+workers.value+'/5).')
  if(!rewardAvailable91.value&&!credited93)return tell('Bu cihazda ödüllü video kullanılamıyor.')
@@ -3978,8 +4197,9 @@ async function reward(kind:string,k=''){
  }
  if(free93){queueMicrotask(()=>window.dispatchEvent(new CustomEvent('akin-reward',{detail:kind})));return}
  s.video93.requested++
- adTimeout=window.setTimeout(()=>{closeHold93(false);adBusy.value='';tell('Reklam yanıt vermedi.')},180000)
- try{native.reward(kind)}catch{clearTimeout(adTimeout);closeHold93(false);adBusy.value='';tell('Reklam başlatılamadı.')}
+ adAttemptStartedAt=Date.now()
+ adTimeout=window.setTimeout(()=>{closeHold93(false);adBusy.value='';tell(L('Reklam yanıt vermedi. Ödül verilmedi.','Ad timed out. No reward granted.'))},180000)
+ try{native.reward(kind)}catch{clearTimeout(adTimeout);closeHold93(false);adBusy.value='';tell(L('Reklam başlatılamadı. Ödül verilmedi.','Could not start ad. No reward granted.'))}
 }
 const refInput=ref((new URLSearchParams(location.search).get('davet')||'').slice(0,16))
 const friendCode=computed(()=>cloud.uid?'HAN-'+cloud.uid.slice(0,12).toUpperCase():'')
@@ -4024,12 +4244,18 @@ window.addEventListener('akin-reward',(e)=>{
  closeHold93(result===adBusy.value)
  if(result===adBusy.value){
   adBusy.value=''
+  adFailStreak.value=0;adBlockUntil.value=0;adBlockWarn.value=''
   if(!consumeReward91(s,result,!!s.entitlements.noAds))return tell('Bugünkü ödül sınırına ulaştın. Yarın tekrar alabilirsin.')
   if(free93)s.video93.free++
   else{s.video93.completed++;s.ads++}
   if(credited93&&result==='speed')s.speedCredits93--
   if(credited93&&result==='march')s.travelCredits93--
-  if(result==='history'){
+  if(result==='quiz_retry'){
+   quizFails.value=0
+   quizLockedSession.value=false
+   nextHistory()
+   tell(L('3 tarih hakkın yenilendi! Başarılar Hünkârım.','3 history lives restored! Good luck, my Sultan.'))
+  }else if(result==='history'){
    if(!historyComplete.value||s.quizTicket)return
    s.quizTicket=true
    if(modal.value==='quiz'&&!s.boost&&!s.war&&!s.march)nextHistory()
@@ -4045,7 +4271,7 @@ window.addEventListener('akin-reward',(e)=>{
    job.video44=nextUsed>=BUILD_SPEED_AD_MAX
    job.end=Math.max(Date.now(),job.end-Math.ceil(origDur*0.10))
    const usedToday=consumeBuildSpeedDaily(job.site)
-   tell(L(`İnşaat süresi %10 kısaldı · Bugün ${usedToday}/${BUILD_SPEED_AD_MAX}`,`Build time cut by 10% · Today ${usedToday}/${BUILD_SPEED_AD_MAX}`))
+   tell(L(`İnşaat süresi %10 kısaldı · Bugün ortak ${usedToday}/${BUILD_SPEED_AD_MAX}`,`Build time cut by 10% · Today shared ${usedToday}/${BUILD_SPEED_AD_MAX}`))
   }else if(result==='march'){
    const trip=[s.march,s.march2].find(t=>t&&t.id+'-'+t.sent===fastJob.value)
    if(!trip||trip.end<=Date.now()||s.war||(trip===s.march2&&s.march?.sea45)){s.travelCredits93++;return tell('Bu sefer bitti. Sonraki sefer hızlandırman ücretsiz.')}
@@ -4085,7 +4311,24 @@ window.addEventListener('akin-reward',(e)=>{
    playSfx('coin');tell((free93?'Destek':'Ödüllü reklam')+' · +'+added+' '+resAdLabelTr[ri]+(due?' · Teslim bekliyor: '+due:''))
   }
   s.video93.delivered++;tick();reminders();if(!RES_AD_KINDS.includes(result as ResourceAdKind)&&result!=='march')playSfx('chest')
- }else tell(result==='closed'?'Reklam tamamlanmadı':result==='no-fill'?'Şu an uygun video yok · Daha sonra tekrar dene':result==='network'?'Reklam bağlantısı kurulamadı':result==='ad-config'?'Reklam birimi doğrulanamadı':'Reklam hazır değil')
+ }else{
+  const elapsed=adAttemptStartedAt?Date.now()-adAttemptStartedAt:9999
+  if(result==='closed'){
+   adFailStreak.value=0
+   tell(L('Reklam tamamlanmadığı için ödül verilmedi.','Ad was not completed — no reward granted.'))
+  }else{
+   adFailStreak.value++
+   const likelyBlocked=result==='blocked'||(result==='network'&&elapsed<2500)||adFailStreak.value>=2
+   if(likelyBlocked){
+    adBlockUntil.value=Date.now()+25000
+    const warnMsg=L('Reklam engelleyici / Özel DNS algılandı veya reklam sunucusuna ulaşılamadı. Ödül verilmedi! Devam etmek için engelleyiciyi kapatıp bağlantını kontrol et.','Ad-blocker / Private DNS detected or ad server unreachable. No reward granted! Disable blockers and check your connection.')
+    adBlockWarn.value=warnMsg
+    tell(warnMsg)
+   }else{
+    tell(result==='no-fill'?L('Şu an uygun video yok · Daha sonra tekrar dene (Ödül verilmedi).','No video available right now · Try again later (No reward).'):result==='network'?L('Reklam bağlantısı kurulamadı (Ödül verilmedi).','Ad connection failed (No reward).'):result==='ad-config'?L('Reklam birimi doğrulanamadı (Ödül verilmedi).','Ad unit could not be verified (No reward).'):L('Reklam hazır değil (Ödül verilmedi).','Ad not ready (No reward).'))
+   }
+  }
+ }
  adBusy.value=''
 })
 let timer=0,tipTimer=0,tipHideTimer=0
@@ -4201,6 +4444,7 @@ crowns();resume();reminders()
 if(native?.allows){try{s.bell=!!native.allows()}catch{}}
 void alerts()
 const overlayActive=computed(()=>Boolean(
+ s.march?.sea45||encounter.value||startScreen.value||intro.value||
  modal.value||hubOpen.value||realm.value||harborOpen46.value||medalsOpen44.value||
  settingsOpen.value||capitalInfoOpen.value||briefTargetId.value||cityOpen44.value||
  uprisingAlert.value||diplomacyModal.value||goldBuyoutModal.value||envoyReturnModal.value||botBribeModal.value||chestAnim.value||
@@ -4218,6 +4462,37 @@ const skyFxMode=computed<GpuFxMode>(()=>{
 window.setInterval(()=>{if(!document.hidden&&!realm.value&&cloud.uid)void alerts()},30000)
 const hudScrollRef=ref<HTMLElement|null>(null)
 const hudExpanded=ref(true)
+const expandedAlertKey=ref('')
+const promoOpen=ref(false)
+let promoHideTimer=0
+let marchInterstitialTimer=0
+function clearMarchInterstitial(){
+ if(marchInterstitialTimer){window.clearTimeout(marchInterstitialTimer);marchInterstitialTimer=0}
+}
+function scheduleMarchInterstitial(){
+ clearMarchInterstitial()
+ if(l.keep<2||s.entitlements.noAds)return
+ marchInterstitialTimer=window.setTimeout(()=>{
+  marchInterstitialTimer=0
+  if(l.keep<2||s.entitlements.noAds||document.hidden||startScreen.value||intro.value)return
+  try{if(typeof native?.showInterstitial==='function')native.showInterstitial()}catch{}
+ },10000)
+}
+function toggleAlertKey(k:string){expandedAlertKey.value=expandedAlertKey.value===k?'':k;playSfx('click')}
+function openPromoBar(){
+ promoOpen.value=true
+ if(promoHideTimer)window.clearTimeout(promoHideTimer)
+ promoHideTimer=window.setTimeout(()=>{promoOpen.value=false},6000)
+}
+function togglePromoBar(){
+ promoOpen.value=!promoOpen.value
+ if(promoHideTimer){window.clearTimeout(promoHideTimer);promoHideTimer=0}
+ if(promoOpen.value)promoHideTimer=window.setTimeout(()=>{promoOpen.value=false},6000)
+ playSfx('click')
+}
+watch(()=>[stageView.value,!!s.march,!!s.march2,unownedPackages.value.length] as const,([sv,m1,m2,cnt])=>{
+ if(sv==='map'&&(m1||m2)&&cnt>0)openPromoBar()
+})
 let hudTouchedAt=0
 let hudReturnTimer=0
 let hudCloseTimer=0
@@ -4361,7 +4636,7 @@ document.addEventListener('click',(e)=>{
     <div class="hud-brand">
       <button type="button" class="rank-chip" @click="infoTip=null;openModal('ranks')" title="Hanlık Rütbesi ve 81 Seviye Kale Yolculuğu">
         <Award :size="14"/>
-        <span><b>{{s.hanlik||rank.current.title}}</b> <em>{{rank.current.title}} · Sv.{{l.keep}}/81</em></span>
+        <span><b>{{s.hanlik||rank.current.title}}</b> <em>{{throne.title}} · {{L('Sv.','Lv.')}}{{l.keep}}/81</em></span>
         <i class="xp-bar"><b :style="{width:rank.pct+'%'}"/></i>
       </button>
       <button type="button" class="conq-pill" @click="infoTip=null;capitalInfoOpen=true" title="Merkez Kale Nüfus, Garnizon ve Savunma Bilgileri">
@@ -4373,8 +4648,9 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <div v-if="!w" class="hud-resources">
-      <button v-for="(v,i) in s.bag" :key="i" type="button" class="res-btn" :class="{'cap-full':v>=bagCaps[i]}" :title="materialMeta[i].name" @click="openResourceInfo(i)">
-        <component :is="materials[i]" :size="14"/><b>{{v}}<small>/{{bagCaps[i]}}</small></b>
+      <button v-for="(v,i) in s.bag" :key="i" type="button" class="res-btn icon-only-res" :class="{'cap-full':v>=bagCaps[i],'res-low':v<bagCaps[i]*0.15}" :title="materialMeta[i].name+': '+Math.floor(v)+'/'+bagCaps[i]" :aria-label="materialMeta[i].name+': '+Math.floor(v)+'/'+bagCaps[i]" @click="openResourceInfo(i)">
+        <component :is="materials[i]" :size="16"/>
+        <i class="res-dot" :class="{full:v>=bagCaps[i],low:v<bagCaps[i]*0.15}"/>
       </button>
     </div>
 
@@ -4409,7 +4685,8 @@ document.addEventListener('click',(e)=>{
   </div>
 
   <!-- LIVE FULL-BLEED WIDE-SCREEN BATTLE STAGE -->
-  <SeaBattle45 v-if="s.march?.sea45" :battle="s.march.sea45" :target="district(s.march.id).name" :now="now" @order="seaAction45" @continue="continueSea45" @withdraw="withdrawSea45"/>
+  <SeaAmbush v-if="encounter&&!s.march?.sea45&&!s.war" v-bind="encounter" :paused="motionPaused" @close="dismissEncounter"/>
+  <SeaBattle45 v-if="s.march?.sea45" :hits="navalHits" :paused="motionPaused" :battle="s.march.sea45" :target="district(s.march.id).name" :now="now" @order="seaAction45" @continue="continueSea45" @withdraw="withdrawSea45"/>
   <button v-if="w&&battleAway46" class="battle-return46" @click="battleAway46=false">Savaşa dön</button>
   <div v-if="w&&!battleAway46" class="battle-fullscreen">
     <div class="battle-topbar">
@@ -4422,14 +4699,14 @@ document.addEventListener('click',(e)=>{
       </button>
     </div>
     <Battlefield
-      :board="w.board" :ambush-loss="w.ambushLoss" :turn="turn" :play="play" :types="types"
+      :board="w.board" :ambush-loss="w.ambushLoss" :turn="turn" :play="play" :types="scaledTypes"
       :round="w.round" :wave-number="w.round" :keep-level="l.keep" :active-order="w.order"
       :used-orders="w.usedOrders" :combo-name="w.lastCombo"
       :has-artillery="playerHasCannon||(w.board.level||1)>=7"
       :has-muskets="playerHasMusket||(w.board.level||1)>=4"
       :unlocked-classes="unlockedClassCount"
       :ad-free-supports91="!!s.entitlements.noAds" :extra93="extra93" :can-double-spoils="extra93.some(Boolean)&&rewardAvailable91&&!adBusy&&!s.spoilsDoubled&&!w.board.defending"
-      :order-name="w.board.defending?['Kızgın yağ',playerHasCannon?'Top ateşi':'Ok yağmuru','Sur onar'][w.order]:(w.order===3?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cannon')?'Topçu barajı':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='musket')?'Yaylım ateşi':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='sapper')?'Lağım patlat':'Mehter coşkusu'):w.order===4?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cavalry')?'Hilal baskını':'Kuşatma kıskacı'):w.order===6?L('Normal saldırı','Normal attack'):w.order===5?L('Takviye','Reserves'):orders[w.order])"
+      :order-name="w.board.defending?['Kızgın yağ',playerHasCannon?'Top ateşi':'Ok yağmuru','Sur onar','Hurûç','Karşı topçu','Tahkimat'][w.order]:(w.order===3?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cannon')?'Topçu barajı':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='musket')?'Yaylım ateşi':w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='sapper')?'Lağım patlat':'Mehter coşkusu'):w.order===4?(w.board.soldiers.some(u=>u.hp&&types[u.type]?.archetype==='cavalry')?'Hilal baskını':'Kuşatma kıskacı'):w.order===6?L('Normal saldırı','Normal attack'):w.order===5?L('Takviye','Reserves'):orders[w.order])"
       :status="w.status" :target-title="district(w.id).name"
       :commander="activeCommander.title"
       :animating="busy" :busy="busy"
@@ -4438,7 +4715,7 @@ document.addEventListener('click',(e)=>{
   </div>
 
   <!-- WIDE-SCREEN FULL-VIEWPORT WORLD CANVAS (NO BOTTOM NAVIGATION!) -->
-  <div v-else class="world-stage">
+  <div v-else class="world-stage" :class="{'scene-covered':!!s.march?.sea45||!!encounter}" :aria-hidden="s.march?.sea45||encounter?true:undefined">
     <!-- IN-GAME SIDE LAUNCHERS (LEFT EDGE) -->
     <aside class="edge-dock left">
       <button type="button" data-tour="map" class="dock-tile primary" @click="infoTip=null;switchStage(stageView==='castle'?'map':'castle')" title="Kale görünümü ile Türkiye haritası arasında geçiş yap">
@@ -4466,31 +4743,44 @@ document.addEventListener('click',(e)=>{
     <div class="stage-main">
       <div v-if="s.world.raid||s.uprising.active.length||s.march||s.march2||s.envoyTrip||s.jobs.length" class="top-alerts">
         <button v-if="s.world.raid" class="alert-pill raid" @click="repel(true)">
-          <Shield :size="14"/> {{district(s.world.raid.id).name}} {{L('Baskın Altında','Under Raid')}} ({{rivalDisplayName(s.world.raid.bot,s.world.raid.sourceName)}})! · {{left(s.world.raid.end)}} · {{L('Savun →','Defend →')}}
+          <Shield :size="14"/> {{district(s.world.raid.id).name}} · {{left(s.world.raid.end)}} · {{L('Savun →','Defend →')}}
         </button>
         <button v-for="up in s.uprising.active" :key="'up_'+up.seq" class="alert-pill uprising-pill" @click="focusUprising(up.districtIds[0])">
-          <Flame :size="14"/> İSYAN ({{up.seq}}/{{UPRISING_REQUIRED_COUNT}}): {{up.name}} · {{up.provinceName}} ({{up.districtIds.length}} kale) · Geri Al →
+          <Flame :size="14"/> {{up.seq}}/{{UPRISING_REQUIRED_COUNT}} · {{up.name}} →
         </button>
-        <div v-if="s.march" class="alert-pill march">
-          <Flag :size="14"/> <b>{{district(s.march.id).name}}</b> · {{total(s.march.troops)}} {{armyScale.pluralLabel}} {{sailing45?'denizde':'yolda'}} · {{left(s.march.end)}}
-          <button v-if="s.march.queue95&&s.march.end<=now&&!s.march.sea45" class="gold" :disabled="!!s.war||!!s.march?.sea45||!!adBusy" @click="launchWaiting95(s.march)">{{L('Kuşatmayı başlat','Begin siege')}}</button>
-          <button v-if="rewardAvailable91&&!s.entitlements.instantAttack&&s.march.end>now&&!s.march.sea45" class="gold" :disabled="!!adBusy" @click="reward('march')"><Play :size="13"/> {{s.travelCredits93?'Ücretsiz':rewardVerb91}} · Hemen ulaş</button>
-          <button type="button" class="mini-x" :disabled="!!adBusy" @click="recall(false)">Geri Çağır</button>
+        <div v-if="s.march" class="alert-pill march" :class="{compact:expandedAlertKey!=='march1'}" @click="expandedAlertKey!=='march1'&&toggleAlertKey('march1')">
+          <Flag :size="14"/>
+          <template v-if="expandedAlertKey==='march1'">
+            <b>{{district(s.march.id).name}}</b> · {{left(s.march.end)}}
+            <button v-if="s.march.queue95&&s.march.end<=now&&!s.march.sea45" class="gold" :disabled="!!s.war||!!s.march?.sea45||!!adBusy" @click.stop="launchWaiting95(s.march)">{{L('Kuşat','Siege')}}</button>
+            <button v-if="rewardAvailable91&&!s.entitlements.instantAttack&&s.march.end>now&&!s.march.sea45" class="gold" :disabled="!!adBusy" @click.stop="reward('march')"><Play :size="13"/> {{s.travelCredits93?L('Ücretsiz','Free'):rewardVerb91}} · {{L('Hemen ulaş','Arrive')}}</button>
+            <button type="button" class="mini-x" :disabled="!!adBusy" @click.stop="recall(false)">{{L('Geri Çağır','Recall')}}</button>
+            <button type="button" class="mini-x" @click.stop="expandedAlertKey=''"><X :size="11"/></button>
+          </template>
+          <span v-else class="dot-tag">{{sailing45?'⚓':'⚔'}}</span>
         </div>
-        <div v-if="s.march2" class="alert-pill march">
-          <Flag :size="14"/> <b>2. Ordu → {{district(s.march2.id).name}}</b> · {{total(s.march2.troops)}} {{armyScale.pluralLabel}} · {{left(s.march2.end)}}
-          <button v-if="s.march2.queue95&&s.march2.end<=now&&!s.march2.sea45" class="gold" :disabled="!!s.war||!!s.march?.sea45||!!adBusy" @click="launchWaiting95(s.march2)">{{L('Kuşatmayı başlat','Begin siege')}}</button>
-          <button v-if="rewardAvailable91&&!s.entitlements.instantAttack&&s.march2.end>now&&!s.march2.sea45&&!s.march?.sea45" class="gold" :disabled="!!adBusy" @click="reward('march','second')">{{s.travelCredits93?'Ücretsiz':rewardVerb91}} · Hemen ulaş</button>
-          <button type="button" class="mini-x" :disabled="!!adBusy" @click="recall(true)">Geri Çağır</button>
+        <div v-if="s.march2" class="alert-pill march" :class="{compact:expandedAlertKey!=='march2'}" @click="expandedAlertKey!=='march2'&&toggleAlertKey('march2')">
+          <Flag :size="14"/>
+          <template v-if="expandedAlertKey==='march2'">
+            <b>2. → {{district(s.march2.id).name}}</b> · {{left(s.march2.end)}}
+            <button v-if="s.march2.queue95&&s.march2.end<=now&&!s.march2.sea45" class="gold" :disabled="!!s.war||!!s.march?.sea45||!!adBusy" @click.stop="launchWaiting95(s.march2)">{{L('Kuşat','Siege')}}</button>
+            <button v-if="rewardAvailable91&&!s.entitlements.instantAttack&&s.march2.end>now&&!s.march2.sea45&&!s.march?.sea45" class="gold" :disabled="!!adBusy" @click.stop="reward('march','second')">{{s.travelCredits93?L('Ücretsiz','Free'):rewardVerb91}} · {{L('Hemen ulaş','Arrive')}}</button>
+            <button type="button" class="mini-x" :disabled="!!adBusy" @click.stop="recall(true)">{{L('Geri Çağır','Recall')}}</button>
+            <button type="button" class="mini-x" @click.stop="expandedAlertKey=''"><X :size="11"/></button>
+          </template>
+          <span v-else class="dot-tag">2</span>
         </div>
-        <div v-if="s.envoyTrip" class="alert-pill job-pill">
+        <div v-if="s.envoyTrip" class="alert-pill job-pill" :class="{compact:expandedAlertKey!=='envoy'}" @click="toggleAlertKey('envoy')">
           <ScrollText :size="13"/>
-          <template v-if="envoyState.phase==='talk'">{{L('Elçi görüşmede','Envoy talking')}}: {{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}</template>
-          <template v-else-if="envoyState.phase==='back'">{{L('Elçi dönüyor','Envoy returning')}} ← {{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}</template>
-          <template v-else>{{L('Elçi gidiyor','Envoy out')}} → {{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}</template>
+          <template v-if="expandedAlertKey==='envoy'">
+            <span>{{district(s.envoyTrip.id).name}} · {{left(s.envoyTrip.end)}}</span>
+          </template>
         </div>
-        <div v-for="j in s.jobs" :key="j.site" class="alert-pill job-pill" @click="openBuilding(j.site)">
-          <Hammer :size="13"/> {{sites[j.site][0]}} · {{left(j.end)}}
+        <div v-for="j in s.jobs" :key="j.site" class="alert-pill job-pill" :class="{compact:expandedAlertKey!=='job_'+j.site}" @click="expandedAlertKey==='job_'+j.site?openBuilding(j.site):toggleAlertKey('job_'+j.site)">
+          <Hammer :size="13"/>
+          <template v-if="expandedAlertKey==='job_'+j.site">
+            <span>{{translateText(sites[j.site][0])}} · {{left(j.end)}}</span>
+          </template>
         </div>
       </div>
 
@@ -4569,16 +4859,21 @@ document.addEventListener('click',(e)=>{
           </div>
         </div>
       </div>
-      <!-- MARCH-TIME STORE PROMO BANNER (only on map while marching & if any package is unowned) -->
-      <div v-if="stageView==='map'&&(s.march||s.march2)&&!w&&!s.march?.sea45&&unownedPackages.length" class="march-promo-bar">
-        <span class="mp-label"><ShoppingBag :size="13"/> <b>{{L('Sefer Paketleri','Campaign Packs')}}</b></span>
-        <div class="mp-items">
-          <button v-for="pkg in unownedPackages" :key="pkg.sku" type="button" class="mp-chip" @click="openHub('shop')">
-            <b>{{translateText(pkg.badge)}}</b>
-            <small>{{pkg.priceUsd}}</small>
-          </button>
+      <!-- MARCH-TIME COLLAPSIBLE STORE PROMO BANNER (slides cleanly toward right Store pill) -->
+      <div v-if="stageView==='map'&&(s.march||s.march2)&&!w&&!s.march?.sea45&&unownedPackages.length" class="march-promo-wrap" :class="{closed:!promoOpen}">
+        <div v-show="promoOpen" class="march-promo-bar">
+          <span class="mp-label"><ShoppingBag :size="13"/> <b>{{L('Sefer Paketleri','Campaign Packs')}}</b></span>
+          <div class="mp-items">
+            <button v-for="pkg in unownedPackages" :key="pkg.sku" type="button" class="mp-chip" @click="openHub('shop')">
+              <b>{{translateText(pkg.badge)}}</b>
+              <small>{{pkg.priceUsd}}</small>
+            </button>
+          </div>
+          <button type="button" class="gold mp-cta" @click="openHub('shop')">{{L('Mağaza →','Store →')}}</button>
         </div>
-        <button type="button" class="gold mp-cta" @click="openHub('shop')">{{L('Mağaza →','Store →')}}</button>
+        <button type="button" class="gold mp-toggle-pill" @click="togglePromoBar" :aria-label="L('Mağaza paketlerini aç/kapat','Toggle store packs')">
+          <ShoppingBag :size="14"/> <span>{{L('Mağaza','Store')}}</span>
+        </button>
       </div>
     </div>
 
@@ -4658,7 +4953,7 @@ document.addEventListener('click',(e)=>{
               </div>
             </div>
             <div class="win-foot">
-              <button v-if="rewardAvailable91&&s.jobs.some(j=>j.site===site&&j.end-now>=45000&&buildSpeedAdsUsed(j)<BUILD_SPEED_AD_MAX)" class="mint full" :disabled="!!adBusy||buildSpeedDailyUsed(site)>=BUILD_SPEED_AD_MAX" @click="reward('speed',site)"><Play :size="14"/> <template v-if="buildSpeedDailyUsed(site)>=BUILD_SPEED_AD_MAX">{{L('Günlük hak doldu','Daily limit reached')}} ({{BUILD_SPEED_AD_MAX}}/{{BUILD_SPEED_AD_MAX}})</template><template v-else>{{s.speedCredits93?L('Ücretsiz','Free'):rewardVerb91}} · {{L('İnşaat süresi −%10','Build time −10%')}} ({{L('Bugün','Today')}} {{buildSpeedDailyUsed(site)}}/{{BUILD_SPEED_AD_MAX}})</template></button>
+              <button v-if="rewardAvailable91&&s.jobs.some(j=>j.site===site&&j.end-now>=45000&&buildSpeedAdsUsed(j)<BUILD_SPEED_AD_MAX)" class="mint full" :disabled="!!adBusy||buildSpeedDailyUsed(site)>=BUILD_SPEED_AD_MAX" @click="reward('speed',site)"><Play :size="14"/> <template v-if="buildSpeedDailyUsed(site)>=BUILD_SPEED_AD_MAX">{{L('Ortak günlük hak doldu','Shared daily limit reached')}} ({{BUILD_SPEED_AD_MAX}}/{{BUILD_SPEED_AD_MAX}})</template><template v-else>{{s.speedCredits93?L('Ücretsiz','Free'):rewardVerb91}} · {{L('İnşaat süresi −%10','Build time −10%')}} ({{L('Bugün ortak','Today shared')}} {{buildSpeedDailyUsed(site)}}/{{BUILD_SPEED_AD_MAX}})</template></button>
               <button class="gold full" data-tour="build-upgrade" :disabled="!!blocked" @click="build">{{jobs[site]||blocked||(l[site]?L('Yükselt','Upgrade'):L('İnşa Et','Build'))}}</button>
               <div class="ad-inline-row">
                 <template v-for="(v,i) in price" :key="'rad_'+i">
@@ -4693,7 +4988,7 @@ document.addEventListener('click',(e)=>{
           <button type="button" class="wg-x" @click="hidePanelGuide('army')"><X :size="12"/></button>
         </div>
         <Army20
-          :types="types" :troops="s.troops" :reserve="s.reserve42" @rotate="rotateTroop"
+          :types="scaledTypes" :troops="s.troops" :reserve="s.reserve42" @rotate="rotateTroop"
           :unlocked="unlockedUnits"
           :unit-caps="unitCaps98"
           :deployed-counts="deployedByType98"
@@ -4900,8 +5195,8 @@ document.addEventListener('click',(e)=>{
           </article>
         </div>
         <div v-if="s.fatih.fatih_son" class="ist-ready-bar">
-          <Crown :size="18"/> KOSTANTİNİYYE FETHEDİLDİ! Hanlığın tarihe adını FATİH olarak yazdırdı!
-          <button class="gold" style="margin-left:auto" @click="modal='';fatihFinaleOpen=true"><Trophy :size="14"/> FATİH Kutlamasını Aç</button>
+          <Crown :size="18"/> {{L('Osmanlı İmparatorluğu · Balkanlar ve Mısır seferleri henüz kapalı','Ottoman Empire · Balkan and Egyptian campaigns are still locked')}}
+          <button class="gold" style="margin-left:auto" @click="modal='';fatihFinaleOpen=true"><Trophy :size="14"/> {{L('Zafer ve yeni hedefler','Victory & future goals')}}</button>
         </div>
       </div>
     </div>
@@ -4927,8 +5222,10 @@ document.addEventListener('click',(e)=>{
         </div>
         <div v-else-if="quizLockedSession&&!quizResult" class="quiz-done poor">
           <Lock :size="22"/>
-          <b>3 hakkını doldurdun! Yeniden giriş yapana kadar tarih meydanı kapalı.</b>
-          <button @click="modal=''">Tamam</button>
+          <b>{{L('3 hakkını doldurdun! Çıkış-giriş yaptığında sıfırlanır ya da reklam izleyerek hemen devam edebilirsin.','You used all 3 lives! Exit & reopen to reset, or watch an ad to continue right now.')}}</b>
+          <button v-if="rewardAvailable91" type="button" class="gold" :disabled="!!adBusy||adBlockUntil>now" @click="reward('quiz_retry')"><Play :size="14"/> {{s.entitlements.noAds?L('Hakları Sıfırla (3 Hak)','Reset Lives (3 Lives)'):adBlockUntil>now?L(`Engellendi · ${Math.ceil((adBlockUntil-now)/1000)} sn`,`Blocked · ${Math.ceil((adBlockUntil-now)/1000)}s`):L('Reklam İzle · 3 Hak Yenile','Watch Ad · Reset 3 Lives')}}</button>
+          <small v-if="adBlockWarn" class="poor">{{adBlockWarn}}</small>
+          <button type="button" @click="modal=''">{{L('Tamam','OK')}}</button>
         </div>
         <div v-else-if="!ottomanQ&&!quizResult" class="quiz-done">
           <Crown :size="22"/>
@@ -4982,7 +5279,7 @@ document.addEventListener('click',(e)=>{
           <button type="button" class="wg-x" @click="hidePanelGuide('treasury')"><X :size="12"/></button>
         </div>
         <small v-if="s.delivery93.some(Boolean)" style="color:#f4d490">{{L('Depoda yer açıldıkça teslim edilecek','Pending storage space')}} · {{s.delivery93.map((v,i)=>v?resAdName(i)+' +'+v:'').filter(Boolean).join(' · ')}}</small>
-        <Treasury22 @victory="claimVictory47" :state="s" :now="now" :ready="ready" :scout-target="scoutTargetName" :scout-available="!scoutReason" :scout-reason="scoutReason" :scout-left="scoutRemaining" :scout-quota="scoutQuota" @open="openChest" @scout="scout" @claim="claim" @start="embark" @collect="recover"/>
+        <Treasury22 @victory="claimVictory47" @equip-theme="t=>{s.castleTheme=t as ''|'classic'|'voyager'|'palace';playSfx('select');tell(L('Kale görünümü uygulandı!','Castle appearance equipped!'))}" :state="s" :now="now" :ready="ready" :scout-target="scoutTargetName" :scout-available="!scoutReason" :scout-reason="scoutReason" :scout-left="scoutRemaining" :scout-quota="scoutQuota" @open="openChest" @scout="scout" @claim="claim" @start="embark" @collect="recover"/>
       </div>
     </div>
 
@@ -5084,31 +5381,24 @@ document.addEventListener('click',(e)=>{
     <div v-if="modal==='ranks'" class="win-backdrop" @click.self="modal=''">
       <div class="game-win wide-win">
         <div class="win-head">
-          <h3><Award :size="17"/> {{s.hanlik||'Hanedanlık'}} · Rütbe, Kale &amp; Başkent</h3>
+          <h3><Award :size="17"/> {{s.hanlik||'Hanedanlık'}} · {{L('Hanlık Bilgileri','Realm Details')}}</h3>
           <span class="win-tag">{{s.owned.length}} Kale · {{rank.next?('Sonraki: '+rank.next.title+' ('+(rank.next.minCastles-s.owned.length)+' kale kaldı)'):'En Yüksek Rütbe!'}}</span>
           <button type="button" class="win-x" @click="modal=''"><X :size="16"/></button>
         </div>
-        <div class="ranks-split">
+        <div class="ranks-split realm-record">
           <section class="win-box">
-            <h4>{{L('Hanlık rütbeleri · Fethedilen kale sayısı','Khanate Ranks · Castles Conquered')}}</h4>
-            <div class="rank-list">
-              <div v-for="r in RANKS" :key="r.title" class="rank-row" :class="{cur:r.title===rank.current.title,done:s.owned.length>=r.minCastles&&r.title!==rank.current.title}">
-                <b>{{translateText(r.title)}}</b>
-                <span>{{r.minCastles}} {{L('Kale','Castles')}}</span>
-                <em>+%{{r.powerBonus}} {{L('Güç','Power')}} · %{{r.critBonus}} {{L('Kritik','Crit')}}</em>
-              </div>
-            </div>
-            <div v-if="ownedProvinceCapitals.length>1" class="cap-move-box">
+            <div class="cap-move-box">
               <div class="cap-move-head">
                 <small>{{L('Başkent Taşı (Günde 1 · En fazla 300 km)','Move Capital (1/day · Max 300 km)')}}</small>
                 <span>{{canMoveCapitalToday?L('Bugün 1 hak','1 left today'):L('Yarın açılır','Tomorrow')}}</span>
               </div>
-              <div class="cap-grid">
+              <small v-if="moveNotice" class="move-notice">{{moveNotice}}</small>
+              <div v-if="ownedProvinceCapitals.length" class="cap-grid">
                 <button
                   v-for="c in ownedProvinceCapitals" :key="c.id"
                   type="button" class="cap-btn"
                   :class="{on:c.isCurrent, nearest:c.isNearest}"
-                  :disabled="c.isCurrent||!c.inRange||!canMoveCapitalToday||!!s.march||!!s.war||!!s.world.raid"
+                  :disabled="c.isCurrent||!c.inRange||!canMoveCapitalToday||!!s.march||!!s.march2||!!s.war||!!s.world.raid"
                   @click="requestMoveCapital(c.id)"
                 >
                   <MapPin :size="12"/>
@@ -5117,6 +5407,20 @@ document.addEventListener('click',(e)=>{
                     <small>{{c.isCurrent?L('Mevcut Başkent','Current Capital'):c.inRange?(c.km+' km · '+(c.isNearest?L('En yakın','Nearest'):c.name)):(c.km+' km · >300 km')}}</small>
                   </span>
                 </button>
+              </div>
+            </div>
+            <div class="dynasty-path">
+              <b><Crown :size="15"/> {{throne.title}} · {{throne.won?L('Osmanlı İmparatorluğu','Ottoman Empire'):L('Hükümdar unvanı','Sovereign title')}}</b>
+              <small v-if="!throne.won">{{L('Sıradaki','Next')}} · {{throne.next?.name}} · {{throne.index===6?L('İstanbul’u fethet','Conquer Istanbul'):throne.count+' / '+throne.next?.min+L(' il',' provinces')}}</small>
+              <small v-else>{{L('Gelecek seferler · Balkanlar ve Mısır · Henüz kapalı','Future campaigns · Balkans and Egypt · Locked')}}</small>
+              <div><span v-for="(step,n) in throne.steps" :key="step.min" :class="{earned:n<=throne.index}">{{step.name}} · {{n===7?L('İstanbul','Istanbul'):step.min}}</span></div>
+            </div>
+            <h4>{{L('Hanlık rütbeleri · Fethedilen kale sayısı','Khanate Ranks · Castles Conquered')}}</h4>
+            <div class="rank-list">
+              <div v-for="r in RANKS" :key="r.title" class="rank-row" :class="{cur:r.title===rank.current.title,done:s.owned.length>=r.minCastles&&r.title!==rank.current.title}">
+                <b>{{translateText(r.title)}}</b>
+                <span>{{r.minCastles}} {{L('Kale','Castles')}}</span>
+                <em>+%{{r.powerBonus}} {{L('Güç','Power')}} · %{{r.critBonus}} {{L('Kritik','Crit')}}</em>
               </div>
             </div>
           </section>
@@ -5345,7 +5649,7 @@ document.addEventListener('click',(e)=>{
           <div class="cs-card"><small>{{L('BASKIN NÖBETİ','RAID WATCH')}}</small><b>{{s.firstCrowned.length===0 ? L('🛡️ Saldırmazlık Anlaşması (İlk il fethine kadar)','🛡️ Non-Aggression Pact (Until 1st province)') : s.world.raid ? L('⚔️ ŞU AN BASKIN VAR!','⚔️ UNDER ATTACK NOW!') : new Date(s.world.attackAt).toLocaleTimeString(L('tr-TR','en-US'),{hour:'2-digit',minute:'2-digit'}) + ' (' + left(s.world.attackAt) + ')'}}</b></div>
         </div>
         <div class="win-foot row-foot">
-          <button class="mint" @click="capitalInfoOpen=false;openModal('ranks')"><MapPin :size="14"/> Başkent Taşı / Rütbe</button>
+          <button class="mint" @click="capitalInfoOpen=false;openModal('ranks')"><MapPin :size="14"/> {{L('Başkent Taşı / Rütbe','Move Capital / Rank')}}</button>
           <button class="gold" @click="capitalInfoOpen=false;openBuilding('keep')"><Hammer :size="14"/> İç Kaleyi Yükselt</button>
         </div>
       </div>
@@ -5407,7 +5711,7 @@ document.addEventListener('click',(e)=>{
   <Medals44 v-if="medalsOpen44&&!w" :s="s" @claim="medalClaim44" @close="medalsOpen44=false"/>
   <CompetitionHub70 v-if="hubOpen&&!w" :s="s" :entitlements="s.entitlements" :initial-tab="hubTab" @close="hubOpen=false" @buy="handleBuyPackage" @restore="handleRestorePurchases" @open-alliance="hubOpen=false;realm=true"/>
   <ChestOpenModal v-if="chestAnim" :key="chestAnim.id" :rewards="chestAnim.rewards" :remaining="s.chests" :batch-count="chestAnim.batchCount" @again="openChest" @open-all="openAllChests" @close="chestAnim=null"/>
-  <GuidedTour79 :active="(tourOpen||!!coachStep)&&!w&&!hubOpen&&!intro&&!startScreen&&s.founded" :focus-step-id="coachStep" @switch-view="v=>switchStage(v)" @do-action="handleTourAction" @close="closeTour"/>
+  <GuidedTour79 :active="(tourOpen||!!coachStep)&&!w&&!hubOpen&&!intro&&!startScreen&&s.founded" :focus-step-id="coachStep" :modal-open="!!modal" @switch-view="v=>switchStage(v)" @do-action="handleTourAction" @close="closeTour"/>
   <Alliance22 v-if="realm" :s="s" :limits="bagCaps" :now="now" @close="realm=false" @open-ranks="realm=false;openHub('ranks')"/>
   <output v-if="notice && !inBattleScreen" class="toast-out">{{notice}}</output>
 </div>
@@ -5718,6 +6022,16 @@ button:active{transform:scale(.97)}button:disabled{opacity:.52;cursor:default}
 .res-btn b small{font-weight:500;color:#9bc5be;font-size:var(--fs-2xs)}
 .res-btn.cap-full{border-color:#ff8b6b;background:#3a191c}
 .res-btn.cap-full b{color:#ffc2ad}
+.res-btn.icon-only-res{position:relative;padding:5px 7px;min-width:30px;justify-content:center}
+.res-dot{position:absolute;right:2px;top:2px;width:6px;height:6px;border-radius:999px;background:#4ee6b4}
+.res-dot.full{background:#ffd25c;box-shadow:0 0 6px #ffd25c}
+.res-dot.low{background:#ff6b6b;box-shadow:0 0 6px #ff6b6b}
+.alert-pill.compact{padding:4px 7px;cursor:pointer;gap:2px}
+.alert-pill .dot-tag{font-size:10px;font-weight:900;color:#ffe49c}
+.march-promo-wrap{flex-shrink:0;z-index:18;display:flex;align-items:center;justify-content:flex-end;gap:5px;margin:2px 4px 3px;transition:all .26s ease}
+.march-promo-wrap .march-promo-bar{flex:1;margin:0;animation:promoSlideIn .22s ease-out}
+.mp-toggle-pill{flex-shrink:0;display:inline-flex;align-items:center;gap:4px;padding:4px 9px;min-height:28px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+@keyframes promoSlideIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}
 .invite-box{display:grid;gap:5px;padding-top:6px;border-top:1px solid rgba(255,255,255,.12)}
 .inv-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;color:#ffe4a0}
 .inv-top code{background:#061a21;padding:2px 6px;border-radius:6px;color:#8cf0c8;font-weight:800}
@@ -6148,4 +6462,41 @@ html[data-motion="paused"] *{animation:none!important;transition:none!important}
  .build-win-fixed .build-detail .win-foot button{font-size:11px}
 }
 @media(max-width:580px){.game-win.build-win-fixed .build-split{grid-template-rows:minmax(54px,24%) minmax(0,1fr)}.game-win.treasury98 .win-head{flex-wrap:wrap}}
+</style>
+
+<style>
+.world-stage.scene-covered{visibility:hidden;pointer-events:none}
+.world-stage.scene-covered *{animation-play-state:paused!important}
+.win-backdrop{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);box-sizing:border-box}
+.win-backdrop>.game-win{box-sizing:border-box;max-width:100%;min-width:0;overscroll-behavior:contain}
+.game-win>.win-head,.game-win>.win-foot{flex-shrink:0;min-width:0}
+.game-win .win-head h3{min-width:0;overflow-wrap:anywhere}
+.game-win .win-x{flex-shrink:0}
+@media(max-height:375px),(max-width:560px){
+ .world-stage .edge-dock{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+ .edge-dock>.dock-tile{min-height:40px}
+ .win-backdrop>.game-win{max-height:100%}
+ .game-win .win-head{flex-wrap:wrap}
+ .game-win .win-foot{flex-wrap:wrap;gap:4px}
+ .game-win .win-foot button{min-width:0;white-space:normal}
+}
+@media(orientation:portrait){
+ .battle-stage.akin20>svg{max-width:100%;object-fit:contain}
+}
+</style>
+
+<style>
+.ranks-split.realm-record{overflow:auto;grid-template-rows:minmax(0,1fr)}
+.realm-record>.win-box{display:block;min-width:0}
+.realm-record .cap-move-box{margin:0 0 8px}
+.realm-record .cap-grid{overflow-y:auto;max-height:clamp(104px,32vh,184px)}
+.move-notice{font-size:12px;color:#ffdb93;line-height:1.35}
+.dynasty-path{display:grid;gap:5px;margin-bottom:10px;padding:9px;border-radius:10px;border:1px solid #986e38;background:linear-gradient(120deg,#3b3021,#102936);color:#ffdc91}
+.dynasty-path div{display:flex;gap:4px;flex-wrap:wrap}
+.dynasty-path span{font-size:11px;color:#b2c4c8;padding:3px 6px;border-radius:6px;background:#10232c}
+.dynasty-path span.earned{color:#8ceacb;background:#104d48}
+@media(max-width:620px),(max-height:360px){
+ .ranks-split.realm-record{display:block;flex:1 1 auto;min-height:0;overflow-y:auto}
+ .realm-record>.win-box{overflow:visible;max-height:none;height:auto}
+}
 </style>

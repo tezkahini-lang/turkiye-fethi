@@ -9,6 +9,7 @@ import Stronghold from './Stronghold.vue'
 import GpuFxCanvas, { type GpuFxMode } from './components/GpuFxCanvas.vue'
 import { inject, computed, ref, watch, onUnmounted, useId } from 'vue'
 import { Swords, Crosshair, Shield, Trophy, Skull, Coins, Wheat, TreePine, Mountain, Gift, Flame, Zap } from 'lucide-vue-next'
+import {battleFps,lightGraphics} from './game/renderBudget'
 import { playSfx, playVoice, canAnimate } from './game/fx'
 import { getArmyScale, formatMen } from './game/armyScale70'
 import { troopDiversityFromSoldiers } from './game/armyDiversity'
@@ -51,6 +52,16 @@ type Board = Frame & {
   owner_present?: boolean
 }
 
+const fieldRoot=ref<HTMLElement>()
+const fitField=ref(true)
+const fieldObserver=typeof ResizeObserver==='undefined'?null:new ResizeObserver(([entry])=>{
+ if(!entry)return
+ const {width,height}=entry.contentRect
+ const ratio=width/Math.max(1,height)
+ fitField.value=ratio<1.94||ratio>2.45
+})
+watch(fieldRoot,el=>{fieldObserver?.disconnect();if(el)fieldObserver?.observe(el)})
+onUnmounted(()=>fieldObserver?.disconnect())
 const props = defineProps<{
   ambushLoss?: number
   board: Board & { raidDamage?: string; lossAdvice?: string }
@@ -129,6 +140,9 @@ const defenses = computed(() => [
     ? { idx: 1, name: L('Top ateşi','Cannon Fire'), desc: L('Kaleden top atışı','Heavy fortress cannon fire'), icon: Crosshair }
     : { idx: 1, name: L('Ok yağmuru','Arrow Volley'), desc: L('Surlardan ok atışı','Arrow volley from walls'), icon: Crosshair },
   { idx: 2, name: L('Sur onar','Repair Walls'), desc: L('Duvarı güçlendir','Reinforce fortifications'), icon: Shield },
+  { idx: 3, name: L('Hurûç','Sortie'), desc: L('Ön safı geri it & vur','Push back & strike vanguard'), icon: Swords },
+  { idx: 4, name: L('Karşı topçu','Counter-Battery'), desc: L('Arka top/tüfekçiyi vur','Target rear cannons & muskets'), icon: Zap },
+  { idx: 5, name: L('Tahkimat','Garrison Brace'), desc: L('Hasarı −%42 azalt','Cut wall damage −42%'), icon: Shield },
 ])
 
 function unitArch(type: number): 'infantry' | 'cavalry' | 'musket' | 'sapper' | 'cannon' {
@@ -195,36 +209,41 @@ const visibleWall2 = computed(() => {
 const prevWall2 = computed(() => prev.value.wall2 ?? visibleWall2.value)
 const wall2Ratio = computed(() => visibleWall2.value / Math.max(1, wall2Max.value))
 
-// Keep the full combat roster: ALWAYS represent every distinct surviving unit class before & during battle!
+// FIXED deterministic formation slots computed ONCE from props.board.soldiers!
+// Units NEVER jump/teleport between rounds or across identical armies — even as soldiers fall!
 const visibleRanks=computed(()=>{
- const f=frame.value
- if(f.soldiers.length<=24)return f.soldiers.map((_,i)=>i)
- const deployed=new Set(f.shots.map(([,i])=>i))
- const seenType=new Set<number>()
- for(let i=0;i<f.soldiers.length;i++){
-  const s=f.soldiers[i]
-  if(s.hp>0&&!seenType.has(s.type)){
-   seenType.add(s.type)
-   deployed.add(i)
-  }
+ const roster=props.board.soldiers
+ const limit=lightGraphics?16:24
+ if(roster.length<=limit)return roster.map((_,i)=>i)
+ // Deterministically select up to 24 representatives balanced by archetype (always preserving every class)
+ const byArch:Record<string,number[]>={cannon:[],musket:[],sapper:[],cavalry:[],infantry:[]}
+ for(let i=0;i<roster.length;i++){
+  const a=unitArch(roster[i].type)
+  ;(byArch[a]||byArch.infantry).push(i)
  }
- const alive=f.soldiers.flatMap((s,i)=>s.hp?[i]:[])
- for(let j=0;j<Math.min(18,alive.length);j++)deployed.add(alive[Math.floor(j*alive.length/Math.min(18,alive.length))])
- return [...deployed].sort((a,b)=>a-b)
+ const picked=new Set<number>()
+ for(const arr of Object.values(byArch))if(arr.length)picked.add(arr[0])
+ const stride=Math.max(1,Math.floor(roster.length/(limit-6)))
+ for(let i=0;i<roster.length&&picked.size<limit;i+=stride)picked.add(i)
+ for(let i=0;i<roster.length&&picked.size<limit;i++)picked.add(i)
+ // Sort stably by archetype march order (rear cannons -> muskets -> sappers -> cavalry -> vanguard) then original index
+ const archOrder:Record<string,number>={cannon:0,musket:1,sapper:2,cavalry:3,infantry:4}
+ return [...picked].sort((a,b)=>(archOrder[unitArch(roster[a].type)]??4)-(archOrder[unitArch(roster[b].type)]??4)||a-b)
 })
 const positions=computed(()=>new Map(visibleRanks.value.map((i,j)=>[i,j])))
 const pos=(i:number,f:Frame)=>{
  const s=f.soldiers[i]
  if(!s)return 48
- const row=positions.value.get(i)??i%32
+ const row=positions.value.get(i)??i%24
+ const arch=unitArch(s.type)
  const col=Math.floor(row/6)
- // Long-range artillery (Balyemez & Büyük Şahi) fires from the far-left rear siege battery!
- if(unitArch(s.type)==='cannon'){
+ // Long-range artillery (Balyemez & Büyük Şahi) fires from fixed rear siege battery lanes!
+ if(arch==='cannon'){
   const batteryBase=s.type===9?56:88
-  return Math.min(198,batteryBase+(row%3)*26+s.x*2.4)
+  return Math.min(198,batteryBase+(row%3)*26+s.x*1.2)
  }
- const start=42+Math.min(col,4)*80+(row%2)*36
- const front=((f.fence||0)>0?545:(f.wall2||0)>0?592:643)-(unitArch(s.type)==='cavalry'?24:0)-col*67-(row%2)*28
+ const start=48+Math.min(col,4)*76+(row%2)*32
+ const front=((f.fence||0)>0?545:(f.wall2||0)>0?592:643)-(arch==='cavalry'?24:0)-col*64-(row%2)*24
  return start+(front-start)*s.x/91
 }
 const x=(i:number)=>{
@@ -246,6 +265,7 @@ const aura=computed(()=>props.board.standard && props.board.standard.wave===prop
 const tx = [785, 678, 888, 622, 945, 625, 568]
 const ty = [225, 195, 210, 248, 255, 304, 326]
 
+const batteryAim=computed(()=>({x:tx[props.board.navalAim46??0]??785,y:ty[props.board.navalAim46??0]??225}))
 const flight = computed(() => Math.max(0, Math.min(1, (t.value - 0.16) * 1.55)))
 const visibleHp = computed(() => (time.value >= 0 && flight.value < 1 ? prev.value.hp : frame.value.hp))
 const towerIndices = computed(() => visibleHp.value.slice(1).map((_, idx) => idx + 1))
@@ -303,6 +323,14 @@ const gunPorts = [
  {x:622,y:260},{x:945,y:266}
 ]
 const loss41=computed(()=>Math.max(0,(prev.value.fence||0)-(frame.value.fence||0)+(prev.value.wall2||0)-(frame.value.wall2||0)+frame.value.hp.reduce((sum,n,i)=>sum+(prev.value.hp[i]||0)-n,0)))
+// Only mark damage recorded by the simulation. Freeze coordinates at impact.
+const masonry = computed(()=>frame.value.hp.flatMap((hp,k)=>{
+ const before=prev.value.hp[k]||0
+ return hp<before&&k<tx.length?[{k,x:tx[k],y:ty[k],fell:hp===0}]:[]
+}))
+const returnFire = computed(()=>frame.value.shots.filter(([,i])=>positions.value.has(i)&&
+ (prev.value.soldiers[i]?.hp||0)>(frame.value.soldiers[i]?.hp||0)).slice(0,4)
+ .map(([,i])=>({x:pos(i,frame.value),y:y(i)})))
 const firing = computed(()=>new Set(frame.value.shots.map(([k])=>k)))
 const recoil = computed(()=>time.value<0?0:Math.sin(Math.min(1,Math.max(0,(t.value-.16)*3.2))*Math.PI))
 const bolts = computed(() => {
@@ -323,7 +351,7 @@ const bolts = computed(() => {
         friendly: true,
       }
     }),
-    ...frame.value.shots.map(([k, i]) => ({
+    ...frame.value.shots.filter(([,i])=>positions.value.has(i)).map(([k, i]) => ({
       x: gunPorts[k]?.x ?? gunPorts[0].x,
       y: gunPorts[k]?.y ?? gunPorts[0].y,
       a: pos(i,frame.value),
@@ -426,7 +454,7 @@ watch(
     breach.value=0
     time.value = 0
     let last = performance.now()
-    const frameMs=window.matchMedia('(pointer:coarse)').matches?1000/30-1:1000/60-1
+    const frameMs=1000/battleFps-1
     function run(now: number) {
       if(document.hidden){stop(breach.value > 0);return}
       if(now-last<frameMs){raf=requestAnimationFrame(run);return}
@@ -508,7 +536,7 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
 </script>
 
 <template>
-  <div class="battle-stage" :class="{akin20:akin,fort20:board.defending,calm20:!isPlaying,impact20:isPlaying&&board.hits?.length,shield20:isPlaying&&board.defending&&activeOrder===2,oil20:isPlaying&&board.defending&&activeOrder===0,breach20:isPlaying&&board.wall_shock}">
+  <div ref="fieldRoot" class="battle-stage" :class="{akin20:akin,fort20:board.defending,calm20:!isPlaying,impact20:isPlaying&&board.hits?.length,shield20:isPlaying&&board.defending&&activeOrder===2,oil20:isPlaying&&board.defending&&activeOrder===0,breach20:isPlaying&&board.wall_shock}">
     <!-- DYNAMIC ATTACK & DEFENSE FX OVERLAYS (lightweight pure CSS) -->
     <div v-if="isPlaying && board.hits?.length" class="fx-impact-flash" aria-hidden="true"/>
     <div v-if="isPlaying && board.wall_shock" class="fx-breach-ring" aria-hidden="true"/>
@@ -565,7 +593,7 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
     </div>
 
     <!-- CINEMATIC FULL-BLEED WIDE-SCREEN SIEGE CANVAS -->
-    <svg viewBox="0 35 1000 470" preserveAspectRatio="xMidYMax slice" role="img" :aria-label="L('Kuşatma savaş alanı', 'Siege battlefield')">
+    <svg viewBox="0 35 1000 470" :preserveAspectRatio="fitField?'xMidYMid meet':'xMidYMax slice'" role="img" :aria-label="L('Kuşatma savaş alanı', 'Siege battlefield')">
       <defs>
         <linearGradient :id="prefix+'ridge'" x2="0" y2="1">
           <stop stop-color="#e8ae84"/><stop offset=".42" stop-color="#975f5b"/><stop offset="1" stop-color="#48394b"/>
@@ -1087,10 +1115,15 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
        <path d="M7 465Q87 447 182 470T354 476M8 499Q121 485 224 507" fill="none" stroke="#9acdc8" stroke-width="2" opacity=".5"/>
        <Ship45 :kind="board.naval46.kind" :hp="board.naval46.hull/100" transform="translate(132 482) scale(.69)"/>
        <Ship45 :kind="board.naval46.kind" :hp="board.naval46.hull/100" transform="translate(288 492) scale(.52)"/>
-       <g v-if="time>=0&&board.navalWave46===round&&t>.15&&t<.9">
-        <path d="M112 459Q420 30 762 280M277 476Q544 122 829 310" fill="none" stroke="#ffe7a0" stroke-width="5" :opacity="Math.sin(t*Math.PI)"/>
-        <circle cx="779" cy="290" :r="12+t*40" fill="#ffc362" :opacity="1-t"/>
-        <text x="780" :y="267-t*35" font-size="25" font-weight="bold" text-anchor="middle" fill="#ffe0a4" stroke="#452c30" stroke-width="3" paint-order="stroke">−{{board.navalDamage46}}</text>
+       <g v-if="tick===0&&board.navalWave46===round&&t>.15&&t<.99">
+        <g v-for="(gun,i) in [[112,459],[277,476]]" :key="i">
+         <circle :cx="gun[0]" :cy="gun[1]" r="26" :fill="'url(#'+prefix+'shotLight)'" :opacity="Math.max(0,1-flight*4)"/>
+         <path :d="'M'+gun.join(' ')+' Q'+(390+i*115)+' '+(40+i*70)+' '+batteryAim.x+' '+batteryAim.y" fill="none" stroke="#ffe79e" stroke-width="5" stroke-linecap="round" pathLength="1000" stroke-dasharray="65 1100" :stroke-dashoffset="65-flight*1065"/>
+        </g>
+        <g v-if="flight===1" :transform="'translate('+batteryAim.x+' '+batteryAim.y+')'">
+         <circle :r="35+(t-.8)*135" :fill="'url(#'+prefix+'shotLight)'"/>
+         <text :y="-25-(t-.8)*105" font-size="25" font-weight="bold" text-anchor="middle" fill="#ffe0a4" stroke="#452c30" stroke-width="3" paint-order="stroke">−{{board.navalDamage46}}</text>
+        </g>
        </g>
       </g>
       <g v-if="board.defending&&activeOrder===0&&time>=0&&t>.25&&t<.9" pointer-events="none">
@@ -1129,6 +1162,17 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
       <g v-if="breach && !reportVisible" transform="translate(255 72)">
        <rect x="-174" y="-30" width="348" height="49" rx="12" fill="#072734" stroke="#d9ad61"/>
        <text text-anchor="middle" fill="#ffe3a2" font-size="22" font-weight="bold">{{breach<.32?L('Surlar yıkılıyor!','Walls collapsing!'):breach<.78?L('Kale kapısı düştü!','Gates breached!'):L('Sancak yükseldi!','Banner raised!')}}</text>
+      </g>
+      <g v-if="isPlaying&&!breach&&flight===1" pointer-events="none" aria-hidden="true">
+        <g v-for="hit in masonry" :key="hit.k" :transform="'translate('+hit.x+' '+hit.y+') scale('+(hit.fell?1.45:.8)+')'">
+          <ellipse :rx="12+180*(t-.8)" ry="13" fill="none" stroke="#ffcb78" stroke-width="3" :opacity="1-t*.85"/>
+          <path v-for="j in (lightGraphics?3:6)" :key="j" d="M-5-3L3-6 7 2 0 5-5 2Z" fill="#c29b73" stroke="#49342b"
+           :transform="'translate('+((j%2?1:-1)*(t-.79)*(92+j*41))+' '+((t-.79)*(1350*(t-.79)-120-j*41))+') rotate('+(j*51+t*310)+')'"/>
+        </g>
+        <g v-for="(hit,j) in returnFire" :key="'dust'+j" :transform="'translate('+hit.x+' '+hit.y+')'" :opacity="Math.min(1,7*(1-t))">
+          <ellipse :rx="10+125*(t-.79)" ry="6" fill="none" stroke="#eed69a" stroke-width="2"/>
+          <path d="M-19 0L-30-20-6-6-10-29 3-8 24-24 15-2Z" fill="#eab874" opacity=".68"/>
+        </g>
       </g>
     </svg>
     <GpuFxCanvas :mode="battleFxMode" :paused="reportVisible" :intensity="0.88" />
@@ -1303,7 +1347,8 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
 .akin20 .standards-inline button{padding:2px 8px;font-size:var(--fs-2xs);border-radius:7px;background:linear-gradient(145deg,#7a4329,#402829);border:1px solid #d49c54;color:#ffe6a7}
 .akin20 .standards-inline button+button{background:linear-gradient(145deg,#205c56,#0b333b);border-color:#68bfb0;color:#baf5dd}
 .akin20 .hud-orders .order-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:var(--gap-xs)}
-.akin20.fort20 .hud-orders .order-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.akin20.fort20 .hud-orders .order-row{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:600px){.akin20.fort20 .hud-orders .order-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .akin20 .hud-order-btn{display:flex;flex-direction:row;align-items:center;justify-content:center;text-align:left;padding:calc(5px * var(--ui-scale)) calc(6px * var(--ui-scale));gap:5px;min-height:var(--btn-h-md)}
 .akin20 .hud-order-btn b{font-size:var(--fs-xs);line-height:1.1}
 .akin20 .hud-order-btn small{font-size:var(--fs-2xs);line-height:1.1}
@@ -1757,13 +1802,14 @@ onUnmounted(() => {cancelAnimationFrame(raf);emit('done')})
     opacity: 0;
     transform: translate(-50%, -14px) scale(0.92);
   }
-  .bclouds { animation: cloudSlide7 36s linear infinite alternate; }
+  .bclouds { animation: cloudSlide7 48s linear infinite alternate; will-change: transform; }
+  .battle-stage { contain: layout paint; }
   .smoke8 { animation: drift8 2.4s infinite ease-out; }
-  .ember { animation: flick8 0.38s infinite alternate; transform-box: fill-box; transform-origin: bottom; }
-  .flutter { animation: breeze8 1.6s infinite alternate; transform-origin: 787px 34px; }
+  .ember { animation: flick8 0.48s infinite alternate; transform-box: fill-box; transform-origin: bottom; }
+  .flutter { animation: breeze8 2.1s infinite alternate; transform-origin: 787px 34px; }
   .victory { animation: rise8 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
-  .victory-rays { animation: raysSpin 18s linear infinite; }
-  .spark-float { animation: sparkRise 4.8s ease-in-out infinite; }
+  .victory-rays { animation: raysSpin 26s linear infinite; will-change: transform; }
+  .spark-float { animation: sparkRise 6s ease-in-out infinite; }
   .fx-impact-flash { position:absolute; inset:0; pointer-events:none; z-index:4; background:radial-gradient(circle at 68% 54%, rgba(255,212,118,.26), transparent 55%); animation:impactFlash .42s ease-out infinite alternate; }
   .fx-breach-ring { position:absolute; left:68%; top:50%; width:140px; height:140px; margin:-70px 0 0 -70px; border-radius:50%; border:3px solid rgba(255,152,82,.85); pointer-events:none; z-index:5; animation:breachWave .85s ease-out infinite; }
   .fx-shield-wave { position:absolute; inset:0; pointer-events:none; z-index:4; background:radial-gradient(circle at 72% 52%, rgba(92,238,214,.22), transparent 52%); animation:shieldPulse 1.1s ease-in-out infinite; }

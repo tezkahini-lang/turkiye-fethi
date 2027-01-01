@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Trophy, Map as MapIcon, ScrollText, Swords, ShoppingBag, X, Crown, Shield, Check, RefreshCw, Flame, Users, Globe, ArrowRight } from 'lucide-vue-next'
 import { REGIONS_7, computeRegionProgress, regionOfProvince, regionDefenseBonusPct } from '../game/regions7'
 import { STORE_PACKAGES, platformStoreLabel, triggerNativeLoadPrices, type StoreSku, type Entitlements } from '../game/platformStore'
@@ -186,6 +186,7 @@ const myRankEntry = computed(() => {
 })
 
 // ONLINE REAL PLAYERS LEADERBOARD ONLY — Top 100 + Player's Own Exact Global Rank!
+const listedHere=computed(()=>isListedOnline.value||!!cloud.uid&&onlineRows.value.some(r=>r.uid===cloud.uid))
 const onlineBoardView = computed(() => {
   const myUid = cloud.uid || ''
   const mine = myRankEntry.value
@@ -279,7 +280,7 @@ function fmtDate(ms: number) {
 async function refreshRankings() {
   loadingOnline.value = true
   try {
-    const board = await fetchOnlineRankingsBoard(cloud.uid)
+    const board = await fetchOnlineRankingsBoard(cloud.uid, rankBoard.value)
     onlineRows.value = board.rows
     onlineMe.value = board.me
     onlineTotal.value = board.total
@@ -289,6 +290,9 @@ async function refreshRankings() {
     loadingOnline.value = false
   }
 }
+watch(rankBoard, () => {
+  void refreshRankings()
+})
 
 async function refreshAllianceRankings() {
   loadingAlliances.value = true
@@ -317,13 +321,13 @@ onUnmounted(() => {
 <div class="hub-back" @click.self="emit('close')">
   <div class="hub-win" role="dialog" aria-label="Meydan ve Sıralamalar">
     <div class="hub-head">
-      <h3><Trophy :size="18"/> {{ L('Meydan · Oyuncular, Bölgeler & Kayıtlar', 'Arena · Players, Regions & History') }}</h3>
+      <h3><Trophy :size="18"/> {{ L('Meydan', 'Arena') }}</h3>
       <button type="button" class="hub-x" @click="emit('close')"><X :size="17"/></button>
     </div>
 
     <div class="hub-tabs">
-      <button :class="{ on: tab === 'ranks' }" @click="tab = 'ranks'"><Users :size="14"/> {{ L('Oyuncu Sıralaması', 'Rankings') }}</button>
-      <button :class="{ on: tab === 'alliances' }" @click="tab = 'alliances'; if (!allianceRows.length) refreshAllianceRankings()"><Shield :size="14"/> {{ L('İttifak Sıralaması', 'Alliances') }}</button>
+      <button :class="{ on: tab === 'ranks' }" @click="tab = 'ranks'"><Users :size="14"/> {{ L('Komutanlar', 'Commanders') }}</button>
+      <button :class="{ on: tab === 'alliances' }" @click="tab = 'alliances'; if (!allianceRows.length) refreshAllianceRankings()"><Shield :size="14"/> {{ L('İttifaklar', 'Alliances') }}</button>
       <button :class="{ on: tab === 'rivals' }" @click="tab = 'rivals'"><Flame :size="14"/> {{ L('Rakip Beylikler', 'Rival Beyliks') }}</button>
       <button :class="{ on: tab === 'regions' }" @click="tab = 'regions'"><MapIcon :size="14"/> {{ L('7 Bölge', '7 Regions') }}</button>
       <button :class="{ on: tab === 'history' }" @click="tab = 'history'"><ScrollText :size="14"/> {{ L('Savaş Kayıtları', 'War History') }}</button>
@@ -337,16 +341,21 @@ onUnmounted(() => {
           <button :class="{ on: rankBoard === 'points' }" @click="rankBoard = 'points'">{{ L('Genel Puan', 'Score') }}</button>
           <button :class="{ on: rankBoard === 'provinces' }" @click="rankBoard = 'provinces'">{{ L('İl Fethi', 'Provinces') }}</button>
           <button :class="{ on: rankBoard === 'districts' }" @click="rankBoard = 'districts'">{{ L('Kale Sayısı', 'Castles') }}</button>
-          <button v-for="reg in REGIONS_7" :key="reg.id" :class="{ on: rankBoard === reg.id }" @click="rankBoard = reg.id">
-            {{ translateText(reg.rankTitle) }}
-          </button>
+          <select class="region-board" :class="{chosen:REGIONS_7.some(r=>r.id===rankBoard)}" :value="REGIONS_7.some(r=>r.id===rankBoard)?rankBoard:''" @change="rankBoard=($event.target as HTMLSelectElement).value" :aria-label="L('Bölge sıralaması','Regional ranking')">
+            <option value="" disabled>{{L('Bölge seç','By region')}}</option>
+            <option v-for="reg in REGIONS_7" :key="reg.id" :value="reg.id">{{translateText(reg.name)}}</option>
+          </select>
         </div>
         <button type="button" class="restore-btn" :disabled="loadingOnline" @click="refreshRankings">
           <RefreshCw :size="13"/> {{ loadingOnline ? L('Yükleniyor…', 'Loading…') : L('Yenile', 'Refresh') }}
         </button>
       </div>
       <div class="score-bar-info">
-        <span><Trophy :size="13"/> <b>{{ L('Senin Sıran:', 'Your Rank:') }} #{{ onlineBoardView.myDisplayRank }} · {{ myGeneralScore.toLocaleString(lang === 'en' ? 'en-US' : 'tr-TR') }} {{ L('Puan', 'Pts') }}</b> · {{ L('İlk 100 komutan gösteriliyor (toplam ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · Rakip beylikler ayrı sekmededir)', 'Showing Top 100 commanders (total ' + Math.max(onlineTotal, onlineBoardView.top.length) + ' · Rival beyliks are in a separate tab)') }}</span>
+        <div class="arena-summary">
+          <b><Trophy :size="15"/> {{rankBoard==='points'?L('Genel puan','Total points'):rankBoard==='provinces'?L('Fethedilen iller','Provinces conquered'):rankBoard==='districts'?L('Fethedilen kaleler','Captured castles'):translateText(REGIONS_7.find(r=>r.id===rankBoard)?.name||'')}}</b>
+          <span>{{listedHere?L('Listede','In list')+' #'+onlineBoardView.myDisplayRank:L('Yerel profil','Local profile')}}</span>
+          <strong>{{rankBoard==='points'?myGeneralScore.toLocaleString(lang==='en'?'en-US':'tr-TR'):rankBoard==='provinces'?myRankEntry.provinces+'/81':rankBoard==='districts'?myRankEntry.districts+'/973':(myRankEntry.regionCounts[rankBoard]||0)+L(' kale',' castles')}}</strong>
+        </div>
       </div>
       <!-- Clear, actionable guidance banner when player is not yet listed in the global leaderboard -->
       <div v-if="!cloud.user" class="rank-cta-banner">
@@ -376,11 +385,11 @@ onUnmounted(() => {
       <div v-else-if="syncMsg" class="rank-cta-done">{{ syncMsg }}</div>
       <div class="rank-table">
         <div v-for="(r, idx) in onlineBoardView.top" :key="(r.uid || r.name) + '_' + idx" class="rank-row" :class="{ me: r.isMe }">
-          <span class="pos">#{{ r.displayRank }}</span>
+          <span class="pos">{{r.isMe&&!listedHere?'—':'#'+r.displayRank}}</span>
           <div class="r-name">
             <b>{{ r.name }} <span class="title-pill">{{ r.titleBadge }}</span></b>
             <small class="status-tag">
-              <i class="s-dot" :class="r.online ? 'on' : 'off'"/> {{ r.tag }}
+              <i class="s-dot" :class="r.online&&(!r.isMe||listedHere) ? 'on' : 'off'"/> {{r.isMe&&!listedHere?L('Yerel profil','Local profile'):r.tag}}
               <span class="tenure-pill">· {{ L(`${r.daysSinceJoin}. gün`, `Day ${r.daysSinceJoin}`) }} · {{ L(`${r.loginDays} giriş`, `${r.loginDays}d in`) }}</span>
               <span v-if="r.daysToIstanbul > 0" class="ist-day-pill">👑 {{ L(`${r.daysToIstanbul}g fethetti`, `${r.daysToIstanbul}d win`) }}</span>
             </small>
@@ -394,7 +403,7 @@ onUnmounted(() => {
         <template v-if="onlineBoardView.pinnedMe">
           <div class="rank-sep">⋯ {{ L('İlk 100 dışındaki sıran', 'Your rank outside Top 100') }} ⋯</div>
           <div class="rank-row me pinned">
-            <span class="pos">#{{ onlineBoardView.pinnedMe.displayRank }}</span>
+            <span class="pos">{{listedHere?'#'+onlineBoardView.pinnedMe.displayRank:'—'}}</span>
             <div class="r-name">
               <b>{{ onlineBoardView.pinnedMe.name }} <span class="title-pill">{{ onlineBoardView.pinnedMe.titleBadge }}</span></b>
               <small class="status-tag">
@@ -660,4 +669,18 @@ onUnmounted(() => {
   .rank-row{grid-template-columns:30px 1fr auto auto;gap:6px}
   .rank-row .r-stat:nth-of-type(3){display:none}
 }
+.hub-win .hub-tabs{flex-wrap:nowrap;overflow-x:auto;min-width:0;max-width:100%;padding-bottom:3px}
+.hub-tabs button{white-space:nowrap;flex-shrink:0}
+.hub-win .rank-top-bar{align-items:center;gap:5px}
+.rank-chips{min-width:0}
+.rank-chips button,.region-board{min-height:32px;flex:1 1 auto;padding:4px 8px;border-radius:8px;font-size:12px}
+.region-board{background:#0e2d39;color:#ffdc91;border:1px solid #84744e;max-width:100%}
+.region-board.chosen{border-color:#74ebc2;color:#99ffdc}
+.arena-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;color:#c2e4e7}
+.arena-summary b{display:flex;align-items:center;gap:6px;color:#ffdc92;font-size:13px;margin-right:auto}
+.arena-summary strong{background:#123e3b;color:#93f2cc;border-radius:7px;padding:4px 8px}
+.rank-table>.rank-row:nth-child(-n+3) .pos{border-radius:7px;background:#573e1d;color:#ffde8a;text-align:center;padding:5px 0}
+.rank-table>.rank-row:nth-child(2) .pos{background:#334754;color:#d6efff}
+.rank-table>.rank-row:nth-child(3) .pos{background:#523428;color:#ffba89}
+@media(max-width:560px){.rank-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.rank-chips button,.region-board{min-width:0;font-size:11px;padding:3px}}
 </style>

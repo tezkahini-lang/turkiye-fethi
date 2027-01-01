@@ -1,3 +1,4 @@
+import { gameOutput } from './gameChunks'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
@@ -8,6 +9,7 @@ export default defineConfig({
   publicDir: false,
   plugins: [vue()],
   build: {
+    rollupOptions: { output: gameOutput },
     outDir: '../dist-app',
     emptyOutDir: true,
     target: ['es2020', 'safari14', 'chrome90'],

@@ -9,10 +9,10 @@ const isIst=computed(()=>!!props.istanbul||(props.fortTier||0)>=4)
 const fTier=computed(()=>props.fortTier??(isIst.value?4:(props.level||1)>=35?3:(props.level||1)>=15?2:(props.level||1)>=5?1:0))
 const silk=computed(()=>props.flag43?banner(props.flag43).color:isIst.value?'#9b1d34':outfit.value==='palace'?'#773481':outfit.value==='voyager'?'#007378':'#aa253c')
 const tiles=computed(()=>isIst.value?['#fff6c7','#f5bc49','#b8611e','#5a2126']:outfit.value==='palace'?['#fff2b8','#f2b34e','#aa5a1c','#612e1c']:outfit.value==='voyager'?['#bde9ff','#5ca1da','#304681','#192747']:['#94cfc4','#358f87','#20565d','#132b3f'])
-// Every nine upgrades add an architectural tier. Gold studs mark individual upgrades.
-const rank=computed(()=>Math.max(1,Math.trunc(props.level||1)))
-const tier=computed(()=>Math.min(8,[2,3,5,8,14,23,40,65].filter(n=>rank.value>=n).length))
-const studs=computed(()=>(rank.value-1)%9+1)
+// Every 10 Keep levels advances architectural tier K1..K9, visibly enriching the citadel at every step!
+const rank=computed(()=>Math.max(0,Math.trunc(props.level||0)))
+const tier=computed(()=>Math.min(8,Math.floor(rank.value/10)))
+const studs=computed(()=>(rank.value)%10+1)
 const trim=computed(()=>['#cd8d59','#e5cc92','#fcad5a','#d4e8ed','#9ff8da','#79ccef','#f8c888','#e7b6f3','#fff1b1'][tier.value])
 const uid=useId()
 const paint=(name:string)=>'url(#'+uid+name+')'
@@ -130,13 +130,48 @@ const paint=(name:string)=>'url(#'+uid+name+')'
   <path d="M-62-76V-209H62V-76Z" :fill="paint('stone')"/>
   <path d="M-62-209H62V-144H-62Z" :fill="paint('shade')"/>
   <path v-if="rank>=8" d="M-74-196H74L63-185H-63Z" :fill="trim" stroke="#735342" stroke-width="3"/>
-  <!-- ISTANBUL IMPERIAL GOLDEN CROWN HALO ON DOME -->
-  <g v-if="isIst&&!breach" pointer-events="none">
+  <!-- ISTANBUL IMPERIAL GOLDEN CROWN HALO ON DOME (also unlocked at K8/K9 citadel!) -->
+  <g v-if="(isIst||tier>=7)&&!breach" pointer-events="none">
    <path d="M-74-210Q-68-276 0-306Q68-276 74-210Z" :fill="paint('roof')" stroke="#5d2c19" stroke-width="3"/>
    <path d="M-64-212Q-52-265 0-304Q52-265 64-212" fill="none" stroke="#fff3b5" stroke-width="3" opacity=".7"/>
    <path d="M0-306V-354" :stroke="paint('copper')" stroke-width="6"/>
    <circle cy="-326" r="7" fill="#ffe99c" stroke="#9e5b1e" stroke-width="2"/>
    <path d="M-6-346a10 10 0 1 0 12 0a7 7 0 0 1-12 0" fill="#fff6be"/>
+  </g>
+  <!-- PROGRESSIVE K1..K9 TIER EMBELLISHMENTS (visible new addition at EVERY 10-level tier!) -->
+  <g v-if="!breach&&tier>=1" pointer-events="none">
+   <!-- K2 (Sv.10+): Gilded cornice & battlement trim -->
+   <path d="M-118-119H118" :stroke="trim" stroke-width="4" opacity=".9"/>
+   <!-- K3 (Sv.20+): Side crest shields -->
+   <g v-if="tier>=2" v-for="sx in [-92,92]" :key="'shk'+sx" :transform="'translate('+sx+' -64)'">
+    <path d="M-9-11H9V2Q0 12-9 2Z" :fill="silk" :stroke="trim" stroke-width="2"/>
+    <circle r="3" cy="-2" fill="#ffe89d"/>
+   </g>
+   <!-- K4 (Sv.30+): Twin slender minarets / spire lanterns -->
+   <g v-if="tier>=3" v-for="sx in [-136,136]" :key="'mink'+sx" :transform="'translate('+sx+' -138)'">
+    <path d="M-7 0V-78H7V0Z" :fill="paint('lit')" stroke="#473138" stroke-width="1.6"/>
+    <path d="M-10-78L0-104 10-78Z" :fill="paint('roof')" stroke="#233742" stroke-width="1.5"/>
+    <path d="M0-104V-118" :stroke="paint('copper')" stroke-width="2.5"/>
+    <circle cy="-118" r="2.6" fill="#fff0a6"/>
+   </g>
+   <!-- K5 (Sv.40+): Golden arched gallery band across keep -->
+   <path v-if="tier>=4" d="M-64-156H64M-54-166Q-40-178-26-166T2-166T30-166T58-166" fill="none" :stroke="trim" stroke-width="2.5" opacity=".92"/>
+   <!-- K6 (Sv.50+): Twin upper courtyard turrets -->
+   <g v-if="tier>=5" v-for="sx in [-46,46]" :key="'turk'+sx" :transform="'translate('+sx+' -222)'">
+    <path d="M-12 18V-14H12V18Z" :fill="paint('lit')" stroke="#4a3137" stroke-width="1.6"/>
+    <path d="M-15-14Q0-36 15-14Z" :fill="paint('roof')" stroke="#263844" stroke-width="1.5"/>
+    <circle cy="-30" r="3" fill="#ffe89d"/>
+   </g>
+   <!-- K7 (Sv.60+): Glowing courtyard braziers -->
+   <g v-if="tier>=6" v-for="sx in [-68,68]" :key="'brzk'+sx" :transform="'translate('+sx+' -16)'">
+    <path d="M-7 0L-5-14H5L7 0Z" fill="#4f332c" stroke="#eab968" stroke-width="1.6"/>
+    <circle cy="-19" r="6" fill="#ffcf61" opacity=".82"/>
+   </g>
+   <!-- K9 (Sv.80+): Radiant imperial crown arch above main dome -->
+   <g v-if="tier>=8" transform="translate(0 -308)">
+    <ellipse rx="66" ry="18" fill="none" stroke="#ffe89a" stroke-width="2.4" stroke-dasharray="6 5" opacity=".85"/>
+    <circle v-for="ang in [-48,-24,0,24,48]" :key="'gem'+ang" :cx="ang" :cy="-Math.round(Math.cos(ang/60)*10)" r="3.4" fill="#fff4bd"/>
+   </g>
   </g>
   <path d="M-68-210Q-62-256 0-277Q62-256 68-210Z" :fill="paint('roof')" stroke="#142f42" stroke-width="3"/>
   <path v-for="x in [-2,-1,0,1,2]" :key="x" :d="'M0-277Q'+x*19+'-249 '+x*24+'-210'" stroke="#fcdf93" opacity=".46" fill="none"/>

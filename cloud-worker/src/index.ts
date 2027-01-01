@@ -229,9 +229,39 @@ function extractTenureStats(rawState: string | null | undefined, fallbackTs: num
   }
 }
 
-function mapRankingRow(r: any, rank: number, now = Date.now()) {
+const REGION_PROVINCES_7: Record<string, number[]> = {
+  marmara: [10, 11, 16, 17, 22, 34, 39, 41, 54, 59, 77],
+  ege: [3, 9, 20, 35, 43, 45, 48, 64],
+  akdeniz: [1, 7, 15, 31, 32, 33, 46, 80],
+  ic_anadolu: [6, 18, 26, 38, 40, 42, 50, 51, 58, 66, 68, 70, 71],
+  karadeniz: [5, 8, 14, 19, 28, 29, 37, 52, 53, 55, 57, 60, 61, 67, 69, 74, 78, 81],
+  dogu_anadolu: [4, 12, 13, 23, 24, 25, 30, 36, 44, 49, 62, 65, 75, 76],
+  guneydogu: [2, 21, 27, 47, 56, 63, 72, 73, 79],
+}
+const PROV_TO_REGION = new Map<number, string>()
+for (const [rid, provs] of Object.entries(REGION_PROVINCES_7)) {
+  for (const pid of provs) PROV_TO_REGION.set(pid, rid)
+}
+function extractRegionCounts(rawState: string | null | undefined): Record<string, number> {
+  const counts: Record<string, number> = {
+    marmara: 0, ege: 0, akdeniz: 0, ic_anadolu: 0, karadeniz: 0, dogu_anadolu: 0, guneydogu: 0,
+  }
+  if (!rawState) return counts
+  try {
+    const st = JSON.parse(rawState)
+    const crowned: any[] = Array.isArray(st?.crowned) ? st.crowned : []
+    for (const pid of crowned) {
+      const rid = PROV_TO_REGION.get(Number(pid))
+      if (rid) counts[rid] = (counts[rid] || 0) + 1
+    }
+  } catch {}
+  return counts
+}
+
+function mapRankingRow(r: any, rank: number, now = Date.now(), precomputedRegions?: Record<string, number>) {
   const lastSeen = Number(r.updated) || 0
   const tenure = extractTenureStats(r.save_state, lastSeen, now)
+  const regions = precomputedRegions || extractRegionCounts(r.save_state)
   return {
     rank,
     uid: r.uid,
@@ -241,7 +271,7 @@ function mapRankingRow(r: any, rank: number, now = Date.now()) {
     castles: Number(r.districts) || 0,
     provinces: Number(r.provinces) || 0,
     regionsCount: Number(r.regions) || 0,
-    regions: {},
+    regions,
     keepLevel: Number(r.keep_level ?? 1),
     wins: Number(r.wins) || 0,
     istanbul: Boolean(r.istanbul),
@@ -257,8 +287,52 @@ function mapRankingRow(r: any, rank: number, now = Date.now()) {
   }
 }
 
-async function buildOnlineRankings(db: D1Database, myUid = '') {
+async function buildOnlineRankings(db: D1Database, myUid = '', board = 'points') {
   const now = Date.now()
+  const safeBoard = (board === 'provinces' || board === 'districts' || board in REGION_PROVINCES_7) ? board : 'points'
+  const isRegionBoard = safeBoard in REGION_PROVINCES_7
+
+  if (isRegionBoard) {
+    // Compute regional rankings across ALL players (never sliced by global top 100!)
+    const allRes = await db
+      .prepare(
+        `SELECT r.uid, r.name, r.hanlik, r.districts, r.provinces, r.regions, r.keep_level, r.wins, r.istanbul, r.points, r.updated, s.state AS save_state
+         FROM rankings22 r
+         LEFT JOIN players22 p ON p.uid = r.uid
+         LEFT JOIN saves s ON s.owner = p.owner`
+      )
+      .all<any>()
+    const scored = (allRes.results || []).map((r: any) => {
+      const regions = extractRegionCounts(r.save_state)
+      return { raw: r, regions, rVal: regions[safeBoard] || 0 }
+    })
+    scored.sort((a, b) =>
+      b.rVal - a.rVal ||
+      (Number(b.raw.provinces) || 0) - (Number(a.raw.provinces) || 0) ||
+      (Number(b.raw.districts) || 0) - (Number(a.raw.districts) || 0) ||
+      (Number(b.raw.points) || 0) - (Number(a.raw.points) || 0) ||
+      String(a.raw.uid).localeCompare(String(b.raw.uid))
+    )
+    const mappedAll = scored.map((it, idx) => mapRankingRow(it.raw, idx + 1, now, it.regions))
+    const list = mappedAll.slice(0, RANKINGS_TOP_LIMIT)
+    const me = myUid ? mappedAll.find((x) => x.uid === myUid) || null : null
+    return {
+      rows: list,
+      me,
+      board: safeBoard,
+      total: mappedAll.length,
+      limit: RANKINGS_TOP_LIMIT,
+      onlineWindowMs: ONLINE_WINDOW_MS,
+    }
+  }
+
+  const orderSql =
+    safeBoard === 'provinces'
+      ? 'r.provinces DESC, r.districts DESC, r.points DESC, r.uid ASC'
+      : safeBoard === 'districts'
+        ? 'r.districts DESC, r.provinces DESC, r.points DESC, r.uid ASC'
+        : 'r.points DESC, r.districts DESC, r.uid ASC'
+
   const [topRes, totalRes, meRow] = await Promise.all([
     db
       .prepare(
@@ -266,7 +340,7 @@ async function buildOnlineRankings(db: D1Database, myUid = '') {
          FROM rankings22 r
          LEFT JOIN players22 p ON p.uid = r.uid
          LEFT JOIN saves s ON s.owner = p.owner
-         ORDER BY r.points DESC, r.districts DESC, r.uid ASC
+         ORDER BY ${orderSql}
          LIMIT ?`
       )
       .bind(RANKINGS_TOP_LIMIT)
@@ -289,22 +363,26 @@ async function buildOnlineRankings(db: D1Database, myUid = '') {
   const list = (topRes.results || []).map((r: any, idx: number) => mapRankingRow(r, idx + 1, now))
   let me: any = list.find((r) => myUid && r.uid === myUid) || null
   if (!me && meRow) {
-    const rankRes = await db
-      .prepare(
-        `SELECT COUNT(*) + 1 AS rank
-         FROM rankings22
-         WHERE points > ?
-            OR (points = ? AND districts > ?)
-            OR (points = ? AND districts = ? AND uid < ?)`
-      )
-      .bind(meRow.points, meRow.points, meRow.districts, meRow.points, meRow.districts, meRow.uid)
-      .first<{ rank: number }>()
+    const rankWhere =
+      safeBoard === 'provinces'
+        ? `WHERE provinces > ? OR (provinces = ? AND districts > ?) OR (provinces = ? AND districts = ? AND points > ?) OR (provinces = ? AND districts = ? AND points = ? AND uid < ?)`
+        : safeBoard === 'districts'
+          ? `WHERE districts > ? OR (districts = ? AND provinces > ?) OR (districts = ? AND provinces = ? AND points > ?) OR (districts = ? AND provinces = ? AND points = ? AND uid < ?)`
+          : `WHERE points > ? OR (points = ? AND districts > ?) OR (points = ? AND districts = ? AND uid < ?)`
+    const bindVals =
+      safeBoard === 'provinces'
+        ? [meRow.provinces, meRow.provinces, meRow.districts, meRow.provinces, meRow.districts, meRow.points, meRow.provinces, meRow.districts, meRow.points, meRow.uid]
+        : safeBoard === 'districts'
+          ? [meRow.districts, meRow.districts, meRow.provinces, meRow.districts, meRow.provinces, meRow.points, meRow.districts, meRow.provinces, meRow.points, meRow.uid]
+          : [meRow.points, meRow.points, meRow.districts, meRow.points, meRow.districts, meRow.uid]
+    const rankRes = await db.prepare(`SELECT COUNT(*) + 1 AS rank FROM rankings22 ${rankWhere}`).bind(...bindVals).first<{ rank: number }>()
     me = mapRankingRow(meRow, Number(rankRes?.rank) || list.length + 1, now)
   }
 
   return {
     rows: list,
     me,
+    board: safeBoard,
     total: Number(totalRes?.total) || list.length,
     limit: RANKINGS_TOP_LIMIT,
     onlineWindowMs: ONLINE_WINDOW_MS,
@@ -397,13 +475,14 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return reply({ ok: true, service: 'turkiye-fethi-cloud', version: '1.0.9', rewardLedger: 1, now: Date.now() })
+      return reply({ ok: true, service: 'turkiye-fethi-cloud', version: '1.0.10', rewardLedger: 1, now: Date.now() })
     }
 
     if (url.pathname === '/api/akin/rankings' && req.method === 'GET') {
       const uid = (url.searchParams.get('uid') || '').trim()
       const safeUid = /^[a-f0-9]{16}$/i.test(uid) ? uid : ''
-      const data = await buildOnlineRankings(env.DB, safeUid)
+      const board = (url.searchParams.get('board') || 'points').trim()
+      const data = await buildOnlineRankings(env.DB, safeUid, board)
       return reply({ ...data, now: Date.now() })
     }
 
@@ -432,7 +511,8 @@ export default {
     // Public rankings op (no key required; optional uid returns exact personal rank outside Top 100)
     if (x.op === 'rankings') {
       const uid = typeof x.uid === 'string' && /^[a-f0-9]{16}$/i.test(x.uid.trim()) ? x.uid.trim() : ''
-      const data = await buildOnlineRankings(env.DB, uid)
+      const board = typeof x.board === 'string' ? x.board.trim() : 'points'
+      const data = await buildOnlineRankings(env.DB, uid, board)
       return reply({ ...data, now: Date.now() })
     }
     if (x.op === 'allianceRankings') {

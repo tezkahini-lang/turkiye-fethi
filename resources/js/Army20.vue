@@ -4,6 +4,7 @@ import { Award, ChevronLeft, ChevronRight, Clock3, Coins, Heart, HelpCircle, Loc
 import FieldUnit from './FieldUnit.vue'
 import { COMMANDER_CLASSES, type TroopClass } from './game/roster26'
 import { getArmyScale, formatMen } from './game/armyScale70'
+import { troopTierForKeep, troopExtraMaterials } from './game/tierScaling'
 import { L, translateText } from './game/i18n'
 
 const props = defineProps<{
@@ -35,6 +36,7 @@ const activeGroup = ref<0 | 1>(0)
 const scrollPct = ref(0)
 
 const armyScale = computed(() => getArmyScale(props.keepLevel || 1))
+const troopTier = computed(() => troopTierForKeep(props.keepLevel || 0))
 const allUnits = computed(() => props.types.slice(0, 10))
 function onTrackScroll() {
   const el = trackRef.value
@@ -83,6 +85,11 @@ const unitUsed = (id: number) =>
   (props.troops[id] || 0) +
   (props.deployedCounts?.[id] || 0) +
   props.training.filter((t) => t.type === id).length
+const extraMat = (u: TroopClass) => troopExtraMaterials(u, props.keepLevel || 0)
+const canAfford = (u: TroopClass) => {
+  const ex = extraMat(u)
+  return props.bag[0] >= u.cost && props.bag[1] >= u.food + ex.extraFood && props.bag[2] >= ex.wood && props.bag[3] >= ex.stone
+}
 const unitAtCap = (id: number) =>
   !!props.unitCaps && props.unitCaps[id] !== undefined && unitUsed(id) >= props.unitCaps[id]
 const waiting = computed(() =>
@@ -111,6 +118,7 @@ const waiting = computed(() =>
       <Clock3 :size="13"/><b>{{training.length}}</b>
     </div>
     <div class="tier-tabs">
+      <span class="k-tier-pill" :title="L('İç Kale her 10 seviyede otomatik Kademe artırır','Auto-upgrades tier every 10 Inner Keep levels')">{{troopTier.label}} · ×{{troopTier.power.toFixed(2)}}</span>
       <button type="button" class="info-guide-btn" :class="{on:guideOpen}" @click="manage=false;guideOpen=true" :title="L('Birliklerin görev, güç ve sur bonusu rehberi','Unit roles, power, and wall-bonus guide')"><HelpCircle :size="12"/> {{L('Bilgi','Guide')}}</button>
       <button type="button" class="garrison-btn" :class="{on:manage}" @click="guideOpen=false;manage=true" :title="L('Garnizon ve yedek birlik yönetimi','Manage garrison and reserve units')"><Shield :size="12"/> {{L('Garnizon','Garrison')}} · {{ready}}<template v-if="reserveCount">+{{reserveCount}}</template></button>
       <span class="swipe-pill" :class="{on:activeGroup===0}" @click="jumpGroup(0)">{{L('Temel 1–5','Basic 1–5')}}</span>
@@ -192,13 +200,15 @@ const waiting = computed(() =>
         </div>
         <div class="prices">
           <Coins :size="10"/><b :class="{short:bag[0]<u.cost}">{{u.cost}}</b>
-          <Wheat :size="10"/><b :class="{short:bag[1]<u.food}">{{u.food}}</b>
+          <Wheat :size="10"/><b :class="{short:bag[1]<u.food+extraMat(u).extraFood}">{{u.food+extraMat(u).extraFood}}</b>
+          <span v-if="extraMat(u).wood" class="ex-mat" :class="{short:bag[2]<extraMat(u).wood}">🪵{{extraMat(u).wood}}</span>
+          <span v-if="extraMat(u).stone" class="ex-mat" :class="{short:bag[3]<extraMat(u).stone}">🪨{{extraMat(u).stone}}</span>
           <Clock3 :size="10"/>{{instantTrain ? '0s ⚡' : seconds[u.id]+'s'}}
         </div>
         <div v-if="unlocked && !unlocked[u.id]" class="train locked-bar">
           <Lock :size="10"/>{{translateText(u.unlockLabel)}}
         </div>
-        <div v-else class="train" :class="{dim:full||unitAtCap(u.id)||bag[0]<u.cost||bag[1]<u.food}">
+        <div v-else class="train" :class="{dim:full||unitAtCap(u.id)||!canAfford(u)}">
           <Plus :size="12"/>{{full?L('Dolu','Full'):unitAtCap(u.id)?L('Sınır Dolu','Max Reached'):'+1 '+translateText(armyScale.unitLabel)}}
         </div>
       </button>
@@ -310,6 +320,7 @@ const waiting = computed(() =>
 .capacity div{height:100%;background:#78d2b9}.capacity div+div{background:#edb861}
 .tier-tabs{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .tier-tabs button{padding:3px 8px;font-size:10.5px;border-radius:8px}
+.k-tier-pill{padding:2px 7px;border-radius:999px;background:rgba(244,200,117,.16);border:1px solid rgba(244,200,117,.52);color:#ffe49c;font-size:10px;font-weight:900;white-space:nowrap}
 .info-guide-btn,.garrison-btn{display:inline-flex;align-items:center;gap:3px;background:#103946;border:1px solid rgba(124,245,208,.48);color:#caffef;font-weight:800;cursor:pointer}
 .garrison-btn{border-color:rgba(244,200,117,.5);color:#ffe4a8;background:#1a363c}
 .info-guide-btn.on,.garrison-btn.on{background:linear-gradient(135deg,#ffe29a,#d99a3e);color:#261504;border-color:#fff2c0}

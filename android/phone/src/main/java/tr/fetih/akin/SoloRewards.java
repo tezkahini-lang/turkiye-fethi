@@ -37,7 +37,7 @@ final class SoloRewards {
         if (!home.trustedGame()) return;
         if(noAds&&!"privacy".equals(kind)){home.adResult("closed");return;}
         if (current != null) { if (!"privacy".equals(kind) && "privacy".equals(current.kind)) home.adResult("unavailable"); return; }
-        if (!home.hasWindowFocus() || !("march".equals(kind) || "helper".equals(kind) || "speed".equals(kind) || "double".equals(kind) || "chest".equals(kind) || "gold".equals(kind) || "food".equals(kind) || "wood".equals(kind) || "stone".equals(kind) || "privacy".equals(kind))) {
+        if (!home.hasWindowFocus() || !("history".equals(kind) || "quiz_retry".equals(kind) || "march".equals(kind) || "helper".equals(kind) || "speed".equals(kind) || "double".equals(kind) || "chest".equals(kind) || "gold".equals(kind) || "food".equals(kind) || "wood".equals(kind) || "stone".equals(kind) || "privacy".equals(kind))) {
             home.adResult("unavailable");
             return;
         }
@@ -54,6 +54,7 @@ final class SoloRewards {
     private final class Attempt {
         final String kind;
         final Runnable timeout = () -> finish("unavailable");
+        final long loadStartedAt = System.currentTimeMillis();
         boolean showing, earned, dismissed;
 
         Attempt(String kind) { this.kind = kind; }
@@ -116,7 +117,13 @@ final class SoloRewards {
             if (!info.canRequestAds()) { finish("unavailable"); return; }
             try {
                 RewardedAd.load(home, BuildConfig.UNIT, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-                    @Override public void onAdFailedToLoad(LoadAdError error) { finish(error.getCode()==3?"no-fill":error.getCode()==2?"network":error.getCode()==1?"ad-config":"unavailable"); }
+                    @Override public void onAdFailedToLoad(LoadAdError error) {
+                        int code = error.getCode();
+                        String msg = error.getMessage() == null ? "" : error.getMessage().toLowerCase(java.util.Locale.ROOT);
+                        long elapsed = System.currentTimeMillis() - loadStartedAt;
+                        boolean likelyBlocked = msg.contains("resolve") || msg.contains("host") || msg.contains("dns") || msg.contains("connect") || msg.contains("blocked") || (code == 2 && elapsed < 2500);
+                        finish(likelyBlocked ? "blocked" : code == 3 ? "no-fill" : code == 2 ? "network" : code == 1 ? "ad-config" : "unavailable");
+                    }
                     @Override public void onAdLoaded(RewardedAd ad) {
                         if (!active() || showing) return;
                         if (!home.hasWindowFocus() || home.isFinishing() || home.isDestroyed() || !info.canRequestAds()) { finish("unavailable"); return; }

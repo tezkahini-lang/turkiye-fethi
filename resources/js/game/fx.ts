@@ -1,5 +1,11 @@
 import { reactive, ref } from 'vue'
 // Approved Kale / Castle / Period Music
+import feFullEnsemble from '../../assets/audio/fe_full_ensemble.mp3'
+import feDeepDrums from '../../assets/audio/fe_deep_drums.mp3'
+import kmOldRoad from '../../assets/audio/km_old_road.mp3'
+import kmIbnAlNoor from '../../assets/audio/km_ibn_al_noor.mp3'
+import kmExoticBattle from '../../assets/audio/km_exotic_battle.mp3'
+import kmReturnMummy from '../../assets/audio/km_return_mummy.mp3'
 import castleMusic from '../../assets/audio/castle.mp3'
 import dlBattleEnding from '../../assets/audio/dl_battle_ending.mp3'
 import r2EasternThought from '../../assets/audio/r2_eastern_thought.mp3'
@@ -208,8 +214,10 @@ const playing = new Set<AudioScheduledSourceNode>()
 // 100% User-Auditioned & Approved Playlists per Game Mode (enriched normal-time Ottoman rotation)
 const MUSIC_LISTS: Record<Exclude<MusicMode, 'none'>, string[]> = {
   castle: [
+    feFullEnsemble,
     castleMusic,
     r2LutePalace,
+    kmIbnAlNoor,
     r2EasternThought,
     dlMehterMars15,
     r2LordLand,
@@ -219,6 +227,9 @@ const MUSIC_LISTS: Record<Exclude<MusicMode, 'none'>, string[]> = {
     dlMehterOsmanPasa,
   ],
   march: [
+    kmOldRoad,
+    kmIbnAlNoor,
+    feDeepDrums,
     dlMehterOsmanPasa,
     r2Crusade,
     dlMehterGencOsman,
@@ -228,7 +239,9 @@ const MUSIC_LISTS: Record<Exclude<MusicMode, 'none'>, string[]> = {
     dlMehterMars15,
   ],
   battle: [
+    kmExoticBattle,
     mehterCeddin,
+    feDeepDrums,
     dlMehterGencOsman,
     dlMehterOsmanPasa,
     dlWarriorDrums,
@@ -238,6 +251,8 @@ const MUSIC_LISTS: Record<Exclude<MusicMode, 'none'>, string[]> = {
     battleMusic,
   ],
   raid: [
+    kmReturnMummy,
+    feDeepDrums,
     mSavasFirtinasi,
     dlWarriorDrums,
     r2ImpendingBoom,
@@ -382,6 +397,15 @@ function syncMusicPlayback() {
     musicEl.onended = () => {
       variation++
       syncMusicPlayback()
+    }
+    // Smooth 3-second fade-out near end of track so clipped tracks transition cleanly!
+    musicEl.ontimeupdate = () => {
+      if (!musicEl || currentMusic === 'none' || !Number.isFinite(musicEl.duration) || musicEl.duration < 8) return
+      const left = musicEl.duration - musicEl.currentTime
+      if (left <= 3 && left >= 0) {
+        const base = MUSIC_VOL[currentMusic] * 0.88
+        musicEl.volume = Math.max(0.02, base * (left / 3))
+      }
     }
     musicEl.preload = 'auto'
   }

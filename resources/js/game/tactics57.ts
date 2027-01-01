@@ -53,22 +53,22 @@ export const ENEMY_RAID_INTENTS: TacticalPosture[] = [
   {
     id: 0,
     name: 'Yakın Hücum',
-    hint: 'Düşman kapıya yığılıyor · Kızgın Yağ ile yak!',
-    bestOrders: [0],
-    badOrders: [1],
+    hint: 'Düşman kapıya yığılıyor · Kızgın Yağ, Hurûç veya Tahkimat seç!',
+    bestOrders: [0, 3, 5],
+    badOrders: [1, 4],
   },
   {
     id: 1,
     name: 'Menzilli Ateş',
-    hint: 'Düşman geriden ateş açıyor · Top / Ok Ateşi ile sustur!',
-    bestOrders: [1],
-    badOrders: [0],
+    hint: 'Düşman geriden ateş açıyor · Karşı Topçu, Top/Ok Ateşi veya Tahkimat seç!',
+    bestOrders: [4, 1, 5],
+    badOrders: [0, 3],
   },
   {
     id: 2,
     name: 'Koçbaşı & Sur Kırma',
-    hint: 'Koçbaşı surları dövüyor · Sur Onar ile gedikleri kapat!',
-    bestOrders: [2],
+    hint: 'Koçbaşı surları dövüyor · Sur Onar veya Hurûç ile gedikleri koru!',
+    bestOrders: [2, 3],
     badOrders: [0],
   },
 ]
@@ -180,22 +180,42 @@ export function evaluateDefenseTactic(
       fireMult = 1.58
       wallTakenMult = 0.6
       oilMult = 1.85
-    } else if (order === 1) {
+    } else if (order === 3) {
+      verdict = 'counter'
+      label = L('⚡ HURÛÇ BASKINI! Ön saflar geri püskürtüldü', '⚡ SORTIE! Enemy vanguard pushed back')
+      fireMult = 1.48
+      wallTakenMult = 0.72
+    } else if (order === 5) {
+      verdict = 'counter'
+      label = L('⚡ NÖBET & TAHKİMAT! Kalkan hattı hücumu kırdı', '⚡ BRACED! Shield line broke the charge')
+      fireMult = 1.24
+      wallTakenMult = 0.56
+    } else if (order === 1 || order === 4) {
       verdict = 'blunder'
-      label = L('⚠ YANLIŞ SAVUNMA! Düşman dibe girdi, oklar aştı', '⚠ WRONG ORDER! Enemy closed in beneath our arrows')
+      label = L('⚠ YANLIŞ SAVUNMA! Düşman dibe girdi, uzun menzil aştı', '⚠ WRONG ORDER! Enemy closed in beneath ranged fire')
       fireMult = 0.72
       wallTakenMult = 1.42
     }
   } else if (intentId === 1) {
     // Menzilli Ateş
-    if (order === 1) {
+    if (order === 4) {
+      verdict = 'counter'
+      label = L('⚡ KARŞI TOPÇU! Arka bataryalar susturuldu', '⚡ COUNTER-BATTERY! Enemy artillery silenced')
+      fireMult = 1.72
+      wallTakenMult = 0.58
+    } else if (order === 1) {
       verdict = 'counter'
       label = L('⚡ KARŞI ATEŞ! Düşman nişancıları susturuldu', '⚡ COUNTER-FIRE! Enemy marksmen silenced')
-      fireMult = 1.68
-      wallTakenMult = 0.62
-    } else if (order === 0) {
+      fireMult = 1.62
+      wallTakenMult = 0.64
+    } else if (order === 5) {
+      verdict = 'counter'
+      label = L('⚡ SİPER DÜZENİ! Yaylım ateşi kırıldı', '⚡ BRACED! Volley fire absorbed')
+      fireMult = 1.18
+      wallTakenMult = 0.54
+    } else if (order === 0 || order === 3) {
       verdict = 'blunder'
-      label = L('⚠ YANLIŞ SAVUNMA! Kızgın yağ uzaktaki düşmana ulaşmadı', '⚠ WRONG ORDER! Boiling oil missed the ranged enemy')
+      label = L('⚠ YANLIŞ SAVUNMA! Uzaktaki nişancılar hattımızı dövdü', '⚠ WRONG ORDER! Ranged enemy punished close defense')
       fireMult = 0.7
       wallTakenMult = 1.44
       oilMult = 0.42
@@ -208,6 +228,16 @@ export function evaluateDefenseTactic(
       fireMult = 1.32
       wallTakenMult = 0.5
       repairMult = 1.45
+    } else if (order === 3) {
+      verdict = 'counter'
+      label = L('⚡ HURÛÇ! Lağımcı ve koçbaşı ekibi dağıtıldı', '⚡ SORTIE! Sappers & ram crew routed')
+      fireMult = 1.54
+      wallTakenMult = 0.64
+    } else if (order === 5) {
+      verdict = 'neutral'
+      label = L('🛡 KULELER TAHKİM EDİLDİ! Hasar azaltıldı', '🛡 TOWERS BRACED! Wall damage reduced')
+      fireMult = 1.15
+      wallTakenMult = 0.62
     } else if (order === 0) {
       verdict = 'blunder'
       label = L('⚠ GEDİK AÇILDI! Koçbaşı çatısı yağı savuşturdu', '⚠ BREACHED! The ram canopy deflected the oil')

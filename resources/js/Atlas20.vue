@@ -88,6 +88,32 @@ const partialProvs = computed(() => new Set(provinceMeta.value.filter((p) => p.p
 const fullProvCount = computed(() => fullProvs.value.size)
 
 const legendOpen = ref(false)
+const paletteKey='akin.map-palette.v1'
+const defaults=['#3ee4ba',...factions.map(f=>f.color)]
+const swatches=[...defaults,'#f072af','#f6edcf','#92da46','#7688ff','#cb865e']
+function readPalette():string[]{
+ try{
+  const saved=JSON.parse(localStorage.getItem(paletteKey)||'null')
+  if(Array.isArray(saved)&&saved.length===defaults.length&&new Set(saved).size===saved.length&&saved.every(c=>swatches.includes(c)))return saved
+ }catch{}
+ return [...defaults]
+}
+const colors=ref(readPalette()),editing=ref(0)
+function changePalette(c?:string){
+ const next=c?[...colors.value]:[...defaults]
+ if(c){
+  const other=next.indexOf(c)
+  if(other>=0)next[other]=next[editing.value]
+  next[editing.value]=c
+ }
+ colors.value=next
+ try{localStorage.setItem(paletteKey,JSON.stringify(next))}catch{}
+}
+function tint(hex:string,amount:number){
+ return 'rgb('+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*amount)).join(',')+')'
+}
+const paint=computed(()=>colors.value.map((c,i)=>c===defaults[i]?(i?RIVAL_SOIL[i-1]:'#1a7d64'):tint(c,.55)))
+const partialColor=computed(()=>colors.value[0]===defaults[0]?'#2c5c66':tint(colors.value[0],.34))
 const z = ref(1)
 const cx = ref(340)
 const cy = ref(162.5)
@@ -113,14 +139,14 @@ const points = computed(() => {
     out.push({ id, color, kind, bot, ...position(id) })
   }
   for (const id of props.uprisingIds || []) push(id, '#ff2e55', 'uprising')
-  for (const id of props.owned) push(id, '#3ee4ba', 'owned')
+  for (const id of props.owned) push(id, colors.value[0], 'owned')
   for (const id of props.front) {
     const bot = rivalOwnerById.value.get(id)
-    if (bot !== undefined) push(id, factions[bot].color, 'bot', bot)
+    if (bot !== undefined) push(id, colors.value[bot+1], 'bot', bot)
     else push(id, '#ffe68b', 'front')
   }
   props.lands.forEach((ids, bot) => {
-    for (const id of ids) push(id, factions[bot].color, 'bot', bot)
+    for (const id of ids) push(id, colors.value[bot+1], 'bot', bot)
   })
   return out
 })
@@ -306,12 +332,12 @@ const provinceDominantBot = computed(() => {
 })
 
 function provFill(id: number): string {
-  if (props.focus === id) return '#787344'
   if (uprisingProvs.value.has(id)) return '#862238'
-  if (fullProvs.value.has(id)) return '#1a7d64'      // Player's fully conquered province -> Vivid Turquoise-Emerald
-  if (partialProvs.value.has(id)) return '#2c5c66'   // Partially conquered -> Distinct Slate-Teal
+  if (fullProvs.value.has(id)) return paint.value[0]      // Player's fully conquered province -> Vivid Turquoise-Emerald
+  if (partialProvs.value.has(id)) return partialColor.value   // Partially conquered -> Distinct Slate-Teal
   const domBot = provinceDominantBot.value.get(id)
-  if (domBot !== undefined) return RIVAL_SOIL[domBot] // Rival-held provinces -> Distinct muted earth tones!
+  if (domBot !== undefined) return paint.value[domBot+1] // Rival-held provinces -> Distinct muted earth tones!
+  if (props.focus === id) return '#787344'
   if (border.value.has(id)) return '#6e5434'         // Frontier neutral province -> Ochre
   return '#2d4b55'                                   // Unclaimed neutral -> Deep Sea Slate
 }
@@ -340,27 +366,37 @@ if (props.focus && props.target && !props.from) locate(props.target)
   <div class="map-overlay-top">
     <span class="map-stat-pill">{{ L('İl', 'Prov') }}: <b>{{ fullProvCount }}/81</b> · {{ L('Kale', 'Castles') }}: <b>{{ owned.length }}/973</b></span>
     <button type="button" class="map-legend-btn" :class="{ on: legendOpen }" @click="legendOpen = !legendOpen">
-      <HelpCircle :size="13" /> {{ L('Harita Anahtarı', 'Map Legend') }}
+      <HelpCircle :size="13" /> {{ L('Renkler ve İşaretler', 'Colors & Legend') }}
     </button>
   </div>
-  <div v-if="legendOpen" class="map-legend-box">
+  <div v-if="legendOpen" class="map-legend-box" @pointerdown.stop @wheel.stop>
+    <div class="map-palette">
+      <select v-model.number="editing" :aria-label="L('Harita rengi','Map color')" :style="{borderColor:colors[editing]}">
+       <option :value="0">{{L('Hanlığım','My realm')}}</option>
+       <option v-for="(f,i) in factions" :key="f.name" :value="i+1">{{f.name}}</option>
+      </select>
+      <button @click="changePalette()">{{L('Sıfırla','Reset')}}</button>
+      <button @click="legendOpen=false" :aria-label="L('Kapat','Close')">✕</button>
+      <div><button v-for="(c,i) in swatches" :key="c" :style="{background:c}" :aria-label="L('Renk ','Color ')+(i+1)" :aria-pressed="colors[editing]===c" @click="changePalette(c)">{{colors[editing]===c?'✓':''}}</button></div>
+      <small>{{L('Kullanılan rengi seçersen iki taraf renk değiştirir.','Choosing a used color swaps the two sides.')}}</small>
+    </div>
     <div class="leg-sec">
       <b>{{ L('İl Renkleri', 'Province Colors') }}</b>
-      <span><i class="sw full" /> {{ L('Senin İlin (Turkuaz)', 'Your Province (Turquoise)') }}</span>
-      <span><i class="sw partial" /> {{ L('Kısmen Fethedilen (X/Y)', 'Partially Held (X/Y)') }}</span>
-      <span><i class="sw rival0" /> {{ L('Düşman Toprakları (Toprak Tonları)', 'Rival Territories (Earth Tones)') }}</span>
+      <span><i class="sw full" :style="{background:paint[0],borderColor:colors[0]}" /> {{ L('Senin İlin', 'Your Province') }}</span>
+      <span><i class="sw partial" :style="{background:partialColor}" /> {{ L('Kısmen Fethedilen (X/Y)', 'Partially Held (X/Y)') }}</span>
+      <span><i class="sw rival0" :style="{background:'linear-gradient(90deg,'+paint.slice(1).map((c,i)=>c+' '+i*25+'% '+(i+1)*25+'%').join(',')+')'}" /> {{ L('Rakip beylikler', 'Rival territories') }}</span>
       <span><i class="sw lake" /> {{ L('Doğal Göller', 'Natural Lakes') }}</span>
       <span><i class="sw river" /> {{ L('Büyük Nehirler', 'Major Rivers') }}</span>
     </div>
     <div class="leg-sec">
       <b>{{ L('Kale & Elçi İşaretleri (2×+)', 'Markers (2×+ Zoom)') }}</b>
-      <span><em class="sh sq" /> {{ L('Senin Kalen (Kare)', 'Your Castle (Square)') }}</span>
+      <span><em class="sh sq" :style="{background:colors[0]}" /> {{ L('Senin Kalen (Kare)', 'Your Castle (Square)') }}</span>
       <span><em class="sh eflag" /> {{ L('Elçi Gönderildi · Kuşatmaya Hazır (Kırmızı Bayrak)', 'Envoy Sent · Ready for Siege (Red Flag)') }}</span>
       <span><em class="sh tri-h" /> {{ L('Elçi Gönderilecek Kale (Boş Üçgen)', 'Needs Envoy (Hollow Triangle)') }}</span>
-      <span><em class="sh dia" :style="{ color: factions[0].color }">◆</em> {{ factions[0].name }} <small class="leg-t">{{ botTitleTags[0]?.shortTag }}</small></span>
-      <span><em class="sh hex" :style="{ color: factions[1].color }">⬡</em> {{ factions[1].name }} <small class="leg-t">{{ botTitleTags[1]?.shortTag }}</small></span>
-      <span><em class="sh cir" :style="{ color: factions[2].color }">●</em> {{ factions[2].name }} <small class="leg-t">{{ botTitleTags[2]?.shortTag }}</small></span>
-      <span><em class="sh str" :style="{ color: factions[3].color }">★</em> {{ factions[3].name }} <small class="leg-t">{{ botTitleTags[3]?.shortTag }}</small></span>
+      <span><em class="sh dia" :style="{ color: colors[1] }">◆</em> {{ factions[0].name }} <small class="leg-t">{{ botTitleTags[0]?.shortTag }}</small></span>
+      <span><em class="sh hex" :style="{ color: colors[2] }">⬡</em> {{ factions[1].name }} <small class="leg-t">{{ botTitleTags[1]?.shortTag }}</small></span>
+      <span><em class="sh cir" :style="{ color: colors[3] }">●</em> {{ factions[2].name }} <small class="leg-t">{{ botTitleTags[2]?.shortTag }}</small></span>
+      <span><em class="sh str" :style="{ color: colors[4] }">★</em> {{ factions[3].name }} <small class="leg-t">{{ botTitleTags[3]?.shortTag }}</small></span>
       <span v-if="uprisingIds?.length"><em class="sh up">❖</em> {{ L('İsyan Kalesi', 'Uprising Castle') }}</span>
     </div>
   </div>
@@ -368,7 +404,7 @@ if (props.focus && props.target && !props.from) locate(props.target)
   <svg ref="svgRef" :viewBox="box" preserveAspectRatio="xMidYMid meet" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="pointer.delete($event.pointerId)" @wheel.prevent="zoom(z * ($event.deltaY > 0 ? 0.7 : 1.4))">
     <defs>
       <pattern id="partialHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <line x1="0" y1="0" x2="0" y2="6" stroke="#3ee4ba" stroke-width="1.2" opacity=".22" />
+        <line x1="0" y1="0" x2="0" y2="6" :stroke="colors[0]" stroke-width="1.2" opacity=".22" />
       </pattern>
     </defs>
 
@@ -378,7 +414,7 @@ if (props.focus && props.target && !props.from) locate(props.target)
         :data-prov-id="p.id"
         :d="p.d"
         :fill="provFill(p.id)"
-        :stroke="fullProvs.has(p.id) ? '#63f0c8' : partialProvs.has(p.id) ? '#d6be7a' : '#102b32'"
+        :stroke="focus===p.id ? '#ffdc73' : fullProvs.has(p.id) ? colors[0] : partialProvs.has(p.id) ? '#d6be7a' : '#102b32'"
         :stroke-width="(fullProvs.has(p.id) || partialProvs.has(p.id) ? 1.15 : 0.7) / z"
       />
       <path v-if="partialProvs.has(p.id) && !uprisingProvs.has(p.id)" :d="p.d" fill="url(#partialHatch)" pointer-events="none" />
@@ -670,8 +706,7 @@ if (props.focus && props.target && !props.from) locate(props.target)
         <g class="sea-marker45" :style="{ transform: 'translate(' + seaPos.x + 'px,' + seaPos.y + 'px)' }">
           <g :transform="'scale(' + 1 / z + ')'">
             <ellipse cy="4" rx="28" ry="10" fill="#0b314b" opacity=".82" />
-            <Ship45 :kind="shipKind" transform="translate(-11 4) scale(.22)" />
-            <Ship45 :kind="shipKind" transform="translate(14 -7) scale(.27)" />
+            <Ship45 :kind="shipKind" transform="scale(.29)" />
             <text y="28" text-anchor="middle" fill="#c1fff3" stroke="#0f2838" paint-order="stroke" stroke-width="3" font-size="11" font-weight="bold">{{ shipFleetLabel }}</text>
           </g>
         </g>
@@ -749,4 +784,12 @@ if (props.focus && props.target && !props.from) locate(props.target)
 .world .line{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);z-index:5;display:inline-flex;align-items:center;gap:2px;margin:0;background:rgba(8,35,45,.92);border:1px solid rgba(244,200,117,.45);border-radius:999px;padding:3px 6px;box-shadow:0 6px 18px rgba(0,0,0,.5)}
 .world .line button{padding:5px 10px;min-height:32px;background:transparent;border:0;color:#ffd890;font-size:12px;border-radius:999px}
 .world .line button:active{background:rgba(255,224,140,.16)}
+.world .map-legend-box{box-sizing:border-box;max-height:calc(100% - 46px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.map-palette{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px}
+.map-palette select,.map-palette button{min-width:0;border:1px solid #55777e;background:#133341;color:#fff;border-radius:7px;padding:4px;font-size:12px;min-height:30px}
+.map-palette div,.map-palette small{grid-column:1/-1}
+.map-palette div{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.map-palette div button{color:#001b26;font-weight:900}
+.map-palette button[aria-pressed=true]{box-shadow:0 0 0 2px white}
+@media(max-width:440px){.map-overlay-top .map-stat-pill{display:none}}
 </style>

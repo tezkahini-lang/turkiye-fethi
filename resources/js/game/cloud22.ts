@@ -293,11 +293,14 @@ export interface OnlineRankingsBoard {
   now: number
 }
 
-export async function fetchOnlineRankingsBoard(uid = cloud.uid): Promise<OnlineRankingsBoard> {
+export async function fetchOnlineRankingsBoard(uid = cloud.uid, board = 'points'): Promise<OnlineRankingsBoard> {
   const safeUid = typeof uid === 'string' && /^[a-f0-9]{16}$/i.test(uid.trim()) ? uid.trim() : ''
+  const safeBoard = typeof board === 'string' && board.trim() ? board.trim() : 'points'
   try {
     if (native?.gameRequest || iosCloud) {
-      const d = await post('rankings', safeUid ? { uid: safeUid } : {}, '')
+      const body: Record<string, any> = { board: safeBoard }
+      if (safeUid) body.uid = safeUid
+      const d = await post('rankings', body, '')
       const rows = Array.isArray(d?.rows) ? d.rows : []
       return {
         rows,
@@ -310,7 +313,10 @@ export async function fetchOnlineRankingsBoard(uid = cloud.uid): Promise<OnlineR
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : 0
     try {
-      const qs = safeUid ? `?uid=${encodeURIComponent(safeUid)}` : ''
+      const params = new URLSearchParams()
+      if (safeUid) params.set('uid', safeUid)
+      if (safeBoard && safeBoard !== 'points') params.set('board', safeBoard)
+      const qs = params.toString() ? `?${params.toString()}` : ''
       const r = await fetch(HOST + '/api/akin/rankings' + qs, { cache: 'no-store', signal: ctrl?.signal })
       if (!r.ok) return { rows: [], me: null, total: 0, limit: 100, now: Date.now() }
       const d = await r.json()

@@ -4,6 +4,7 @@ import { Anchor, X, Ship, Coins, Wheat, Trees, Mountain, Check, Hourglass, Wrenc
 import { district, province } from './game/realm20'
 import { coast46, ships46, portCost46, portKeep46, provincePortDistrict } from './game/ports46'
 import { fleetStatus } from './game/naval45'
+import { shipTierForKeep } from './game/tierScaling'
 import { L, translateText } from './game/i18n'
 import Ship45 from './Ship45.vue'
 
@@ -54,7 +55,9 @@ const selected = computed(() => {
 const harbor = computed(() => (selected.value ? p.s.ports46[selected.value] || { level: 0, end: 0 } : { level: 0, end: 0 }))
 const maxPort = computed(() => Math.max(0, ...coastalProvinces.value.map((x) => x.level)))
 const cost = computed(() => portCost46(harbor.value.level + 1))
-const fleet = computed(() => fleetStatus(p.s, maxPort.value))
+const shipTier = computed(() => shipTierForKeep(p.keep || 0))
+const fleet = computed(() => fleetStatus(p.s, maxPort.value, p.keep || 0))
+const scaledShipCost = (base: number[]) => base.map((v) => Math.round(v * shipTier.value.cost))
 const nonTier3Count = computed(() => fleet.value.ships.filter((sh) => sh.kind < 2).length)
 const wait = (end: number) => {
   const n = Math.max(0, Math.ceil((end - p.now) / 1000))
@@ -65,7 +68,7 @@ const icons = [Coins, Wheat, Trees, Mountain]
 <template>
 <div class="portback46" @click.self="emit('close')"><article class="portwin46" role="dialog" :aria-label="L('Liman ve tersane','Harbor & Shipyard')">
 <header>
-  <h2><Anchor :size="20"/> {{L('Liman, Filo & Tersane','Harbor, Fleet & Shipyard')}}</h2>
+  <h2><Anchor :size="20"/> {{L('Liman, Filo & Tersane','Harbor, Fleet & Shipyard')}} <small class="ship-k-pill">{{shipTier.label}} · ×{{shipTier.power.toFixed(2)}}</small></h2>
   <button :aria-label="L('Tersaneyi kapat','Close shipyard')" @click="emit('close')"><X :size="18"/></button>
 </header>
 <nav>
@@ -175,7 +178,7 @@ const icons = [Coins, Wheat, Trees, Mountain]
   <h3>{{translateText(ship.name)}}</h3>
   <small class="ship-role46">{{translateText(ship.role)}}</small>
   <p class="ship-note46">{{translateText(ship.note)}}</p>
-  <div class="cost46 ship-meta46" v-if="!s.designs46.includes(i)"><span v-for="(v,j) in ship.cost" :key="j" :class="{poor:s.bag[j]<v}"><component :is="icons[j]" :size="12"/>{{v}}</span></div>
+  <div class="cost46 ship-meta46" v-if="!s.designs46.includes(i)"><span v-for="(v,j) in scaledShipCost(ship.cost)" :key="j" :class="{poor:s.bag[j]<v}"><component :is="icons[j]" :size="12"/>{{v}}</span></div>
   <div class="cost46 ship-meta46 ready46" v-else><span><Check :size="12"/> {{L('Plan hazır','Unlocked')}}</span></div>
   <button v-if="s.yards46[i]" disabled>{{wait(s.yards46[i])}}</button>
   <button v-else-if="!s.designs46.includes(i)" :disabled="maxPort<ship.port||ship.cost.some((v,j)=>s.bag[j]<v)" @click="emit('design',i)">{{maxPort<ship.port?L('Liman Sv.'+ship.port+' gerekli','Harbor Lv.'+ship.port+' req.'):L('Planı hazırla · '+ship.seconds/60+' dk','Blueprint · '+ship.seconds/60+'m')}}</button>
@@ -189,6 +192,7 @@ const icons = [Coins, Wheat, Trees, Mountain]
 .portback46{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:max(8px,var(--inset-top)) max(10px,var(--inset-right)) max(8px,var(--inset-bottom)) max(10px,var(--inset-left));background:#03111de3;color:#e6efed}
 .portwin46{width:min(calc(860px * var(--ui-scale)),100%);height:min(calc(460px * var(--ui-scale)),calc(var(--vh,100vh) - var(--inset-top) - var(--inset-bottom) - 18px));display:flex;flex-direction:column;gap:var(--gap-sm);padding:calc(12px * var(--ui-scale));background:linear-gradient(135deg,#153b47,#0b2233);border:1px solid #caa160;border-radius:calc(14px * var(--ui-scale))}
 header,nav{display:flex;align-items:center;gap:8px;flex-shrink:0}header{justify-content:space-between}h2{margin:0;display:flex;gap:8px;align-items:center;font:700 18px Georgia;color:#ffe3a4}h3{margin:0;font:700 15px Georgia;color:#ffdfa0}
+.ship-k-pill{padding:2px 8px;border-radius:999px;background:rgba(244,200,117,.18);border:1px solid rgba(244,200,117,.55);color:#ffe49c;font-size:11px;font-weight:900;white-space:nowrap}
 button{display:flex;align-items:center;justify-content:center;gap:5px;background:#224b59;border:1px solid #647f85;color:#edf2e8;border-radius:8px;padding:7px 10px;font-weight:700;font-size:12.5px}
 .on,.gold,section>button,.ships46 button{background:#dfb66f;color:#17303b;border-color:#f4d89d}button:disabled{opacity:.55}
 .fleet-tab70{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px}
