@@ -21,12 +21,20 @@ interface MarchDraw {
   sea?: boolean
   shipKind?: number
   troopCount?: number
+  unitLabel?: string
+  ambushed?: boolean
+  fleetCount?: number
+  fleetHp?: number
   halic?: boolean
 }
 
 const props = defineProps<{
   paused?: boolean
   troopCount?: number
+  unitLabel?: string
+  ambushed?: boolean
+  fleetCount?: number
+  fleetHp?: number
   shipKind?: number
   harbors?: number[]
   sea?: boolean
@@ -299,7 +307,27 @@ const seaPoints = computed(() =>
 )
 const seaPathD = computed(() => polylineToSvgPath(seaPoints.value))
 const seaPos = computed(() => samplePolyline(seaPoints.value, props.progress || 0))
-const shipFleetLabel = computed(() => L(((ships46[props.shipKind || 0]?.name) || 'Savaş') + ' Filosu', ((ships46[props.shipKind || 0]?.name) || 'War') + ' Fleet'))
+const shipFleetLabel = computed(() => {
+  const base = L(((ships46[props.shipKind || 0]?.name) || 'Savaş') + ' Filosu', ((ships46[props.shipKind || 0]?.name) || 'War') + ' Fleet')
+  return props.fleetCount !== undefined ? `${base} (${props.fleetCount})` : base
+})
+function fleetFormation(count?: number, ambushed?: boolean) {
+  const raw = Math.max(1, count ?? (ambushed ? 2 : 3))
+  const shown = Math.min(raw, ambushed ? 2 : 3)
+  if (shown === 1) return [{ x: 0, y: 0, scale: 0.28, id: 0 }]
+  if (shown === 2) return [{ x: -16, y: 6, scale: 0.2, id: 1 }, { x: 12, y: -3, scale: 0.24, id: 0 }]
+  return [
+    { x: -18, y: -9, scale: 0.18, id: 2 },
+    { x: -16, y: 9, scale: 0.19, id: 1 },
+    { x: 13, y: 0, scale: 0.23, id: 0 },
+  ]
+}
+const primaryShips = computed(() => fleetFormation(props.fleetCount, props.ambushed))
+const m2Ships = computed(() => fleetFormation(props.march2?.fleetCount, props.march2?.ambushed))
+const m2FleetLabel = computed(() => {
+  const base = L('2. Filo', '2nd Fleet')
+  return props.march2?.fleetCount !== undefined ? `${base} (${props.march2.fleetCount})` : base
+})
 
 const halicPathD = computed(() => polylineToSvgPath(halicOverlandRoute()))
 
@@ -705,9 +733,11 @@ if (props.focus && props.target && !props.from) locate(props.target)
         <path :d="seaPathD" fill="none" stroke="#7ce5e0" :stroke-width="3 / z" :stroke-dasharray="6 / z + ' ' + 4 / z" />
         <g class="sea-marker45" :style="{ transform: 'translate(' + seaPos.x + 'px,' + seaPos.y + 'px)' }">
           <g :transform="'scale(' + 1 / z + ')'">
-            <ellipse cy="4" rx="28" ry="10" fill="#0b314b" opacity=".82" />
-            <Ship45 :kind="shipKind" transform="scale(.29)" />
-            <text y="28" text-anchor="middle" fill="#c1fff3" stroke="#0f2838" paint-order="stroke" stroke-width="3" font-size="11" font-weight="bold">{{ shipFleetLabel }}</text>
+            <ellipse cy="6" rx="34" ry="12" fill="#0b314b" opacity=".78" />
+            <g v-for="sh in primaryShips" :key="sh.id" :transform="'translate(' + sh.x + ' ' + sh.y + ') scale(' + sh.scale + ')'">
+              <Ship45 :kind="shipKind" :hp="fleetHp" />
+            </g>
+            <text y="32" text-anchor="middle" fill="#c1fff3" stroke="#0f2838" paint-order="stroke" stroke-width="3" font-size="11" font-weight="bold">{{ shipFleetLabel }}</text>
           </g>
         </g>
       </g>
@@ -715,7 +745,7 @@ if (props.focus && props.target && !props.from) locate(props.target)
         <line :x1="start.x" :y1="start.y" :x2="end.x" :y2="end.y" stroke="#081e2b" :stroke-width="5 / z" opacity=".55" />
         <line :x1="start.x" :y1="start.y" :x2="end.x" :y2="end.y" stroke="#ffd377" :stroke-width="3 / z" :stroke-dasharray="5 / z" />
         <g class="sea-marker45" :style="{ transform: 'translate(' + (start.x + (end.x - start.x) * (progress || 0)) + 'px,' + (start.y + (end.y - start.y) * (progress || 0)) + 'px)' }">
-          <g :transform="'scale(' + 1 / z + ')'"><MarchRiders :dx="end.x - start.x" :dy="end.y - start.y" :count="troopCount" :paused="paused" /></g>
+          <g :transform="'scale(' + 1 / z + ')'"><MarchRiders :dx="end.x - start.x" :dy="end.y - start.y" :count="troopCount" :unit-label="unitLabel" :ambushed="ambushed" :paused="paused" /></g>
         </g>
       </template>
     </g>
@@ -726,15 +756,18 @@ if (props.focus && props.target && !props.from) locate(props.target)
         <path :d="m2SeaPath" fill="none" stroke="#a6f7f0" :stroke-width="2.6 / z" :stroke-dasharray="5 / z + ' ' + 3 / z" />
         <g class="sea-marker45" :style="{ transform: 'translate(' + m2SeaPos.x + 'px,' + m2SeaPos.y + 'px)' }">
           <g :transform="'scale(' + 1 / z + ')'">
-            <Ship45 :kind="march2.shipKind || 0" transform="scale(.24)" />
-            <text y="24" text-anchor="middle" fill="#ffe294" stroke="#0f2838" paint-order="stroke" stroke-width="3" font-size="10" font-weight="bold">{{ L('2. Filo', '2nd Fleet') }}</text>
+            <ellipse cy="5" rx="30" ry="10" fill="#0b314b" opacity=".74" />
+            <g v-for="sh in m2Ships" :key="sh.id" :transform="'translate(' + sh.x + ' ' + sh.y + ') scale(' + (sh.scale * 0.92) + ')'">
+              <Ship45 :kind="march2.shipKind || 0" :hp="march2.fleetHp" />
+            </g>
+            <text y="29" text-anchor="middle" fill="#ffe294" stroke="#0f2838" paint-order="stroke" stroke-width="3" font-size="10" font-weight="bold">{{ m2FleetLabel }}</text>
           </g>
         </g>
       </g>
       <template v-else>
         <line :x1="m2Start.x" :y1="m2Start.y" :x2="m2End.x" :y2="m2End.y" stroke="#62f2c8" :stroke-width="2.6 / z" :stroke-dasharray="5 / z" />
         <g class="sea-marker45" :style="{ transform: 'translate(' + (m2Start.x + (m2End.x - m2Start.x) * march2.progress) + 'px,' + (m2Start.y + (m2End.y - m2Start.y) * march2.progress) + 'px)' }">
-          <g :transform="'scale(' + 1 / z + ')'"><MarchRiders :dx="m2End.x - m2Start.x" :dy="m2End.y - m2Start.y" :count="march2.troopCount" :paused="paused" /></g>
+          <g :transform="'scale(' + 1 / z + ')'"><MarchRiders :dx="m2End.x - m2Start.x" :dy="m2End.y - m2Start.y" :count="march2.troopCount" :unit-label="march2.unitLabel || unitLabel" :ambushed="march2.ambushed" :paused="paused" /></g>
         </g>
       </template>
     </g>

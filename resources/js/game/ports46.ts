@@ -64,3 +64,8 @@ export const portCost46 = (level: number) => [60, 30, 90, 55].map((v) => v * lev
 export const portKeep46 = (level: number, allowStarterLevel0 = false) =>
   level === 1 && allowStarterLevel0 ? 0 : ([0, 1, 10, 25][level] || 25)
 export const portTime46 = (level: number) => 120000 * level * level
+// Ships bound to each coastal harbor based on its level (at least 2 at Lv.1!).
+export const harborShipsForLevel = (level: number): number => {
+  const lv = Math.max(0, Math.min(3, Math.floor(Number(level) || 0)))
+  return lv <= 0 ? 0 : lv === 1 ? 2 : lv === 2 ? 3 : 4
+}

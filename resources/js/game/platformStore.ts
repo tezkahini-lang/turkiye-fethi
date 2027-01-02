@@ -28,7 +28,7 @@ export const STORE_PACKAGES: StorePackage[] = [
     key: 'noAds',
     title: 'Reklamsız Sürüm',
     subtitle: 'Kesintisiz Fetih Deneyimi',
-    desc: 'Reklam gösterilmez; destekleri videosuz alırsın. Dört kaynakta toplam 10 × 500 ve 3 sandık/gün. İnşaat ve sefer desteklerinin kendi koşulları korunur.',
+    desc: 'Reklam gösterilmez; destekleri videosuz alırsın. Günde dört kaynak için toplam 10 hak ve 3 sandık. Her hak İç Kale seviyesine göre 150–1.500 kaynak verir. İnşaat ve sefer desteklerinin kendi koşulları korunur.',
     priceUsd: '$0.99',
     badge: 'REKLAMSIZ',
   },

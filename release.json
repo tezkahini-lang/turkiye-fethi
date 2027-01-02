@@ -1,13 +1,13 @@
 {
-  "versionName": "1.0.10",
-  "versionCode": 109,
-  "releaseDate": "2027-01-01",
+  "versionName": "1.0.11",
+  "versionCode": 110,
+  "releaseDate": "2027-01-02",
   "notes": [
-    "Bağımsız 2. ordu pusu, deniz ve varış kontrolleri.",
-    "6 savunma emri: Hurûç, Karşı Topçu ve Tahkimat eklendi.",
-    "Tüm inşaatlarda ortak günlük 5 hızlandırma hakkı.",
-    "Sunucuda tüm oyuncular üzerinden kategori sıralamaları.",
-    "Yeni müzikler, açık deniz rotaları ve K1–K9 kademe ölçeği.",
-    "İngilizce çeviri ve arayüz/performans iyileştirmeleri."
+    "Her limana seviyesine göre gemi: Sv.1→2, Sv.2→3, Sv.3→4.",
+    "Deniz seferinde en yakın limanın bağlı gemileri kalkar.",
+    "Haritada 3→2 atlı ve 3→2 gemi pusu formasyonu + hasar efekti.",
+    "Seferdeki ordu etiketi manga/bölük/alay/tümen olarak güncellendi.",
+    "Kışlada birlik bazlı eğitim göstergesi ve duyarlı arayüz iyileştirmesi.",
+    "Müzik geçiş sırası ve Mehter marş rotasyonu yenilendi."
   ]
 }

@@ -15,10 +15,10 @@ import {ARMY_ROSTER,COMMANDER_CLASSES,WEATHER_SEQUENCE,WEATHER_META,isTroopUnloc
 import {victoryGoals47} from './game/victory47'
 import {stars46} from './game/stars46'
 
-import {coast46,ships46,portCost46,portKeep46,portTime46,provincePortDistrict,ISLAND_LOCKED_START_PROVINCES,NON_IST_PORT_PROVINCES,REQUIRED_IST_PORTS,HALIC_OVERLAND_SHIPS} from './game/ports46'
+import {coast46,ships46,portCost46,portKeep46,portTime46,provincePortDistrict,harborShipsForLevel,ISLAND_LOCKED_START_PROVINCES,NON_IST_PORT_PROVINCES,REQUIRED_IST_PORTS,HALIC_OVERLAND_SHIPS} from './game/ports46'
 import SeaBattle45 from './SeaBattle45.vue'
 import SeaAmbush from './SeaAmbush.vue'
-import {seaStart45,seaRound45,estimateNavalWinPct,hull45,ensureFleet,fleetStatus,syncFleetTier,applySeaOutcomeToFleet,shipMaxHpFor,seaAmbushChance,type Sea45,type FleetShip,type NavalHit} from './game/naval45'
+import {seaStart45,seaRound45,estimateNavalWinPct,hull45,ensureFleet,fleetStatus,syncFleetTier,syncHarborShips,shipsAtPort,portFleetSummary,applySeaOutcomeToFleet,shipMaxHpFor,seaAmbushChance,type Sea45,type FleetShip,type NavalHit} from './game/naval45'
 import {troopTierForKeep,shipTierForKeep,scaleTroop,troopExtraMaterials} from './game/tierScaling'
 
 import {cities44,islands44,cityTask44,projectCost44} from './game/cities44'
@@ -126,7 +126,7 @@ const Army20=defineAsyncComponent(()=>import('./Army20.vue'))
 
 type Board=InstanceType<typeof Battlefield>['$props']['board'] & {level?:number,sortie?:boolean,defending?:boolean,max_rounds?:number,low_odds_penalty?:boolean}
 type War={ambushLoss?:number,defended46?:boolean,unattended?:boolean,id:number,round:number,start:number,next:number,status:'active'|'won'|'lost',board:Board,order:number,usedOrders:number[],orderHistory:number[],lastCombo?:string,bounty:boolean,volley?:number,bot?:number,ambushed?:boolean,istanbulStage?:string}
-type March={ambushLoss?:number,afterAmbushChance?:number,riskAtDeparture?:number,deepAtDeparture?:boolean,entryAtDeparture?:number,queue95?:boolean,ship46?:number,coastal46?:boolean,port46?:number,seaRoute45?:boolean,seaDone45?:boolean,sea45?:Sea45,halt45?:number,fast45?:boolean,ambushChecked?:boolean,ambushed?:boolean,istanbulStage?:string,estChance?:number,id:number,from:number,sent:number,end:number,bounty:boolean,boost:boolean,troops:number[]}
+type March={ambushLoss?:number,afterAmbushChance?:number,riskAtDeparture?:number,deepAtDeparture?:boolean,entryAtDeparture?:number,queue95?:boolean,ship46?:number,coastal46?:boolean,port46?:number,shipIds?:number[],seaRoute45?:boolean,seaDone45?:boolean,sea45?:Sea45,halt45?:number,fast45?:boolean,ambushChecked?:boolean,ambushed?:boolean,istanbulStage?:string,estChance?:number,id:number,from:number,sent:number,end:number,bounty:boolean,boost:boolean,troops:number[]}
 type Job={site:string,start:number,end:number,temp?:boolean,video44?:boolean,speedAds?:number,origDur?:number}
 type Training={type:number,end:number,slot:number,duration:number}
 type ModalKind=''|'build'|'army'|'treasury'|'divan'|'istanbul'|'quiz'|'targets'|'ranks'|'help'|'privacy'|'changelog'|'banners'
@@ -135,6 +135,7 @@ const key=saveKey,now=ref(Date.now()),stageView=ref<'castle'|'map'>('castle'),mo
 const site=ref('keep'),focus=ref(0),notice=ref('')
 const infoTip=ref<{title:string,body:string,extra?:string,resIdx?:number}|null>(null)
 const hubOpen=ref(false)
+const hubVisit=ref(0)
 const hubTab=ref<'ranks'|'regions'|'history'|'rivals'|'shop'>('ranks')
 const confirmResetOpen=ref(false)
 const mapCardId=ref(0)
@@ -177,6 +178,14 @@ function openHub(t:'ranks'|'regions'|'history'|'rivals'|'shop'='ranks'){
  playSfx('select')
  infoTip.value=null
  modal.value=''
+ if(hubOpen.value)hubVisit.value++
+ if(coachStep.value)closeTour(coachStep.value)
+ harborOpen46.value=false
+ cityOpen44.value=false
+ medalsOpen44.value=false
+ pendingNavalTargetId.value=0
+ capitalInfoOpen.value=false
+ briefTargetId.value=0
  hubTab.value=t
  hubOpen.value=true
 }
@@ -261,6 +270,7 @@ function migrate(v:any){
  state.navy45=Math.max(1,Math.min(5,Math.trunc(v.navy45)||1))
  state.hull45=typeof v.hull45==='number'?Math.max(0,Math.min(100,v.hull45)):100
  ensureFleet(state)
+ syncHarborShips(state, Number(state.levels?.keep)||0, true)
  state.notifyPrefs={raids:true,march:true,build:true,train:true,daily:true,quietHours:true,...(v.notifyPrefs||{})}
  state.entitlements={...defaultEntitlements(),...(v.entitlements||{})}
  state.delivery93=[0,1,2,3].map(i=>Math.max(0,Math.trunc(Number(v.delivery93?.[i])||0)))
@@ -493,6 +503,7 @@ function closeQuiz(){
  }
 }
 function openModal(kind:ModalKind){
+ if(hubOpen.value)hubOpen.value=false
  if(kind==='quiz'&&(s.boost||s.march||s.war)){
   playSfx('select')
   return tell(s.boost?'Tarih bonusun hazır · +%15':'Yeni soru için seferin bitmesini bekle')
@@ -569,6 +580,27 @@ function openBuilding(id:string){
  site.value=id
  playSfx('click')
  modal.value='build'
+}
+// A dock action replaces the previous panel without changing the expedition itself.
+function leaveDockPanel(event:MouseEvent){
+ const button=(event.target as Element)?.closest<HTMLButtonElement>('button.dock-tile')
+ if(!button||button.disabled)return
+ const dest=button.dataset.tour
+ if(coachStep.value)closeTour(coachStep.value)
+ if(modal.value==='quiz')closeQuiz()
+ if(dest==='harbor')modal.value=''
+ if(dest!=='meydan')hubOpen.value=false
+ if(dest!=='harbor'){
+  harborOpen46.value=false
+  pendingNavalTargetId.value=0
+ }
+ medalsOpen44.value=false
+ cityOpen44.value=false
+ capitalInfoOpen.value=false
+ briefTargetId.value=0
+ autoMenuOpen.value=false
+ infoTip.value=null
+ mapCardId.value=0
 }
 function switchStage(view:'castle'|'map'){
  stageView.value=view
@@ -991,7 +1023,11 @@ const panelGuideText:Record<string,[string,string]>={
  divan:['Divan: Ferman ilan et (Siper/Talim/Menzil), geçici işçi ekle ve kazandığın madalyaları al.','Divan: Issue imperial decrees, add temporary workers, and collect earned medals.'],
  istanbul:['İstanbul (81. İl): 80 il sonrası 8 aşamayı tamamla. 26 kıyı ilinde Sv. 3 liman, Sv. 3 gemiler ve Haliç için 41 gemi gerekir; zafer son stratejine bağlıdır!','İstanbul (81st Province): Finish all 8 stages after 80 provinces. Requires Lv. 3 harbors in all 26 coastal provinces, Lv. 3 ships, and 41 ships for Golden Horn; victory depends on final strategy!'],
 }
-function hidePanelGuide(k:string){panelGuideHidden.value={...panelGuideHidden.value,[k]:true}}
+function hidePanelGuide(k:string){panelGuideHidden.value[k]=true}
+// Remember the first visit only for this running game, never in the save.
+watch(modal,(_,previous)=>{
+ if(previous && panelGuideText[previous])hidePanelGuide(previous)
+})
 // Preserve existing storage capacities; gold support is now capped separately.
 const bagCaps=computed(()=>[
  1000+l.keep*110+l.mint*180+l.market*100+l.barn*160,
@@ -2150,23 +2186,30 @@ const siegeBrief=computed(()=>{
  const sim=forecast(expedition)
  let navalInfo:null|{
   corridor:SeaCorridorInfo
+  portId:number
+  portName:string
+  portLevel:number
   seaWinPct:number
   landChance:number
   estShipsLost:number
   enemyShips:number
   fleetCount:number
+  fleetHullPct:number
   fleetReady:boolean
   blocked:boolean
   reason:string
  }=null
  if(isSeaPlan){
-  const corridor=checkSeaCorridor(r.from,id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
-  const fleetList=ensureFleet(s)
-  const fleetReady=myFleet.value.ready
+  const portId=r.from
+  const pSum=portFleetSummary(s,portId)
+  const corridor=checkSeaCorridor(portId,id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
+  const fleetList=pSum.ships
+  const fleetReady=pSum.ready
   const blocked=corridor.blocked||!fleetReady
   const odds=estimateNavalWinPct(fleetList,s.navy45,s.ship46,difficulty(id),corridor.blocked||!fleetReady,corridor.enemyMult,l.keep)
-  const reason=corridor.blocked?corridor.reason:!fleetReady?L('Filo hasarlı veya boş! Önce Tersane’de onar/inşa et.','Fleet is damaged or empty! Repair or build ships first.'):corridor.reason
-  navalInfo={corridor,seaWinPct:odds.seaWinPct,landChance:sim.chance,estShipsLost:odds.estShipsLost,enemyShips:odds.enemyShips,fleetCount:odds.fleetCount,fleetReady,blocked,reason}
+  const pName=district(portId)?.name||''
+  const reason=corridor.blocked?corridor.reason:!fleetReady?L(`${pName} limanındaki filo hasarlı veya boş! Önce Tersane’de onar/inşa et.`,`Fleet at ${pName} harbor is damaged or empty! Repair or build ships first.`):corridor.reason
+  navalInfo={corridor,portId,portName:pName,portLevel:pSum.portLevel,seaWinPct:odds.seaWinPct,landChance:sim.chance,estShipsLost:odds.estShipsLost,enemyShips:odds.enemyShips,fleetCount:odds.fleetCount,fleetHullPct:pSum.hullPct,fleetReady,blocked,reason}
  }
  const chance=navalInfo
   ? (navalInfo.blocked?0:Math.max(3,Math.min(96,Math.round((navalInfo.seaWinPct/100)*(navalInfo.landChance/100)*100))))
@@ -2260,15 +2303,18 @@ function attack(id:number,naval=false){
    harborOpen46.value=true;playSfx('error')
    return tell(L('Denizden kuşatma için önce kıyı ilinde Liman Sv. 1 kurmalısın!','Build a Lv. 1 Harbor in a coastal province first!'))
   }
-  if(myFleet.value.isEmpty){
+  const nearPort=route(id,true).from
+  const pSum=portFleetSummary(s,nearPort)
+  const pName=district(nearPort)?.name||''
+  if(pSum.isEmpty){
    pendingNavalTargetId.value=id
    harborOpen46.value=true;playSfx('error')
-   return tell(L('Filonda aktif savaş gemisi yok! Önce Tersane’den yeni gemi inşa et.','No active warships! Build a ship in the Shipyard first.'))
+   return tell(L(`${pName} limanında aktif savaş gemisi yok! Önce Tersane’den yeni gemi inşa et.`,`No active warships at ${pName} harbor! Build a ship in the Shipyard first.`))
   }
-  if(myFleet.value.isDamaged){
+  if(pSum.isDamaged){
    pendingNavalTargetId.value=id
    harborOpen46.value=true;playSfx('error')
-   return tell(L('Filon hasarlı (%'+myFleet.value.hullPct+')! Hasarlı gemilerle kuşatmaya çıkılamaz — önce Tersane’de tamir et.','Fleet damaged ('+myFleet.value.hullPct+'%)! Repair in the Shipyard first.'))
+   return tell(L(`${pName} limanındaki filo hasarlı (%${pSum.hullPct})! Hasarlı gemilerle kuşatmaya çıkılamaz — önce Tersane’de tamir et.`,`Fleet at ${pName} harbor is damaged (${pSum.hullPct}%)! Repair in the Shipyard first.`))
   }
  }
  if(!army.value){modal.value='army';playSfx('error');return tell(L('Önce kışladan birlik eğit!','Train troops in the Barracks first!'))}
@@ -2292,6 +2338,25 @@ const encounter=ref<{target:string,player:number[],hulls:number[],kinds:number[]
 const navalHits=ref<NavalHit[]>([])
 let encounterTimer=0
 function dismissEncounter(){window.clearTimeout(encounterTimer);encounter.value=null}
+function marchShips(m:March):FleetShip[]{
+ const fleet=ensureFleet(s)
+ if(Array.isArray(m.shipIds)&&m.shipIds.length){
+  const wanted=new Set(m.shipIds)
+  return fleet.filter(sh=>wanted.has(sh.id))
+ }
+ const pid=m.port46||m.from
+ if(pid&&s.ports46?.[pid]?.level){
+  const atPort=shipsAtPort(s,pid)
+  if(atPort.length)return atPort
+ }
+ return fleet
+}
+function marchHullPct(m?:March|null):number{
+ if(!m||!m.seaRoute45)return Math.max(0,Math.min(1,s.hull45/100))
+ const ships=marchShips(m)
+ if(!ships.length)return 0
+ return Math.max(0,Math.min(1,ships.reduce((a,sh)=>a+Math.max(0,sh.hp),0)/Math.max(1,ships.reduce((a,sh)=>a+Math.max(1,sh.maxHp),0))))
+}
 function checkMarchAmbush(m:March,notifyModal=true):boolean{
  if(m.ambushChecked||m.seaDone45||m.sea45)return false
  if(m.seaRoute45){
@@ -2301,7 +2366,7 @@ function checkMarchAmbush(m:March,notifyModal=true):boolean{
   const km=seaRouteKm(computeSeaRoute(m.from,m.id),m.from,m.id)
   const risk=seaAmbushChance(km,cor.enemyMult||1,!!m.boost)
   if(Math.random()>=risk)return false
-  const fleet=ensureFleet(s)
+  const fleet=marchShips(m)
   if(!fleet.length)return false
   let sunk=0
   const hits:NavalHit[]=[]
@@ -2311,10 +2376,11 @@ function checkMarchAmbush(m:March,notifyModal=true):boolean{
    sh.hp=Math.max(0,sh.hp-cut)
    if(sh.hp===0)sunk++
   }
-  s.fleet70=fleet.filter(sh=>sh.hp>0)
+  const deadIds=new Set(fleet.filter(sh=>sh.hp<=0).map(sh=>sh.id))
+  s.fleet70=ensureFleet(s).filter(sh=>!deadIds.has(sh.id))
   s.hull45=fleetStatus(s,maxPortLevel.value,l.keep).hullPct
   m.ambushed=true
-  const allSunk=s.fleet70.length===0
+  const allSunk=fleet.every(sh=>sh.hp<=0)
   const lostSquads=allSunk?applyTroopLossRatio(m.troops,0.70):0
   const lostMen=headcountOf(lostSquads,l.keep)
   const msg=L(
@@ -2377,8 +2443,9 @@ function confirmAttack(){
  const keepGate=provinceCenterKeepGate(id)
  if(keepGate.locked){briefTargetId.value=0;site.value='keep';modal.value='build';playSfx('error');return tell(L(`İç Kale Sv. ${keepGate.requiredKeep} gerekli! Önce kaleni yükselt.`,`Keep Lv. ${keepGate.requiredKeep} required! Upgrade your Keep first.`))}
  const useSea=seaPlan46.value||isSeaOnly(id)
- if(useSea&&(!activePorts46.value.length||(!coast46.has(id)&&!isSeaOnly(id))||!myFleet.value.ready)){briefTargetId.value=0;harborOpen46.value=true;return tell('Gemiler yalnızca liman illerinden sağlam filoyla kalkabilir!')}
  const r=route(id,useSea)
+ const departPortSum=useSea?portFleetSummary(s,r.from):null
+ if(useSea&&(!activePorts46.value.length||(!coast46.has(id)&&!isSeaOnly(id))||!departPortSum?.ready)){briefTargetId.value=0;harborOpen46.value=true;return tell(L('Gemiler yalnızca en yakın limandan sağlam filoyla kalkabilir!','Ships can only depart from the nearest harbor with an intact fleet!'))}
  if(useSea){
   const cor=checkSeaCorridor(r.from,id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
   if(cor.blocked){playSfx('error');return tell(cor.reason)}
@@ -2389,7 +2456,7 @@ function confirmAttack(){
  // Departure Army Lock: snapshot exact troops leaving now; newly trained troops stay in castle garrison!
  const departing=expeditionTroops91()
  const departure=routeRisk(r.from,id,useSea,s.boost)
- const marchObj:March={afterAmbushChance:forecast?.afterChance,riskAtDeparture:departure.risk,entryAtDeparture:departure.entry,deepAtDeparture:departure.deep,ship46:s.ship46,coastal46:useSea,port46:useSea?r.from:undefined,seaRoute45:useSea,id,from:r.from,sent:now.value,end:now.value+r.sec*1000,boost:s.boost,troops:departing,bounty:id===bounty.value,estChance}
+ const marchObj:March={afterAmbushChance:forecast?.afterChance,riskAtDeparture:departure.risk,entryAtDeparture:departure.entry,deepAtDeparture:departure.deep,ship46:s.ship46,coastal46:useSea,port46:useSea?r.from:undefined,shipIds:useSea&&departPortSum?departPortSum.ships.map(sh=>sh.id):undefined,seaRoute45:useSea,id,from:r.from,sent:now.value,end:now.value+r.sec*1000,boost:s.boost,troops:departing,bounty:id===bounty.value,estChance}
  s.troops=s.troops.map((n,i)=>n-departing[i]);s.boost=false;target.value=id
  briefTargetId.value=0;modal.value='';stageView.value='map'
  // $1 Instant Attack package: 0s travel -> immediate ambush check (no post-battle modal!) & siege launch!
@@ -3573,7 +3640,8 @@ function tick(){
 function resolveSeaLegOffline(m:March):'won'|'lost'{
  const cor=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
  if(!m.sea45){
-  m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep)
+  const ships=marchShips(m)
+  m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ships,cor.enemyMult||1,l.keep,m.port46||m.from)
  }
  let guard=0
  while(m.sea45&&m.sea45.status==='active'&&guard<20){
@@ -3680,7 +3748,7 @@ function autoResolveExpiredMarch(m:March){
       s.march=m
       const cor=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
       if(!m.sea45){
-       m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m.halt45=now.value
+       m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,marchShips(m),cor.enemyMult||1,l.keep,m.port46||m.from);m.halt45=now.value
        modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
       }else if(m.sea45.status==='active'&&now.value>=m.sea45.next)seaAction45(1)
      }else{
@@ -3702,7 +3770,7 @@ function autoResolveExpiredMarch(m:March){
     reminders()
    }else if(!m.sea45){
     const cor=checkSeaCorridor(m.from,m.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
-    m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m.halt45=now.value
+    m.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m.id)),s.hull45,m.ship46||0,marchShips(m),cor.enemyMult||1,l.keep,m.port46||m.from);m.halt45=now.value
     modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
    }else if(m.sea45.status==='active'&&now.value>=m.sea45.next)seaAction45(1)
   }
@@ -3731,7 +3799,7 @@ function autoResolveExpiredMarch(m:March){
       // Promote 2nd fleet to primary slot so its live SeaBattle45 opens instead of skipping the naval battle!
       const first=s.march;s.march=m2;s.march2=first
       const cor=checkSeaCorridor(m2.from,m2.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
-      m2.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m2.id)),s.hull45,m2.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m2.halt45=now.value
+      m2.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m2.id)),s.hull45,m2.ship46||0,marchShips(m2),cor.enemyMult||1,l.keep,m2.port46||m2.from);m2.halt45=now.value
       modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
      }else{
       let wiped2=false
@@ -3750,7 +3818,7 @@ function autoResolveExpiredMarch(m:March){
     }else if(!liveBusy){
      const first=s.march;s.march=m2;s.march2=first
      const cor=checkSeaCorridor(m2.from,m2.id,s.owned,s.world.lands,(bi)=>rivalDisplayName(bi))
-     m2.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m2.id)),s.hull45,m2.ship46||0,ensureFleet(s),cor.enemyMult||1,l.keep);m2.halt45=now.value
+     m2.sea45=seaStart45(s.navy45,Math.max(1,difficulty(m2.id)),s.hull45,m2.ship46||0,marchShips(m2),cor.enemyMult||1,l.keep,m2.port46||m2.from);m2.halt45=now.value
      modal.value='';cityOpen44.value=false;realm.value=false;briefTargetId.value=0;ambushModal.value=null;playSfx('horn')
     }
    }
@@ -3778,16 +3846,15 @@ function autoResolveExpiredMarch(m:March){
  }
  for(const [key,port] of Object.entries(s.ports46)){
   if(!port.end||port.end>now.value||!s.owned.includes(Number(key)))continue
+  const pid=Number(key)
   port.level=Math.min(3,port.level+1);port.end=0;playSfx('build')
-  // First coastal port built grants 1 intact Kadırga warship!
-  if(ensureFleet(s).length===0){
-   const mhp=shipMaxHpFor(0,s.navy45)
-   s.fleet70.push({id:1,kind:0,hp:mhp,maxHp:mhp})
-   s.hull45=100
-   tell(district(Number(key)).name+' limanı Sv.'+port.level+' hazır · İlk Kadırga suya indirildi!')
-  }else{
-   tell(district(Number(key)).name+' limanı Sv.'+port.level+' hazır')
-  }
+  const added=syncHarborShips(s,l.keep,true)
+  const portCount=shipsAtPort(s,pid).length
+  const targetMin=harborShipsForLevel(port.level)
+  tell(L(
+   `${district(pid).name} limanı Sv.${port.level} hazır · Bağlı gemi: ${portCount}/${targetMin}${added?` (+${added} yeni gemi suya indirildi!)`:''}`,
+   `${district(pid).name} Harbor Lv.${port.level} ready · Bound ships: ${portCount}/${targetMin}${added?` (+${added} new ship(s) launched!)`:''}`
+  ))
  }
  for(const [key,end] of Object.entries(s.yards46)){
   if(end>now.value)continue
@@ -3812,7 +3879,7 @@ const marchProgress45=computed(()=>{
 const march2Draw=computed(()=>{
  const m=s.march2
  if(!m)return null
- return {from:m.from,target:m.id,progress:Math.max(0,Math.min(1,(now.value-m.sent)/Math.max(1,m.end-m.sent))),sea:!!m.seaRoute45,shipKind:m.ship46||0,troopCount:total(m.troops)}
+ return {from:m.from,target:m.id,progress:Math.max(0,Math.min(1,(now.value-m.sent)/Math.max(1,m.end-m.sent))),sea:!!m.seaRoute45,shipKind:m.ship46||0,troopCount:total(m.troops),unitLabel:L(armyScale.value.pluralLabel,armyScale.value.pluralLabelEn),fleetCount:m.seaRoute45?marchShips(m).length:s.fleet70.length,fleetHp:marchHullPct(m),ambushed:!!m.ambushed&&(!!m.seaRoute45||(m.ambushLoss||0)>0)}
 })
 function settleSea45(){
  const m=s.march,b=m?.sea45
@@ -3904,7 +3971,7 @@ function repairFleet70(){
  playSfx('build')
  tell('Tüm savaş gemileri %100 tamir edildi! Artık denizden kuşatmaya hazırsın.')
 }
-function buildShip70(){
+function buildShip70(portId?:number){
  if(s.march?.sea45||s.march2?.sea45||s.war)return tell(L('Filo deniz seferindeyken yeni gemi inşa edilemez!','Cannot build ships while your fleet is at sea!'))
  const st=myFleet.value
  if(maxPortLevel.value<1)return tell('Önce bir kıyı ilçesinde Liman Sv. 1 kurmalısın!')
@@ -3912,12 +3979,17 @@ function buildShip70(){
  if(st.buildCost.some((v,i)=>s.bag[i]<v)){playSfx('error');return tell('Yeni gemi inşası için malzeme eksik!')}
  gain(st.buildCost.map(v=>-v))
  const list=ensureFleet(s)
+ const bindPort=(portId&&activePorts46.value.includes(portId))?portId:(activePorts46.value.slice().sort((a,b)=>shipsAtPort(s,a).length-shipsAtPort(s,b).length)[0]||0)
  const nextId=list.reduce((m,x)=>Math.max(m,x.id),0)+1
  const mhp=shipMaxHpFor(s.ship46,s.navy45,l.keep)
- list.push({id:nextId,kind:s.ship46,hp:mhp,maxHp:mhp})
+ list.push({id:nextId,kind:s.ship46,hp:mhp,maxHp:mhp,portId:bindPort||undefined})
  s.hull45=fleetStatus(s,maxPortLevel.value,l.keep).hullPct
  playSfx('ship_depart')
- tell('Yeni '+ships46[s.ship46].name+' suya indirildi! ('+list.length+'/'+st.maxSlots+')')
+ const pName=bindPort?district(bindPort).name:''
+ tell(L(
+  `Yeni ${ships46[s.ship46].name} suya indirildi${pName?' ('+pName+')':''}! (${list.length}/${st.maxSlots})`,
+  `New ${translateText(ships46[s.ship46].name)} launched${pName?' ('+pName+')':''}! (${list.length}/${st.maxSlots})`
+ ))
 }
 function upgradeFleetToTier3(){
  if(s.march?.sea45||s.march2?.sea45||s.war)return tell(L('Filo deniz seferindeyken yükseltme yapılamaz!','Cannot upgrade ships while your fleet is at sea!'))
@@ -4420,7 +4492,7 @@ window.addEventListener('akin-notify-open',(e)=>{
  const ev=Number((e as CustomEvent).detail)
  if(!Number.isNaN(ev))openNotifyBrief(ev)
 })
-// Periodic 5-second on-screen tactical hints ticker (Item 7)
+// Wait for an unobstructed map, then show one automatic tip per session.
 function scheduleTipTicker(){
  clearInterval(tipTimer)
  tipTimer=window.setInterval(()=>{
@@ -4434,6 +4506,7 @@ function scheduleTipTicker(){
    completedRegionsCount:completedRegions(s.crowned).length,
    hasRaid:!!s.world.raid,
   })
+  clearInterval(tipTimer)
   clearTimeout(tipHideTimer)
   tipHideTimer=window.setTimeout(()=>{activeTip.value=''},5200)
  },38000)
@@ -4715,10 +4788,10 @@ document.addEventListener('click',(e)=>{
   </div>
 
   <!-- WIDE-SCREEN FULL-VIEWPORT WORLD CANVAS (NO BOTTOM NAVIGATION!) -->
-  <div v-else class="world-stage" :class="{'scene-covered':!!s.march?.sea45||!!encounter}" :aria-hidden="s.march?.sea45||encounter?true:undefined">
+  <div v-else class="world-stage" :class="{'scene-covered':!!s.march?.sea45||!!encounter,'single-coach':!!coachStep&&!tourOpen}" :aria-hidden="s.march?.sea45||encounter?true:undefined">
     <!-- IN-GAME SIDE LAUNCHERS (LEFT EDGE) -->
-    <aside class="edge-dock left">
-      <button type="button" data-tour="map" class="dock-tile primary" @click="infoTip=null;switchStage(stageView==='castle'?'map':'castle')" title="Kale görünümü ile Türkiye haritası arasında geçiş yap">
+    <aside class="edge-dock left" @click.capture="leaveDockPanel">
+      <button type="button" data-tour="map" :aria-label="stageView==='castle'?L('Harita','Map'):L('Kale','Castle')" class="dock-tile primary" @click="infoTip=null;switchStage(stageView==='castle'?'map':'castle')" title="Kale görünümü ile Türkiye haritası arasında geçiş yap">
         <component :is="stageView==='castle'?Atlas:Castle" :size="22"/>
         <span>{{stageView==='castle'?'Harita':'Kale'}}</span>
       </button>
@@ -4732,7 +4805,7 @@ document.addEventListener('click',(e)=>{
         <span>Kışla</span>
         <em>{{army}}/{{capacity}} {{armyScale.pluralLabel}}</em>
       </button>
-      <button v-if="s.owned.some(id=>coast46.has(id))" type="button" class="dock-tile" @click="infoTip=null;harborOpen46=true" title="Liman, Filo Tamiri ve Savaş Gemileri">
+      <button v-if="s.owned.some(id=>coast46.has(id))" type="button" data-tour="harbor" class="dock-tile" :class="{active:harborOpen46}" @click="infoTip=null;harborOpen46=true" title="Liman, Filo Tamiri ve Savaş Gemileri">
         <Anchor :size="20"/>
         <span>Liman</span>
         <em>{{myFleet.count}} gemi{{myFleet.isDamaged?' ⚠':''}}</em>
@@ -4806,7 +4879,7 @@ document.addEventListener('click',(e)=>{
           :halic-active="!!s.fatih.halic"
           :march2="march2Draw"
           :focus="focus" :raid="s.world.raid?.id" :target="s.march?.id||target||bounty" :selected-id="mapCardId"
-          :troop-count="total(s.march?.troops||[])" :harbors="activePorts46" :ship-kind="s.march?.ship46||0" :sea="sailing45" :from="s.march?.from" :progress="marchProgress45"
+          :troop-count="total(s.march?.troops||[])" :unit-label="L(armyScale.pluralLabel,armyScale.pluralLabelEn)" :ambushed="!!s.march?.ambushed&&(!!s.march?.seaRoute45||(s.march?.ambushLoss||0)>0)" :fleet-count="s.march?.seaRoute45?marchShips(s.march).length:s.fleet70.length" :fleet-hp="marchHullPct(s.march)" :harbors="activePorts46" :ship-kind="s.march?.ship46||0" :sea="sailing45" :from="s.march?.from" :progress="marchProgress45"
           @choose="pickRegion" @pick="pick"
         />
         <!-- INLINE MAP CLICK ACTION CARD (ATTACK / ENVOY / TOO FAR / OWNED) -->
@@ -4878,7 +4951,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- IN-GAME SIDE LAUNCHERS (RIGHT EDGE — SHARED/COMPETITIVE ITEMS GROUPED IN MEYDAN!) -->
-    <aside class="edge-dock right">
+    <aside class="edge-dock right" @click.capture="leaveDockPanel">
       <button type="button" data-tour="meydan" class="dock-tile meydan-tile" :class="{active:hubOpen}" @click="openHub('ranks')" title="Sıralamalar, 7 Bölge Fatihi, Savaş Kayıtları, Rakipler ve Mağaza">
         <Trophy :size="22"/>
         <span>Meydan</span>
@@ -4902,7 +4975,7 @@ document.addEventListener('click',(e)=>{
     </aside>
 
     <!-- 1. FIXED-SIZE BUILDING UPGRADE WINDOW WITH PURPOSE, HOURLY INCOME & NEXT-LEVEL GAIN -->
-    <div v-if="modal==='build'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='build'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win build-win-fixed">
         <div class="win-head">
           <h3><Hammer :size="17"/> {{sites[site][0]}} · Sv. {{l[site]}} / 81</h3>
@@ -4975,7 +5048,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 2. KIŞLA (BARRACKS & PROGRESSIVE UNIT UNLOCKS) WINDOW -->
-    <div v-if="modal==='army'" class="win-backdrop" @click.self="autoMenuOpen=false;modal=''" @keydown.escape="autoMenuOpen?(autoMenuOpen=false):(modal='')">
+    <div v-if="modal==='army'" class="win-backdrop stage-panel" @click.self="autoMenuOpen=false;modal=''" @keydown.escape="autoMenuOpen?(autoMenuOpen=false):(modal='')">
       <div class="game-win wide-win full-win army-win">
         <div v-if="autoMenuOpen" class="auto44-away" @click="autoMenuOpen=false"></div>
         <div class="win-head">
@@ -5066,7 +5139,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 3. SEFER HEDEFLERİ (SIEGE TARGETS) WINDOW -->
-    <div v-if="modal==='targets'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='targets'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win">
         <div class="win-head">
           <h3><Flag :size="18"/> {{plan.closed?plan.first.name+" · "+plan.first.have+"/"+plan.first.ids.length:L("Sefer","Campaign")}} · {{front.length}} {{L("hedef","targets")}}</h3>
@@ -5144,7 +5217,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 4. İSTANBUL FETHİ 8-STAGE EPIC CONQUEST CAMPAIGN WINDOW -->
-    <div v-if="modal==='istanbul'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='istanbul'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win ist-win">
         <div class="win-head">
           <h3><Crown :size="19"/> {{L('İstanbul’un Fethi — 8 Aşamalı Büyük Kuşatma','Conquest of İstanbul — 8-Stage Grand Siege')}} ({{fatihDoneCount}}/8)</h3>
@@ -5202,7 +5275,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 5. OTTOMAN HISTORY BONUS QUIZ WINDOW -->
-    <div v-if="modal==='quiz'" class="win-backdrop" @click.self="closeQuiz()">
+    <div v-if="modal==='quiz'" class="win-backdrop stage-panel" @click.self="closeQuiz()">
       <div class="game-win">
         <div class="win-head">
           <h3><ScrollText :size="18"/> Tarih meydanı</h3>
@@ -5263,7 +5336,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 6. TREASURY WINDOW -->
-    <div v-if="modal==='treasury'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='treasury'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win treasury98">
         <div class="win-head treasury-head">
           <h3><Gift :size="17"/> Hazine ×{{s.chests}}</h3>
@@ -5284,7 +5357,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 7. CLEAN, STREAMLINED DIVAN WINDOW (SHARED/COMPETITIVE TOPICS MOVED TO RIGHT MEYDAN PANEL!) -->
-    <div v-if="modal==='divan'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='divan'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win divan43">
         <div class="win-head">
           <h3><Landmark :size="18"/> Divan · {{rank.current.title}} ({{s.xp}} XP)</h3>
@@ -5346,7 +5419,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 8B. PROVINCE CRESTS & CONQUEST STARS (banners43.ts) -->
-    <div v-if="modal==='banners'" class="win-backdrop" @click.self="modal='divan'">
+    <div v-if="modal==='banners'" class="win-backdrop stage-panel" @click.self="modal='divan'">
       <div class="game-win wide-win">
         <div class="win-head">
           <h3><Flag :size="17"/> {{L('İl Armaları & Fetih Yıldızları','Province Crests & Conquest Stars')}}</h3>
@@ -5378,7 +5451,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 8. HANEDANLIK RÜTBE & 81 SEVİYE KALE YOLCULUĞU MODAL (KALE SANCAKLARI KALDIRILDI!) -->
-    <div v-if="modal==='ranks'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='ranks'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win">
         <div class="win-head">
           <h3><Award :size="17"/> {{s.hanlik||'Hanedanlık'}} · {{L('Hanlık Bilgileri','Realm Details')}}</h3>
@@ -5467,7 +5540,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 9. OYUN & BUTON REHBERİ MODAL -->
-    <div v-if="modal==='help'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='help'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win">
         <div class="win-head">
           <h3><HelpCircle :size="17"/> Oyun Rehberi · Butonlar &amp; Malzemeler</h3>
@@ -5501,7 +5574,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 9C. SÜRÜM NOTLARI (IN-APP RELEASE CHANGELOG) -->
-    <div v-if="modal==='changelog'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='changelog'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win">
         <div class="win-head">
           <h3><Sparkles :size="17"/> Sürüm Notları · v{{releaseMeta.versionName}} (Derleme {{releaseMeta.versionCode}})</h3>
@@ -5526,7 +5599,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 9B. GİZLİLİK POLİTİKASI (IN-APP POLICY VIEWER FOR GOOGLE PLAY COMPLIANCE) -->
-    <div v-if="modal==='privacy'" class="win-backdrop" @click.self="modal=''">
+    <div v-if="modal==='privacy'" class="win-backdrop stage-panel" @click.self="modal=''">
       <div class="game-win wide-win">
         <div class="win-head">
           <h3><Shield :size="17"/> Gizlilik Politikası · Türkiye Fethi (tr.fetih.akin)</h3>
@@ -5545,7 +5618,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 10. COMMANDER PRE-SIEGE BRIEFING MODAL (ARMY COUNT + WIN CHANCE + ADVICE) -->
-    <div v-if="siegeBrief" class="win-backdrop" @click.self="briefTargetId=0">
+    <div v-if="siegeBrief" class="win-backdrop stage-panel" @click.self="briefTargetId=0">
       <div class="game-win wide-win brief-win">
         <div class="win-head">
           <h3><Award :size="16"/> {{siegeBrief.name}} <small class="brief-prov">{{siegeBrief.prov}}</small></h3>
@@ -5576,7 +5649,8 @@ document.addEventListener('click',(e)=>{
             <div v-if="siegeBrief.navalInfo && !siegeBrief.isIstanbul" class="naval-brief-card compact" :class="'nc-'+siegeBrief.navalInfo.corridor.status">
               <div class="nb-head"><Ship :size="12"/> <b>{{siegeBrief.navalInfo.corridor.routeLabel}}</b> · <span :class="{blocked:siegeBrief.navalInfo.blocked}">{{siegeBrief.navalInfo.blocked?L('KAPALI %0','BLOCKED 0%'):odds98(siegeBrief.navalInfo.seaWinPct)}}</span></div>
               <div v-if="!siegeBrief.navalInfo.blocked" class="nb-stats">
-                <span>{{ships46[s.ship46].name}} <b>×{{siegeBrief.navalInfo.fleetCount}}</b> (%{{myFleet.hullPct}})</span>
+                <span data-no-i18n>⚓ {{siegeBrief.navalInfo.portName}} (Sv.{{siegeBrief.navalInfo.portLevel}})</span>
+                <span>{{translateText(ships46[s.ship46].name)}} <b>×{{siegeBrief.navalInfo.fleetCount}}</b> (%{{siegeBrief.navalInfo.fleetHullPct}})</span>
                 <span>{{L('Kayıp','Lost')}}: <b>~{{siegeBrief.navalInfo.estShipsLost}}</b></span>
                 <span>{{L('Kara','Land')}}: <b>{{odds98(siegeBrief.navalInfo.landChance)}}</b></span>
               </div>
@@ -5632,7 +5706,7 @@ document.addEventListener('click',(e)=>{
     </div>
 
     <!-- 11. CAPITAL POPULATION & GARRISON INSPECTOR MODAL (Item 17b) -->
-    <div v-if="capitalInfoOpen" class="win-backdrop" @click.self="capitalInfoOpen=false">
+    <div v-if="capitalInfoOpen" class="win-backdrop stage-panel" @click.self="capitalInfoOpen=false">
       <div class="game-win">
         <div class="win-head">
           <h3><Castle :size="18"/> {{L('Merkez Kale','Capital Castle')}} · <span data-no-i18n>{{district(s.capital||home)?.name}}</span></h3>
@@ -5654,6 +5728,11 @@ document.addEventListener('click',(e)=>{
         </div>
       </div>
     </div>
+
+    <Harbor46 v-if="harborOpen46&&!w&&!s.march?.sea45" :s="s" :now="now" :keep="l.keep" :starter-port-exempt="starterPortExempt" :pending-target-id="pendingNavalTargetId" :pending-target-name="pendingNavalTargetId?district(pendingNavalTargetId)?.name||'':''" @close="harborOpen46=false;pendingNavalTargetId=0" @port="portBuild46" @design="shipDesign46" @select="shipSelect46" @repair="repairFleet70" @build-ship="buildShip70" @upgrade-fleet="upgradeFleetToTier3" @continue-siege="continuePendingNavalSiege"/>
+    <CityCampaign44 v-if="cityOpen44&&!w" :s="s" :now="now" :available="cityAvailable44" :level="l.keep" @service="fleetService45" :focus="cityFocus44" @harbor="harborOpen46=true" @prepare="project44" @close="cityOpen44=false"/>
+    <Medals44 v-if="medalsOpen44&&!w" :s="s" @claim="medalClaim44" @close="medalsOpen44=false"/>
+    <CompetitionHub70 v-if="hubOpen&&!w" :key="hubVisit" :s="s" :entitlements="s.entitlements" :initial-tab="hubTab" @close="hubOpen=false" @buy="handleBuyPackage" @restore="handleRestorePurchases" @open-alliance="hubOpen=false;realm=true"/>
 
     <!-- 13. MOTIVATING NOTIFICATION-ENTRY BRIEFING (Item 20) -->
     <div v-if="notifyBrief" class="win-backdrop" @click.self="notifyBrief=null">
@@ -5706,10 +5785,6 @@ document.addEventListener('click',(e)=>{
     </div>
   </div>
 
-  <Harbor46 v-if="harborOpen46&&!w&&!s.march?.sea45" :s="s" :now="now" :keep="l.keep" :starter-port-exempt="starterPortExempt" :pending-target-id="pendingNavalTargetId" :pending-target-name="pendingNavalTargetId?district(pendingNavalTargetId)?.name||'':''" @close="harborOpen46=false;pendingNavalTargetId=0" @port="portBuild46" @design="shipDesign46" @select="shipSelect46" @repair="repairFleet70" @build-ship="buildShip70" @upgrade-fleet="upgradeFleetToTier3" @continue-siege="continuePendingNavalSiege"/>
-  <CityCampaign44 v-if="cityOpen44&&!w" :s="s" :now="now" :available="cityAvailable44" :level="l.keep" @service="fleetService45" :focus="cityFocus44" @harbor="harborOpen46=true" @prepare="project44" @close="cityOpen44=false"/>
-  <Medals44 v-if="medalsOpen44&&!w" :s="s" @claim="medalClaim44" @close="medalsOpen44=false"/>
-  <CompetitionHub70 v-if="hubOpen&&!w" :s="s" :entitlements="s.entitlements" :initial-tab="hubTab" @close="hubOpen=false" @buy="handleBuyPackage" @restore="handleRestorePurchases" @open-alliance="hubOpen=false;realm=true"/>
   <ChestOpenModal v-if="chestAnim" :key="chestAnim.id" :rewards="chestAnim.rewards" :remaining="s.chests" :batch-count="chestAnim.batchCount" @again="openChest" @open-all="openAllChests" @close="chestAnim=null"/>
   <GuidedTour79 :active="(tourOpen||!!coachStep)&&!w&&!hubOpen&&!intro&&!startScreen&&s.founded" :focus-step-id="coachStep" :modal-open="!!modal" @switch-view="v=>switchStage(v)" @do-action="handleTourAction" @close="closeTour"/>
   <Alliance22 v-if="realm" :s="s" :limits="bagCaps" :now="now" @close="realm=false" @open-ranks="realm=false;openHub('ranks')"/>
@@ -6208,7 +6283,7 @@ button:active{transform:scale(.97)}button:disabled{opacity:.52;cursor:default}
 
 .canvas-center.map-fill{position:relative}.mapSky43{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;z-index:2;opacity:.7}
 .naval-target46{grid-column:1/-1;justify-content:center}.sea-brief46{display:flex;align-items:center;gap:5px;color:#a6e8e2;font-size:12px}
-.army-win{position:relative}
+.game-win.army-win{position:relative;overflow-y:auto;overscroll-behavior:contain}.army-win>.win-guide-strip{flex-shrink:0}
 .auto44-away{position:fixed;inset:0;z-index:32;background:rgba(2,10,14,.32)}
 .auto44-bar{position:relative;z-index:34;display:inline-flex;align-items:center;gap:4px;padding:2px;border-radius:10px;background:#09252b;border:1px solid #356366;min-width:0;max-width:100%}
 .auto44-bar.on{border-color:#7be0b4;background:#0d3336}
@@ -6498,5 +6573,133 @@ html[data-motion="paused"] *{animation:none!important;transition:none!important}
 @media(max-width:620px),(max-height:360px){
  .ranks-split.realm-record{display:block;flex:1 1 auto;min-height:0;overflow-y:auto}
  .realm-record>.win-box{overflow:visible;max-height:none;height:auto}
+}
+</style>
+
+<style>
+/* The board and its non-blocking panels occupy exactly the same grid cell. */
+.world-stage{
+ --dock-w:clamp(50px,6vw,62px);
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr);
+ justify-content:stretch
+}
+.game-viewport .world-stage>.stage-main{grid-area:1/2}
+.game-viewport .world-stage>.edge-dock{
+ grid-row:1;box-sizing:border-box;gap:5px;padding:4px 3px max(4px,var(--inset-bottom));overflow:hidden
+}
+.game-viewport .world-stage>.edge-dock.left{grid-column:1;padding-left:calc(3px + var(--inset-left))}
+.game-viewport .world-stage>.edge-dock.right{grid-column:3;padding-right:calc(3px + var(--inset-right))}
+.world-stage .edge-dock .dock-tile{
+ flex:1 1 0;min-height:0;min-width:0;width:100%;box-sizing:border-box;
+ display:flex;align-items:center;justify-content:center;padding:0;gap:0;
+ border-radius:11px;touch-action:manipulation;transform:none;transition:background-color .12s,border-color .12s
+}
+.edge-dock .dock-tile svg{width:22px;height:22px;max-height:80%}
+.edge-dock .dock-tile>span,.edge-dock .dock-tile>em{
+ position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap
+}
+.edge-dock .dock-tile .dot{width:7px;height:7px;top:4px;right:4px}
+.world-stage .edge-dock .dock-tile.active{
+ color:#ffe7a0;border-color:#ffdc82;background:linear-gradient(140deg,#22655e,#103c43);
+ box-shadow:inset 0 0 0 1px #ffd67c88
+}
+.game-viewport .world-stage>.stage-panel,.game-viewport .world-stage>.hub-back,.game-viewport .world-stage>.portback46,
+.game-viewport .world-stage>.cityback44,.game-viewport .world-stage>.curtain44{
+ position:absolute;grid-area:1/2/2/3;inset:0;contain:layout;box-sizing:border-box;
+ padding:4px 2px max(4px,var(--inset-bottom));display:grid;place-items:center;
+ grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden
+}
+.game-viewport .world-stage>.stage-panel>.game-win,.game-viewport .world-stage>.hub-back>.hub-win,
+.game-viewport .world-stage>.portback46>.portwin46,.game-viewport .world-stage>.cityback44>.citywin44,.game-viewport .world-stage>.curtain44>*{
+ box-sizing:border-box;min-width:0;min-height:0;max-width:100%;max-height:100%!important
+}
+.game-viewport .world-stage>.stage-panel>.wide-win,.game-viewport .world-stage>.hub-back>.hub-win{width:100%}
+@media(orientation:portrait),(max-aspect-ratio:11/10){
+ .world-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 44px 44px}
+ .game-viewport .world-stage>.stage-main,.game-viewport .world-stage>.stage-panel,.game-viewport .world-stage>.hub-back,.game-viewport .world-stage>.portback46,
+ .game-viewport .world-stage>.cityback44,.game-viewport .world-stage>.curtain44{grid-area:1/1/2/2}
+ .game-viewport .world-stage>.edge-dock.left,.game-viewport .world-stage>.edge-dock.right{
+  grid-column:1;flex-direction:row;height:44px;
+  padding:0 max(5px,var(--inset-right)) 0 max(5px,var(--inset-left))
+ }
+ .game-viewport .world-stage>.edge-dock.left{grid-row:2}
+ .game-viewport .world-stage>.edge-dock.right{grid-row:3}
+}
+
+.world-stage.single-coach>.edge-dock{z-index:166}
+/* Size controls from the actual panel after the two action rails and safe areas. */
+.start-screen .start-card,.game-win,.hub-win,.portwin46,.citywin44,.army-modal-win,.settings-win{
+ box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere
+}
+.start-screen .start-card,.game-viewport .hub-win,.win-backdrop>.game-win,.game-viewport .portwin46,.game-viewport .citywin44{
+ container-type:inline-size;container-name:gamepanel
+}
+.start-card .start-sub-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,102px),1fr))}
+.start-card .start-sub-row button,.start-card .start-play,
+.game-win .win-foot button,.game-win .win-box button,.settings-win button,
+.hub-win .pkg-btn,.hub-win .restore-btn,.portwin46 button,.citywin44 button{
+ box-sizing:border-box;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;
+ line-height:1.2;min-height:30px;height:auto
+}
+.start-card .start-sub-row button,.hub-win .pkg-btn,.hub-win .restore-btn,.settings-win .settings-grid button{
+ padding:5px 7px;font-size:clamp(11px,2.4cqi,14px)
+}
+.game-win .win-foot,.game-win .win-head,.game-win .row-foot{flex-wrap:wrap}
+.game-win .win-head>*:not(.win-x),.game-win .win-foot>*,.game-win .win-box,.hub-win .hub-body,
+.hub-win .rank-row>*,.hub-win .pkg-card,.hub-win .shop-top>*{min-width:0;max-width:100%;box-sizing:border-box}
+.game-win .win-head .win-tag{white-space:normal;overflow-wrap:anywhere}
+.game-viewport .hub-win .shop-grid{
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,164px),1fr));gap:6px;flex-shrink:0
+}
+.game-viewport .hub-win .pkg-card{padding:clamp(6px,1.7cqi,12px);gap:4px}
+.game-viewport .hub-win .pkg-card h4{font-size:clamp(12px,2.5cqi,16px)}
+.game-viewport .hub-win .pkg-card :is(p,small){font-size:clamp(11px,2cqi,13px);line-height:1.3}
+.game-viewport .hub-win .pkg-btn{margin-top:auto;min-height:34px}
+.game-viewport .hub-win .hub-body>*{flex-shrink:0}
+.game-viewport .hub-win .hub-tabs button{padding:5px 7px;min-height:30px}
+.game-win .academy .top-strip,.game-win .academy .tier-tabs{
+ flex-wrap:wrap;max-width:100%;gap:4px
+}
+.game-win .academy .meter{min-width:min(100%,132px)}
+.game-win .academy .tier-tabs{flex:0 1 auto}
+.game-win .academy .tier-tabs>*{box-sizing:border-box;max-width:100%;padding:4px 5px}
+.game-win .academy .card-track{scroll-padding-inline:23px}
+.game-win .academy .cmd-list{flex:1 0 max-content}
+.game-win .academy .cmd-btn{flex:1 0 auto;min-width:max-content;min-height:28px;padding:3px 5px}
+.game-win .academy .unit{min-width:130px}
+.game-win .academy .unit .prices{max-width:100%;box-sizing:border-box;white-space:normal;flex-wrap:wrap;justify-content:center;row-gap:1px}
+.game-win .academy .unit .name{max-width:100%;box-sizing:border-box}
+.game-win .academy .unit .train{max-width:calc(100% - 8px);white-space:normal;overflow-wrap:anywhere}
+.game-win .academy .unit .stats{max-width:100%;box-sizing:border-box}
+.game-win .academy .unit .tier-chip{max-width:42%;overflow:hidden}
+.game-win .academy .unit .cmd-tag{max-width:52%;overflow:hidden}
+@container gamepanel (max-width:560px){
+ .game-win .win-head{gap:4px}
+ .game-win .win-head h3{font-size:13px}
+ .game-win .win-head .win-tag{font-size:10px}
+ .game-win .win-foot{gap:4px}
+ .game-win .win-foot button{font-size:11px;padding:4px 6px}
+ .game-win .academy .squad-note{display:none}
+ .game-win .academy .top-strip{gap:3px}
+ .game-win .academy .tier-tabs{gap:3px}
+ .game-win .academy .tier-tabs>*{padding:4px;font-size:10px}
+ .game-win .academy .unit{min-width:clamp(130px,30cqi,144px)}
+ .game-viewport .hub-win .hub-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+ .game-viewport .hub-win .hub-tabs button{white-space:normal;justify-content:center;min-width:0;line-height:1.12;padding:4px 2px;font-size:11px}
+ .game-viewport .hub-win .shop-top{gap:4px}
+ .game-viewport .hub-win .shop-top span{font-size:11px}
+ .game-viewport .hub-win .rank-row{grid-template-columns:32px minmax(0,1fr) auto auto auto;gap:4px;padding:6px}
+ .game-win .treasury-ad-group{flex-wrap:wrap;gap:3px}
+ .game-win .brief-grid,.game-win .ist-grid,.game-win .divan-grid,.game-win .build-split{grid-template-columns:minmax(0,1fr)}
+}
+@container gamepanel (max-width:380px){
+ .game-win .settings-grid,.game-win .quiz-grid,.game-win .help-grid,.game-win .rank-list{grid-template-columns:minmax(0,1fr)}
+ .game-viewport .hub-win .rank-row{grid-template-columns:30px minmax(0,1fr) auto}
+ .game-viewport .hub-win .rank-row .r-name{grid-column:2/-1}
+ .game-viewport .hub-win .hub-tabs button svg{display:none}
+ .game-win .academy .tier-tabs{justify-content:center}
+ .game-win .academy .tier-tabs>*{flex:1 1 auto;justify-content:center;text-align:center}
+ .game-win .win-foot button{flex:1 1 100px}
+ .game-win .win-head h3{max-width:calc(100% - 35px)}
 }
 </style>

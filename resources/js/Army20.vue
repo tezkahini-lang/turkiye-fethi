@@ -92,16 +92,19 @@ const canAfford = (u: TroopClass) => {
 }
 const unitAtCap = (id: number) =>
   !!props.unitCaps && props.unitCaps[id] !== undefined && unitUsed(id) >= props.unitCaps[id]
-const waiting = computed(() =>
-  props.training.map((item) => {
-    const left = Math.max(0, Math.ceil((item.end - props.now) / 1000))
-    return {
-      type: item.type,
-      timer: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'),
-      progress: Math.min(100, Math.max(0, 100 - (left * 100) / (item.duration || seconds.value[item.type] || 30))),
-    }
-  })
-)
+// Each type trains in its own queue. Show the next completion, not the last order.
+const trainingByType = computed(() => {
+  const queues: Record<number,{count:number;end:number;progress:number}> = {}
+  for (const item of props.training) {
+    const row = queues[item.type] ??= {count:0,end:Infinity,progress:0}
+    row.count++
+    if (item.end >= row.end) continue
+    row.end = item.end
+    const duration = Math.max(1,item.duration || seconds.value[item.type] || 30)
+    row.progress = Math.max(0,Math.min(100,100 - (item.end-props.now)/(duration*10)))
+  }
+  return queues
+})
 </script>
 
 <template>
@@ -152,16 +155,6 @@ const waiting = computed(() =>
   </div>
 
   <!-- ACTIVE TRAINING QUEUE (fixed single-line strip: zero vertical jump!) -->
-  <div class="training" :class="{ empty: !training.length }">
-    <template v-if="training.length">
-      <div v-for="(unit,i) in waiting" :key="i" class="learner">
-        <div :style="{width:unit.progress+'%'}"></div>
-        <strong>{{translateText(types[unit.type]?.shortName || '')}}</strong><time>{{unit.timer}}</time>
-      </div>
-    </template>
-    <span v-else class="queue-idle">{{L('Eğitim sırası boş · Birlik seçip +1 ile eğit','Training queue empty · Tap any unit to train')}}</span>
-  </div>
-
   <!-- 5-CARD HORIZONTAL UNIT GRID (ZERO OVERFLOW) -->
   <div class="carousel-wrap">
     <button type="button" class="nav-arrow left" :aria-label="L('Sola kaydır','Scroll left')" :disabled="scrollPct <= 0.02" @click="slideTrack(-1)"><ChevronLeft :size="16"/></button>
@@ -193,6 +186,10 @@ const waiting = computed(() =>
         <span v-if="autoUnit === u.id" class="auto-badge" :title="L('Otomatik üretim aktif','Auto-training active')">⚡ {{L('Oto','Auto')}}</span>
         <span class="tier-chip" :class="{elite:u.id>=5}">{{u.id>=5?L('ELİT','ELITE'):L('TEMEL','BASIC')}}</span>
         <span v-if="cmdBoostText(u)" class="cmd-tag" :title="translateText(activeCommander.title) + L(' bonusu etkin',' bonus active')">★ {{cmdBoostText(u)}}</span>
+        <div v-if="trainingByType[u.id]" class="unit-queue">
+          <span><Clock3 :size="11"/> {{L('Eğitimde','Training')}} ×{{trainingByType[u.id].count}}</span>
+          <progress max="100" :value="trainingByType[u.id].progress" :aria-label="translateText(u.name)+' · '+L('Sıradaki birlik','Next unit')"/>
+        </div>
         <strong class="name">{{translateText(u.name)}}</strong>
         <div class="stats">
           <Swords color="#ffc181" :size="11"/>{{hit(u)}}
@@ -309,9 +306,9 @@ const waiting = computed(() =>
 .reserve42 button{background:#225459;color:#ffe09a;border:1px solid #967544;border-radius:9px;padding:8px}
 .reserve42 p{font-size:12px;color:#b4e6d4}
 
-.academy{margin:0;flex:1;min-height:0;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.academy{margin:0;flex:1 0 auto;min-height:0;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:4px;overflow:hidden}
 .top-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
-.meter,.prices,.stats,.train,.learner,.capacity{display:flex;align-items:center}
+.meter,.prices,.stats,.train,.capacity{display:flex;align-items:center}
 .meter{flex:1;color:#a1ebd6;font-size:11px;gap:4px;margin:0}
 .squad-note{font-size:10px;color:#cde4dd;opacity:.85;white-space:nowrap}
 @media(max-width:680px){.squad-note{display:none}}
@@ -372,16 +369,15 @@ const waiting = computed(() =>
 .cmd-bonus-bar{display:flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;background:rgba(244,200,117,.14);border:1px solid rgba(244,200,117,.42);color:#ffefc9;font-size:10.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
 .cmd-tag{position:absolute;left:3px;top:18px;background:linear-gradient(135deg,#ffe296,#d89639);color:#241406;padding:1px 4px;border-radius:5px;font-size:8.5px;font-weight:900;pointer-events:none}
 
-.training{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;height:24px;min-height:24px;max-height:24px;margin:0;flex-shrink:0;-webkit-overflow-scrolling:touch}
-.training.empty{background:rgba(4,23,28,.45);border:1px dashed rgba(120,210,185,.22);border-radius:6px;padding:0 8px}
-.queue-idle{font-size:10px;color:#8bb4b0;white-space:nowrap}
-.training::-webkit-scrollbar{display:none}
-.learner{position:relative;display:inline-flex;align-items:center;flex-shrink:0;white-space:nowrap;gap:5px;background:#193f43;border:1px solid #547377;padding:2px 7px;border-radius:6px;overflow:hidden;font-size:10px;line-height:1.2}
-.learner div{position:absolute;bottom:0;left:0;height:2px;background:#f5bd68}
-.learner strong{color:#eaf7f1;font-weight:700}
-.learner time{color:#ffdda3;font-weight:700;font-variant-numeric:tabular-nums}
+.unit-queue{display:grid;gap:2px;align-self:stretch;flex:none;margin:1px 6px 2px;padding:2px 4px 3px;border-radius:6px;background:#052c30;color:#9cf5d1}
+.unit-queue span{display:flex;align-items:center;justify-content:center;gap:4px;font-size:10px;line-height:12px;font-weight:750;white-space:nowrap}
+.unit-queue progress{appearance:none;-webkit-appearance:none;display:block;border:0;width:100%;height:4px;border-radius:3px;overflow:hidden;background:#446163;accent-color:#63ecc6}
+.unit-queue progress::-webkit-progress-bar{background:#446163}
+.unit-queue progress::-webkit-progress-value{background:linear-gradient(90deg,#40ceb5,#ffdb82)}
+.unit-queue progress::-moz-progress-bar{background:#63ecc6}
 
-.carousel-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+
+.carousel-wrap{position:relative;flex:1;min-height:178px;display:flex;flex-direction:column;gap:3px;overflow:hidden}
 .card-track{flex:1;min-height:0;display:flex;flex-direction:row;align-items:stretch;gap:6px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 24px}
 .card-track::-webkit-scrollbar{display:none}
 .nav-arrow{position:absolute;top:calc(50% - 10px);transform:translateY(-50%);z-index:4;width:22px;height:40px;padding:0;display:grid;place-items:center;border-radius:8px;background:rgba(7,26,33,.88);border:1px solid rgba(244,200,117,.58);color:#ffe4a0;box-shadow:0 4px 12px rgba(0,0,0,.5)}

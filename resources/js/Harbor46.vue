@@ -2,14 +2,14 @@
 import { ref, computed, watch } from 'vue'
 import { Anchor, X, Ship, Coins, Wheat, Trees, Mountain, Check, Hourglass, Wrench, AlertTriangle, Plus } from 'lucide-vue-next'
 import { district, province } from './game/realm20'
-import { coast46, ships46, portCost46, portKeep46, provincePortDistrict } from './game/ports46'
-import { fleetStatus } from './game/naval45'
+import { coast46, ships46, portCost46, portKeep46, provincePortDistrict, harborShipsForLevel } from './game/ports46'
+import { fleetStatus, shipsAtPort } from './game/naval45'
 import { shipTierForKeep } from './game/tierScaling'
 import { L, translateText } from './game/i18n'
 import Ship45 from './Ship45.vue'
 
 const p = defineProps<{ s: any; now: number; keep: number; starterPortExempt?: boolean; pendingTargetId?: number; pendingTargetName?: string }>()
-const emit = defineEmits<{ close: []; port: [id: number]; design: [id: number]; select: [id: number]; repair: []; buildShip: []; upgradeFleet: []; continueSiege: [id: number] }>()
+const emit = defineEmits<{ close: []; port: [id: number]; design: [id: number]; select: [id: number]; repair: []; buildShip: [portId?: number]; upgradeFleet: []; continueSiege: [id: number] }>()
 const tab = ref(0)
 
 // Group owned true-seafront districts strictly by Coastal Province (1 Port Per Province!)
@@ -104,6 +104,7 @@ const icons = [Coins, Wheat, Trees, Mountain]
       <svg viewBox="-100 -137 200 175"><Ship45 :kind="sh.kind"/></svg>
       <b>{{translateText(ships46[sh.kind]?.name || '')}} #{{sh.id}}</b>
       <div class="hp-track"><i :style="{width:Math.round((sh.hp/Math.max(1,sh.maxHp))*100)+'%'}"/></div>
+      <small data-no-i18n v-if="sh.portId">⚓ {{district(sh.portId)?.name||''}}</small>
       <small>{{sh.hp}} / {{sh.maxHp}} {{L('can','HP')}} · {{sh.hp<sh.maxHp?L('Hasarlı ⚠','Damaged ⚠'):L('Sağlam ✓','Intact ✓')}}</small>
     </div>
     <div v-if="maxPort>=1 && fleet.count<fleet.maxSlots" class="ship-unit70 empty-slot">
@@ -132,7 +133,7 @@ const icons = [Coins, Wheat, Trees, Mountain]
       <div class="cost46">
         <span v-for="(v,i) in fleet.buildCost" :key="i" :class="{poor:s.bag[i]<v}"><component :is="icons[i]" :size="14"/>{{v}}</span>
       </div>
-      <button class="on" :disabled="!!s.march?.sea45||!!s.march2?.sea45||!!s.war||fleet.buildCost.some((v,i)=>s.bag[i]<v)" @click="emit('buildShip')">
+      <button class="on" :disabled="!!s.march?.sea45||!!s.march2?.sea45||!!s.war||fleet.buildCost.some((v,i)=>s.bag[i]<v)" @click="emit('buildShip', activeEntry?.builtId || undefined)">
         <Plus :size="15"/> {{L(`Yeni ${ships46[s.ship46]?.name} İnşa Et (${fleet.count}/${fleet.maxSlots})`,`Build New ${translateText(ships46[s.ship46]?.name || '')} (${fleet.count}/${fleet.maxSlots})`)}}
       </button>
     </div>
@@ -144,7 +145,7 @@ const icons = [Coins, Wheat, Trees, Mountain]
  <aside>
    <button v-for="cp in coastalProvinces" :key="cp.provinceId" :class="{on:activeEntry?.provinceId===cp.provinceId}" @click="selectedProv=cp.provinceId">
      <span data-no-i18n><Anchor :size="13"/> {{cp.provinceName}}</span>
-     <small>{{cp.level?L('Sv.','Lv.')+cp.level:cp.end?L('İnşaat','Building'):L('Kur','Build')}}</small>
+     <small>{{cp.level?L('Sv.','Lv.')+cp.level+' · '+shipsAtPort(p.s,cp.builtId||cp.defaultId).length+'/'+harborShipsForLevel(cp.level):cp.end?L('İnşaat','Building'):L('Kur','Build')}}</small>
    </button>
    <p v-if="!coastalProvinces.length">{{L('Önce denize kıyısı olan bir ilçeyi fethet. Her kıyı ilinde yalnızca 1 liman kurulabilir.','Conquer a coastal district first. Only 1 harbor can be built per coastal province.')}}</p>
  </aside>
@@ -163,8 +164,8 @@ const icons = [Coins, Wheat, Trees, Mountain]
        <button v-for="did in activeEntry.districts" :key="did" type="button" data-no-i18n :class="{on:selected===did}" @click="selectedDistrict=did">{{district(did).name}}</button>
      </div>
    </div>
-   <p>{{L('Liman Sv.','Harbor Lv.')}}{{harbor.level}} · {{harbor.level<=1?L('İskele ve kadırga rıhtımı','Pier & galley dock'):harbor.level===2?L('Kalyon tersanesi','Galleon shipyard'):L('Ağır kuşatma tersanesi','Heavy siege shipyard')}}</p>
-   <p class="effect46">{{harbor.level?L('Sağlam savaş gemilerinle bu il limanından kıyı ve ada kuşatmalarına çıkabilirsin.','Launch coastal and island sieges from this harbor with your intact warships.'):L('İlk liman kurulduğunda 1 Kadırga suya indirilir ve deniz seferleri açılır.','Building your first harbor launches 1 Galley and unlocks naval campaigns.')}}</p>
+   <p>{{L('Liman Sv.','Harbor Lv.')}}{{harbor.level}} · {{harbor.level<=1?L('İskele ve kadırga rıhtımı','Pier & galley dock'):harbor.level===2?L('Kalyon tersanesi','Galleon shipyard'):L('Ağır kuşatma tersanesi','Heavy siege shipyard')}} <template v-if="harbor.level>=1">· <b>{{shipsAtPort(p.s,selected).length}}/{{harborShipsForLevel(harbor.level)}} {{L('bağlı gemi','bound ships')}}</b></template></p>
+   <p class="effect46">{{harbor.level?L('Bu limanın seviyesine göre en az '+harborShipsForLevel(harbor.level)+' gemi bağlıdır (Sv.1: 2 · Sv.2: 3 · Sv.3: 4). En yakın saldırıya bu limanın gemileri kalkar.','Bound ships scale by harbor level (Lv.1: 2 · Lv.2: 3 · Lv.3: 4). Ships launch from the nearest harbor to the target.'):L('İlk liman kurulduğunda en az 2 Kadırga suya indirilir ve deniz seferleri açılır.','Building a harbor launches at least 2 Galleys and unlocks naval campaigns.')}}</p>
    <div class="cost46" v-if="harbor.level<3"><span v-for="(v,i) in cost" :key="i" :class="{poor:s.bag[i]<v}"><component :is="icons[i]" :size="15"/>{{v}}</span></div>
    <button v-if="harbor.end" disabled><Hourglass :size="15"/>{{wait(harbor.end)}}</button>
    <button v-else :disabled="harbor.level>=3||keep<portKeep46(harbor.level+1,!!p.starterPortExempt)||cost.some((v,i)=>s.bag[i]<v)" @click="emit('port',selected)">{{harbor.level>=3?L('İl limanı tamamlandı','Harbor Maxed'):keep<portKeep46(harbor.level+1,!!p.starterPortExempt)?L('İç Kale Sv.'+portKeep46(harbor.level+1,!!p.starterPortExempt)+' gerekli','Inner Keep Lv.'+portKeep46(harbor.level+1,!!p.starterPortExempt)+' required'):harbor.level?L('Limanı yükselt','Upgrade Harbor'):L('İl limanını kur','Build Harbor')}}<span v-if="harbor.level<3"> · {{Math.pow(harbor.level+1,2)*2}} {{L('dk','min')}}</span></button>

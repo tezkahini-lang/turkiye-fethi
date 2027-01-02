@@ -6,6 +6,8 @@ import kmOldRoad from '../../assets/audio/km_old_road.mp3'
 import kmIbnAlNoor from '../../assets/audio/km_ibn_al_noor.mp3'
 import kmExoticBattle from '../../assets/audio/km_exotic_battle.mp3'
 import kmReturnMummy from '../../assets/audio/km_return_mummy.mp3'
+import portOriginal from '../../assets/audio/port_original.mp3'
+import siegeOriginal from '../../assets/audio/siege_original.mp3'
 import castleMusic from '../../assets/audio/castle.mp3'
 import dlBattleEnding from '../../assets/audio/dl_battle_ending.mp3'
 import r2EasternThought from '../../assets/audio/r2_eastern_thought.mp3'
@@ -211,56 +213,38 @@ let masterBus: AudioNode | null = null
 let noise: AudioBuffer | undefined
 const playing = new Set<AudioScheduledSourceNode>()
 
-// 100% User-Auditioned & Approved Playlists per Game Mode (enriched normal-time Ottoman rotation)
-const MUSIC_LISTS: Record<Exclude<MusicMode, 'none'>, string[]> = {
-  castle: [
-    feFullEnsemble,
-    castleMusic,
-    r2LutePalace,
-    kmIbnAlNoor,
-    r2EasternThought,
-    dlMehterMars15,
-    r2LordLand,
-    r2TellerTales,
-    dlBattleEnding,
-    r2Angevin,
-    dlMehterOsmanPasa,
-  ],
-  march: [
-    kmOldRoad,
-    kmIbnAlNoor,
-    feDeepDrums,
-    dlMehterOsmanPasa,
-    r2Crusade,
-    dlMehterGencOsman,
-    marchMusic,
-    r2Intrepid,
-    r2Scarab,
-    dlMehterMars15,
-  ],
-  battle: [
-    kmExoticBattle,
-    mehterCeddin,
-    feDeepDrums,
-    dlMehterGencOsman,
-    dlMehterOsmanPasa,
-    dlWarriorDrums,
-    mehter46,
-    r2ClashDefiant,
-    r2Titans,
-    battleMusic,
-  ],
-  raid: [
-    kmReturnMummy,
-    feDeepDrums,
-    mSavasFirtinasi,
-    dlWarriorDrums,
-    r2ImpendingBoom,
-    r2Volatile,
-    r2Chasm,
-    r2HeroDown,
-    raidMusic,
-  ],
+type PlayingMode = Exclude<MusicMode,'none'>
+const MUSIC_LISTS: Record<PlayingMode, string[]> = {
+  castle: [feFullEnsemble, castleMusic, portOriginal, r2LutePalace, kmIbnAlNoor,
+    r2EasternThought, r2LordLand, r2TellerTales, dlBattleEnding, r2Angevin],
+  march: [kmOldRoad, portOriginal, r2Crusade, kmIbnAlNoor, feDeepDrums,
+    marchMusic, r2Intrepid, r2Scarab],
+  battle: [kmExoticBattle, siegeOriginal, feDeepDrums, dlWarriorDrums,
+    r2ClashDefiant, r2Titans, battleMusic],
+  raid: [kmReturnMummy, feDeepDrums, mSavasFirtinasi, siegeOriginal,
+    dlWarriorDrums, r2ImpendingBoom, r2Volatile, r2Chasm, r2HeroDown, raidMusic],
+}
+const marches = [dlMehterMars15, dlMehterOsmanPasa, dlMehterGencOsman, mehter46, mehterCeddin]
+const position:Partial<Record<PlayingMode,number>> = {}
+const recentMusic:string[]=[]
+let marchIndex=Math.floor(Math.random()*marches.length)
+let regularCount=0
+
+// Separate cursors survive short battles and map changes. Pausing never advances a list.
+function nextMusic(mode:PlayingMode):string {
+  if(regularCount>=4 && mode!=='raid'){
+    regularCount=0
+    return marches[marchIndex++ % marches.length]
+  }
+  const list=MUSIC_LISTS[mode]
+  let i=position[mode]??Math.floor(Math.random()*list.length)
+  for(let n=0;n<list.length && recentMusic.includes(list[i]);n++)i=(i+1)%list.length
+  position[mode]=(i+1)%list.length
+  const song=list[i]
+  recentMusic.push(song)
+  if(recentMusic.length>4)recentMusic.shift()
+  regularCount++
+  return song
 }
 
 const MUSIC_VOL: Record<Exclude<MusicMode, 'none'>, number> = {
@@ -328,7 +312,7 @@ const VOICE_URLS: Record<VoiceKind, { url: string; vol: number }> = {
 let musicEl: HTMLAudioElement | null = null
 let weatherEl: HTMLAudioElement | null = null
 let activeVoiceEl: HTMLAudioElement | null = null
-let variation = 0
+let currentTrack = ''
 let currentMusic: MusicMode = 'none'
 let currentWeather: number | null = null
 let unlocked = false
@@ -388,14 +372,13 @@ function syncMusicPlayback() {
     }
     return
   }
-  const list = MUSIC_LISTS[currentMusic]
-  const url = list[variation % list.length]
+  if (!currentTrack) currentTrack = nextMusic(currentMusic)
   const vol = MUSIC_VOL[currentMusic]
   if (!musicEl) {
     musicEl = new Audio()
     musicEl.loop = false
     musicEl.onended = () => {
-      variation++
+      currentTrack = ''
       syncMusicPlayback()
     }
     // Smooth 3-second fade-out near end of track so clipped tracks transition cleanly!
@@ -409,12 +392,12 @@ function syncMusicPlayback() {
     }
     musicEl.preload = 'auto'
   }
-  const tag = currentMusic + ':' + (variation % list.length)
+  const tag = currentMusic + ':' + currentTrack
   const targetVol = vol * 0.88
   const changed = musicEl.dataset.mode !== tag
   if (changed) {
     musicEl.dataset.mode = tag
-    musicEl.src = url
+    musicEl.src = currentTrack
     musicEl.currentTime = 0
     musicEl.volume = 0.04
   }
@@ -451,7 +434,7 @@ function syncWeatherPlayback() {
 export function setMusicMode(mode: MusicMode) {
   if (currentMusic === mode && musicEl && !musicEl.paused) return
   if (currentMusic !== mode) {
-    variation = mode === 'castle' ? Math.floor(Math.random() * MUSIC_LISTS.castle.length) : 0
+    currentTrack = ''
   }
   currentMusic = mode
   syncMusicPlayback()

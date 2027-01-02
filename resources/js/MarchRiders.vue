@@ -4,10 +4,11 @@ import FieldUnit from './FieldUnit.vue'
 import {canAnimate,motionPaused} from './game/fx'
 import {L} from './game/i18n'
 
-const p=defineProps<{dx?:number,dy?:number,left?:boolean,count?:number,paused?:boolean}>()
+const p=defineProps<{dx?:number,dy?:number,left?:boolean,count?:number,unitLabel?:string,paused?:boolean,ambushed?:boolean}>()
 const phase=ref(0),running=ref(false)
 let frame=0,last=0
-const riders=[{x:-26,y:12,scale:.45,id:5},{x:16,y:-5,scale:.50,id:1}]
+const allRiders=[{x:-36,y:-16,scale:.42,id:3},{x:-38,y:17,scale:.45,id:5},{x:14,y:0,scale:.50,id:1}]
+const riders=computed(()=>p.ambushed?allRiders.slice(1):allRiders)
 const dust=(i:number)=>(phase.value/85+i*.26)%1
 
 // Full 360-degree heading calculation: flip left when dx < 0, and pitch riders along vertical slope without flipping upside down
@@ -54,7 +55,7 @@ onUnmounted(()=>{stop();document.removeEventListener('visibilitychange',sync);re
    </g>
    <g :transform="'scale('+r.scale+')'">
     <FieldUnit :kind="1" archetype="cavalry" :tier="1" :id="r.id" :travel="phase+r.id*27" :moving="running" :hit="false" :strike="false" :progress="0" :fallen="false"/>
-    <g v-if="i===2" :transform="'translate(0 '+(running?Math.sin(phase/14)*2:0)+')'">
+    <g v-if="r.id===1" :transform="'translate(0 '+(running?Math.sin(phase/14)*2:0)+')'">
      <path d="M-10-25L-14-121" stroke="#392e31" stroke-width="4" stroke-linecap="round"/>
      <path d="M-11-25L-15-121" stroke="#e3b96f" stroke-width="1.6"/>
      <path d="M-14-133L-9-122-15-116-20-122Z" fill="#f6d891" stroke="#8c6338" stroke-width="1.5"/>
@@ -64,11 +65,11 @@ onUnmounted(()=>{stop();document.removeEventListener('visibilitychange',sync);re
    </g>
   </g>
  </g>
- <!-- Upright readable squad count pill -->
- <g transform="translate(-48 28)">
-  <rect width="96" height="20" rx="10" fill="#102e3de8" stroke="#bdab77" stroke-width="1"/>
+ <!-- Upright readable dynamic unit scale pill (manga / bölük / alay / tümen) -->
+ <g transform="translate(-58 28)">
+  <rect width="116" height="20" rx="10" fill="#102e3de8" stroke="#bdab77" stroke-width="1"/>
   <circle cx="11" cy="10" r="3" fill="#f1ce7b"/>
-  <text x="52" y="13.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffebbc">{{count?count+' '+L('bölük','squads'):L('Sefer kolu','March column')}}</text>
+  <text x="62" y="13.5" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffebbc">{{count?count+' '+(unitLabel||L('bölük','squads')):L('Sefer kolu','March column')}}</text>
  </g>
 </g>
 </template>

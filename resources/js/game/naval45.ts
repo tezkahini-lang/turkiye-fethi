@@ -1,4 +1,4 @@
-import {ships46} from './ports46'
+import {ships46, harborShipsForLevel} from './ports46'
 import {L} from './i18n'
 import {shipTierForKeep} from './tierScaling'
 
@@ -7,12 +7,15 @@ export interface FleetShip {
   kind: number
   hp: number
   maxHp: number
+  portId?: number
 }
 
 export type NavalHit = { enemy:boolean; from:number; to:number; amount:number }
 export type Sea45 = {
   kinds?:number[]
   hulls?:number[]
+  shipIds?: number[]
+  portId?: number
   style46?: number
   round: number
   player: number[]
@@ -86,12 +89,122 @@ export interface FleetStatus {
   buildCost: [number, number, number, number]
 }
 
+export function activeBuiltPortIds(s: any): number[] {
+  const owned = new Set<number>(Array.isArray(s?.owned) ? s.owned : [])
+  return Object.entries(s?.ports46 || {})
+    .filter(([k, p]: [string, any]) => owned.has(Number(k)) && (Number(p?.level) || 0) >= 1)
+    .map(([k]) => Number(k))
+}
+
+export function shipsAtPort(s: any, portId: number): FleetShip[] {
+  const fleet = ensureFleet(s)
+  if (!portId) return []
+  return fleet.filter((sh) => sh.portId === portId && sh.hp > 0)
+}
+
+export interface PortFleetSummary {
+  portId: number
+  portLevel: number
+  minShips: number
+  ships: FleetShip[]
+  count: number
+  damagedCount: number
+  hullPct: number
+  isEmpty: boolean
+  isDamaged: boolean
+  ready: boolean
+}
+
+export function portFleetSummary(s: any, portId: number): PortFleetSummary {
+  const portLevel = Math.max(0, Number(s?.ports46?.[portId]?.level) || 0)
+  const minShips = harborShipsForLevel(portLevel)
+  const ships = shipsAtPort(s, portId)
+  let hpSum = 0
+  let maxSum = 0
+  let damagedCount = 0
+  for (const sh of ships) {
+    hpSum += Math.max(0, sh.hp)
+    maxSum += Math.max(1, sh.maxHp)
+    if (sh.hp < sh.maxHp) damagedCount++
+  }
+  const hullPct = ships.length ? Math.round((hpSum / Math.max(1, maxSum)) * 100) : 0
+  const isEmpty = ships.length === 0
+  const isDamaged = damagedCount > 0 || hullPct < 100
+  return {
+    portId,
+    portLevel,
+    minShips,
+    ships,
+    count: ships.length,
+    damagedCount,
+    hullPct,
+    isEmpty,
+    isDamaged,
+    ready: portLevel >= 1 && !isEmpty && !isDamaged,
+  }
+}
+
+/**
+ * Ensures every built owned harbor has at least `harborShipsForLevel(level)` ships bound to it
+ * (Lv.1 -> 2, Lv.2 -> 3, Lv.3 -> 4), and migrates legacy unbound ships safely without losing them.
+ */
+export function syncHarborShips(s: any, keepLevel = Number(s?.levels?.keep) || 0, spawnMissing = true): number {
+  const fleet = ensureFleet(s)
+  const portIds = activeBuiltPortIds(s)
+  if (!portIds.length) return 0
+  const portSet = new Set(portIds)
+  const counts = new Map<number, number>()
+  for (const pid of portIds) counts.set(pid, 0)
+  for (const sh of fleet) {
+    if (sh.portId && portSet.has(sh.portId)) {
+      counts.set(sh.portId, (counts.get(sh.portId) || 0) + 1)
+    }
+  }
+  // Bind any legacy/orphaned ships to least-filled active harbor (preferring harbors below target first)
+  for (const sh of fleet) {
+    if (sh.portId && portSet.has(sh.portId)) continue
+    const target = portIds
+      .slice()
+      .sort((a, b) => {
+        const needA = (counts.get(a) || 0) < harborShipsForLevel(Number(s.ports46[a]?.level) || 0) ? 0 : 1
+        const needB = (counts.get(b) || 0) < harborShipsForLevel(Number(s.ports46[b]?.level) || 0) ? 0 : 1
+        return needA - needB || (counts.get(a) || 0) - (counts.get(b) || 0)
+      })[0]
+    sh.portId = target
+    counts.set(target, (counts.get(target) || 0) + 1)
+  }
+  if (!spawnMissing) return 0
+  let added = 0
+  let nextId = fleet.reduce((m, x) => Math.max(m, x.id), 0) + 1
+  const navy = Number(s.navy45) || 0
+  for (const pid of portIds) {
+    const lv = Math.max(1, Number(s.ports46[pid]?.level) || 1)
+    const minNeed = harborShipsForLevel(lv)
+    const have = counts.get(pid) || 0
+    if (have >= minNeed) continue
+    const kind = Math.min(Number(s.ship46) || 0, Math.max(0, lv - 1))
+    const mhp = shipMaxHpFor(kind, navy, keepLevel)
+    for (let i = have; i < minNeed; i++) {
+      fleet.push({ id: nextId++, kind, hp: mhp, maxHp: mhp, portId: pid })
+      added++
+    }
+    counts.set(pid, minNeed)
+  }
+  if (added > 0) {
+    const hpSum = fleet.reduce((a, sh) => a + Math.max(0, sh.hp), 0)
+    const maxSum = fleet.reduce((a, sh) => a + Math.max(1, sh.maxHp), 0)
+    s.hull45 = fleet.length ? Math.round((hpSum / Math.max(1, maxSum)) * 100) : 0
+  }
+  return added
+}
+
 export function fleetStatus(s: any, maxPortLevel: number, keepLevel = Number(s?.levels?.keep) || 0): FleetStatus {
   const ships = ensureFleet(s)
   const tier = shipTierForKeep(keepLevel)
-  const totalPortLevels = Object.values(s.ports46 || {}).reduce((sum: number, p: any) => sum + Math.max(0, Number(p?.level) || 0), 0)
-  // Scale max ship slots cleanly with coastal harbors up to 41 (needed for Haliç overland hauling!)
-  const maxSlots = maxPortLevel <= 0 ? 0 : Math.min(41, Math.max(2 + maxPortLevel + Math.min(2, Number(s.navy45) || 0), totalPortLevels))
+  const portIds = activeBuiltPortIds(s)
+  const minSum = portIds.reduce((sum, pid) => sum + harborShipsForLevel(Number(s.ports46?.[pid]?.level) || 0), 0)
+  // Scale max ship slots with every harbor's bound ship quota (+ extra slipways up to 41+, never below minSum!)
+  const maxSlots = maxPortLevel <= 0 ? 0 : Math.max(ships.length, minSum, Math.min(41, Math.max(2 + maxPortLevel + Math.min(2, Number(s.navy45) || 0), minSum + 2)))
   let hpSum = 0
   let maxSum = 0
   let damagedCount = 0
@@ -147,7 +260,7 @@ export function seaAmbushChance(km: number, corridorEnemyMult = 1, hasHistoryBoo
   return Number((hasHistoryBoost ? base * 0.5 : base).toFixed(2))
 }
 
-export function seaStart45(level: number, keep: number, condition: number, style46 = 0, fleet?: FleetShip[], corridorEnemyMult = 1, playerKeep = 0): Sea45 {
+export function seaStart45(level: number, keep: number, condition: number, style46 = 0, fleet?: FleetShip[], corridorEnemyMult = 1, playerKeep = 0, portId?: number): Sea45 {
   const tier = shipTierForKeep(playerKeep)
   const playerMax = shipMaxHpFor(style46, level, playerKeep)
   const mult = Math.max(1, corridorEnemyMult || 1)
@@ -158,6 +271,8 @@ export function seaStart45(level: number, keep: number, condition: number, style
     : Array.from({ length: Math.max(1, level + 1) }, () => Math.max(1, Math.round((playerMax * condition) / 100)))
   return {
     style46,
+    portId,
+    shipIds: fleet && fleet.length ? fleet.map((sh) => sh.id) : undefined,
     round: 0,
     player: playerArr,
     kinds: fleet?.map(sh=>sh.kind),
@@ -282,13 +397,35 @@ export function seaRound45(b: Sea45, order: number, record?: (hit:NavalHit)=>voi
 export function applySeaOutcomeToFleet(s: any, b: Sea45): { sunk: number; remaining: number; hullPct: number } {
   const fleet = ensureFleet(s)
   let sunk = 0
-  const survivors: FleetShip[] = []
-  for (let i = 0; i < fleet.length; i++) {
-    const newHp = Math.max(0, Math.round(b.player[i] ?? fleet[i].hp))
-    if (newHp <= 0) {
-      sunk++
-    } else {
-      survivors.push({ ...fleet[i], hp: Math.min(fleet[i].maxHp, newHp) })
+  let survivors: FleetShip[] = []
+  let participatingRemaining = 0
+  if (Array.isArray(b.shipIds) && b.shipIds.length > 0) {
+    const idxById = new Map<number, number>()
+    b.shipIds.forEach((id, i) => idxById.set(id, i))
+    for (const sh of fleet) {
+      const pi = idxById.get(sh.id)
+      if (pi === undefined) {
+        // Ship belongs to another harbor — untouched!
+        survivors.push(sh)
+        continue
+      }
+      const newHp = Math.max(0, Math.round(b.player[pi] ?? sh.hp))
+      if (newHp <= 0) {
+        sunk++
+      } else {
+        participatingRemaining++
+        survivors.push({ ...sh, hp: Math.min(sh.maxHp, newHp) })
+      }
+    }
+  } else {
+    for (let i = 0; i < fleet.length; i++) {
+      const newHp = Math.max(0, Math.round(b.player[i] ?? fleet[i].hp))
+      if (newHp <= 0) {
+        sunk++
+      } else {
+        participatingRemaining++
+        survivors.push({ ...fleet[i], hp: Math.min(fleet[i].maxHp, newHp) })
+      }
     }
   }
   s.fleet70 = survivors
@@ -296,7 +433,7 @@ export function applySeaOutcomeToFleet(s: any, b: Sea45): { sunk: number; remain
     ? Math.round((survivors.reduce((a, sh) => a + sh.hp, 0) / Math.max(1, survivors.reduce((a, sh) => a + sh.maxHp, 0))) * 100)
     : 0
   s.hull45 = pct
-  return { sunk, remaining: survivors.length, hullPct: pct }
+  return { sunk, remaining: participatingRemaining, hullPct: pct }
 }
 
 export function hull45(b: Sea45) {
